@@ -27,6 +27,11 @@
   and a 404 is an error, which is a 500 for the reader. pickipedia's repo holds an empty one for that reason,
   so any deploy of it puts a map on the server; deploy pickipedia before this app.
 
+  A show with a page of its own has a picture too (Justin, #interfaces, 29 Nov 2026: "doesn't show a pic of the
+  show graph"): its connectome card, drawn to a 1200 by 630 PNG by pickipedia's build (tools/card_picture.py),
+  named as the map's fourth field, cards/<md5>.png under /assets/connectome/. Only a name of that shape is
+  written; anything else in that field, and the picture stays the Oracle's.
+
   Every word that comes from the address is cut to a length and escaped (html) before it is written.
 */ -}}
 {{- $path := .OriginalReq.URL.Path -}}
@@ -41,6 +46,7 @@
 {{- $say := "Any two pickers, and all the music between them: the records, the shows, and the folks who played with both. On PickiPedia." -}}
 {{- $pic := "oracle" -}}
 {{- $alt := "A bacon graph: two pickers, and a strand between them for every record, show and picker they share." -}}
+{{- $own := "" -}}
 {{- if or (eq $path "/bacon/challenge") (hasPrefix "/bacon/challenge/" $path) -}}
 	{{- $goal := trimPrefix "/bacon/challenge" $path | trimPrefix "/" | replace "_" " " | trunc 80 -}}
 	{{- $title = "The Six Degrees of Bluegrass Bacon" -}}
@@ -66,6 +72,10 @@
 		{{- $title = printf "Bluegrass Bacon: %s" ( index $it 1 ) -}}
 		{{- if eq ( index $it 0 ) "show" -}}
 			{{- $say = printf "Who played at %s, and who they have played with." ( index $it 2 ) -}}
+			{{- if and ( gt ( len $it ) 3 ) ( regexMatch "^cards/[0-9a-f]{32}\\.png$" ( index $it 3 ) ) -}}
+				{{- $own = index $it 3 -}}
+				{{- $alt = printf "%s: who was on its stage, and a line between any two who have played together elsewhere." ( index $it 2 ) -}}
+			{{- end -}}
 		{{- else if eq ( index $it 0 ) "track" -}}
 			{{- $say = printf "Who played %s, and who they have played with." ( index $it 2 ) -}}
 		{{- else -}}
@@ -79,6 +89,9 @@
 {{- $site := printf "%s://%s" (placeholder "http.request.scheme") (placeholder "http.request.hostport") -}}
 {{- $here := printf "%s%s" $site .OriginalReq.URL.RequestURI -}}
 {{- $img := printf "%s/rabbithole/cards/%s.png" $site $pic -}}
+{{- if $own -}}
+	{{- $img = printf "%s/assets/connectome/%s" $site $own -}}
+{{- end -}}
 {{- $head := printf `<title>%s</title>
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="PickiPedia">
