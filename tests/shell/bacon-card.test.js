@@ -60,6 +60,15 @@ describe( 'the bacon graph\'s social card', () => {
 		expect( branch.match( /\$say = printf "[^"]+" \( index \$it 2 \)/g ) ).toHaveLength( 3 );
 	} );
 
+	it( 'gives a show the picture the map names, of one shape only, and the rest the Oracle\'s', () => {
+		// pickipedia: tools/card_picture.py draws a show's card to cards/<md5>.png; card_titles.mjs names it fourth.
+		const branch = template.slice( template.indexOf( '{{- else if $m -}}' ), template.indexOf( '{{- else if and (hasPrefix "/bacon/"' ) );
+		expect( branch ).toContain( 'regexMatch "^cards/[0-9a-f]{32}\\\\.png$" ( index $it 3 )' );
+		expect( branch ).toContain( '{{- $own = index $it 3 -}}' );
+		expect( template ).toContain( '{{- $own := "" -}}' );
+		expect( template ).toContain( '{{- $img = printf "%s/assets/connectome/%s" $site $own -}}' );
+	} );
+
 	it( 'escapes every word it takes from the address', () => {
 		// The head is one printf: each of its arguments goes through html.
 		const args = template.slice( template.indexOf( '$head := printf' ), template.indexOf( '$desc := printf' ) ).split( '`' ).pop();
