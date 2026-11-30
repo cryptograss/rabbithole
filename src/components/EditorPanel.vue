@@ -253,6 +253,10 @@ watch( song, ( next, prev ) => {
 			<textarea readonly :value="exportBox.yaml"></textarea>
 			<button @click="exportBox = null">Close</button>
 		</div>
-		<div id="keyboard-help" v-html="helpHtml"></div>
+		<!-- Folded, so the song gets the panel: the shortcuts are for looking up. -->
+		<details id="keyboard-help">
+			<summary>Keyboard shortcuts</summary>
+			<div v-html="helpHtml"></div>
+		</details>
 	</div>
 </template>
