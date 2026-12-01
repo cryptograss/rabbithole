@@ -346,7 +346,6 @@ export class KeyboardShortcuts {
     getHelpHTML() {
         return `
             <div class="keyboard-help">
-                <h5>Keyboard Shortcuts</h5>
                 <ul>
                     <li><kbd>Space</kbd> / <kbd>P</kbd> Toggle play/pause</li>
                     <li><kbd>M</kbd> Add marker at current time</li>

@@ -469,7 +469,6 @@ export class TimelineEditor {
         this.container.innerHTML = `
             <div class="timeline-editor">
                 <div class="editor-header">
-                    <h3>Timeline Editor</h3>
                     <div class="editor-actions">
                         <button class="btn-toggle-mode" title="Switch to raw YAML view">
                             Raw YAML
@@ -527,12 +526,47 @@ export class TimelineEditor {
         if (this._rulerMove) window.removeEventListener('mousemove', this._rulerMove);
         if (this._rulerUp) window.removeEventListener('mouseup', this._rulerUp);
         this._attachRulerListeners();
+        this._fitRuler();
         const ruler = this.container.querySelector('.timeline-ruler');
         if (ruler && this._rulerScroll) ruler.scrollTop = this._rulerScroll;
         const list = this.container.querySelector('.marker-list');
         if (list && this._listScroll !== undefined) list.scrollTop = this._listScroll;
         this._drawWave();
         this._highlightCurrentMarker();
+    }
+
+    /**
+     * The song as tall as the room the editor is given, at 1x.
+     *
+     * The track was 400px whatever the panel, so in a tall panel the song
+     * sat in the top half with blank below it, and with the carrot added
+     * above it no longer fit the 440px ruler either: the last half-minute
+     * scrolled out of sight (Justin, 30 Nov 2026: "weird dimensions").
+     * The ruler is sized by the layout (editor.css), so the track takes
+     * what the ruler has, less the carrot above it and the padding below.
+     * Zoomed, it is that many times taller, and the ruler scrolls.
+     */
+    _fitRuler() {
+        if (this.viewOnly) return;
+        const ruler = this.container.querySelector('.timeline-ruler');
+        const track = ruler && ruler.querySelector('.ruler-track');
+        if (!track || !ruler.clientHeight) return;
+        const above = track.getBoundingClientRect().top - ruler.getBoundingClientRect().top + ruler.scrollTop;
+        const below = parseFloat(getComputedStyle(ruler).paddingBottom) || 0;
+        const room = Math.max(240, Math.floor(ruler.clientHeight - above - below));
+        this._rulerRoom = room;
+        track.style.height = `${room * this._zoom()}px`;
+        if (!this._rulerSize && typeof ResizeObserver !== 'undefined') {
+            let last = ruler.clientHeight;
+            this._rulerSize = new ResizeObserver(() => {
+                const now = this.container.querySelector('.timeline-ruler');
+                if (!now || Math.abs(now.clientHeight - last) < 2) return;
+                last = now.clientHeight;
+                this._fitRuler();
+                this._drawWave();
+            });
+            this._rulerSize.observe(this.container);
+        }
     }
 
     /** The ruler alone, as tall as the container it is given. */
@@ -782,7 +816,10 @@ export class TimelineEditor {
         // Ticks: as fine as fits, at least ~28px apart, so zooming in
         // brings in seconds and zooming out leaves the minutes.
         // Read-only, the ruler fills the column it is shown in.
-        const tall = this.viewOnly ? Math.max(400, (this.container.clientHeight || 0) - 100) : 400;
+        // Editing, it fills what the panel leaves it (_fitRuler sets the
+        // exact height once it is on the page; this is for the ticks).
+        const tall = this.viewOnly ? Math.max(400, (this.container.clientHeight || 0) - 100)
+            : (this._rulerRoom || 400);
         const trackPx = tall * this._zoom();
         const pxPerSec = trackPx / duration;
         const step = [1, 2, 5, 10, 15, 30, 60].find(s => s * pxPerSec >= 28) || 60;
@@ -2621,6 +2658,8 @@ export class TimelineEditor {
      */
     dispose() {
         clearInterval(this._seekWhenReady);
+        if (this._rulerSize) this._rulerSize.disconnect();
+        this._rulerSize = null;
         // The scrub listens on the window, so that a drag that leaves the
         // ruler still tracks; it has to be taken off again by hand.
         if (this._rulerMove) window.removeEventListener('mousemove', this._rulerMove);
