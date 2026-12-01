@@ -30,7 +30,7 @@ import { usePlayerStore } from '../stores/player.js';
 import { usePickerStore } from '../stores/picker.js';
 import { usePaneStore } from '../stores/pane.js';
 import { walkMessage } from '../wiki/graph-frame.js';
-import { askOrPlay } from '../wiki/queue.js';
+import { askOrPlay, playWay } from '../wiki/queue.js';
 import { night } from '../night.js';
 
 const walk = useWalkStore();
@@ -89,8 +89,12 @@ function onMessage( e ) {
 		} else {
 			// A road not taken, taken from the drawer: the walk says who was
 			// followed to it, and if something is playing, it asks first.
-			askOrPlay( does.play, does.via ).catch( ( err ) => console.warn( 'Could not play it:', err ) );
+			askOrPlay( does.play, does.via, does.song ).catch( ( err ) => console.warn( 'Could not play it:', err ) );
 		}
+	}
+	if ( does.way ) {
+		// "Play this rabbithole": the songs along the way clicked through the graph (queue.js playWay).
+		playWay( does.way ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
 	}
 	if ( does.page ) {
 		layout.stopTraversing();

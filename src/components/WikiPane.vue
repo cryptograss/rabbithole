@@ -27,7 +27,7 @@ import { useSongStore } from '../stores/song.js';
 import { wikiPath } from '../wiki/urls.js';
 import { adoptPaneStyles } from '../wiki/pane-styles.js';
 import { night } from '../night.js';
-import { askOrPlay, listenRequest, openTrack, playTrackInDock, queueTrack, trailToHere } from '../wiki/queue.js';
+import { askOrPlay, listenRequest, openTrack, playTrackInDock, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
 import { linkIn, titleFromHref, leavesTheApp } from '../wiki/pane-links.js';
 import { markChased } from '../wiki/pane-ensemble.js';
 import { graphSrcFor, isGraphFrame, walkMessage, fxMessage } from '../wiki/graph-frame.js';
@@ -204,9 +204,13 @@ function onGraphMessage( e ) {
 		} else {
 			// Something playing already? Then this is a question, the same
 			// one a Listen button in the pane asks (item 36).
-			askOrPlay( does.play, does.via )
+			askOrPlay( does.play, does.via, does.song )
 				.catch( ( err ) => console.warn( 'Could not play that from the graph:', err ) );
 		}
+	}
+	if ( does.way ) {
+		// "Play this rabbithole": the songs along the way clicked through the graph (queue.js playWay).
+		playWay( does.way ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
 	}
 	if ( does.page ) {
 		if ( ! songs.current ) {

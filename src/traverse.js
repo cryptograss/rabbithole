@@ -1,3 +1,5 @@
+import { archiveParts, isArchiveTrack } from './wiki/archive.js';
+
 /**
  * Traverse mode: where the information pane belongs, moment by moment.
  *
@@ -79,6 +81,10 @@ export const TRAVERSE_MODES = [ 'bacon', 'off', 'pages' ];
 export function baconAddress( cid, solo = null ) {
 	if ( ! cid ) {
 		return null;
+	}
+	if ( isArchiveTrack( cid ) ) {
+		// A song of a tape on archive.org is no cut the graph holds; the graph has the tape, as the show it is of.
+		return '?' + new URLSearchParams( { m: 'lma:' + archiveParts( cid ).item } );
 	}
 	return '?' + new URLSearchParams( solo ? { p: solo, playing: cid } : { cut: cid } );
 }

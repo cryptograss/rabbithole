@@ -544,7 +544,7 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * to end in silence (re, 15 Nov 2026).
 	 */
 	async function lineUpSomething() {
-		if ( songs.queuedCids.length || songs.recordRest.length || standingBack() ) {
+		if ( songs.queuedCids.length || songs.recordRest.length || songs.wayComing || standingBack() ) {
 			return null;
 		}
 		// Only what is in production: the floor is the one that reaches for a

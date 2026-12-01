@@ -10,6 +10,8 @@
 import jsYaml from 'js-yaml';
 
 import { normalizeTimeline } from '../player/timeline.js';
+// archive.js imports this module in turn; each reaches for the other only inside a function.
+import { isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
 
 export const IPFS_GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live';
 
@@ -267,7 +269,12 @@ export function cidFromRedirect( answer ) {
  * CID its redirect points at. Unknown names come back as given, so
  * loadTrack says "not found" about the name the person typed.
  */
-export async function resolveTrack( name, { signal } = {} ) {
+export async function resolveTrack( name, { signal, song = null } = {} ) {
+	if ( isArchiveTrack( name ) ) {
+		// A tape on archive.org, or a song of one (archive.js): settled on one song, which is its own name; the
+		// song asked for (?song=), where the tape is named whole and has it.
+		return { cid: await settleArchive( name, { signal, song } ), alias: null };
+	}
 	if ( ! name || CID_SHAPE.test( name ) ) {
 		return { cid: name, alias: null };
 	}
@@ -278,9 +285,13 @@ export async function resolveTrack( name, { signal } = {} ) {
 
 /**
  * A track, ready to play: its Release page and its /Metadata page, folded
- * into the one object the player and the editor work on.
+ * into the one object the player and the editor work on. A song of a tape
+ * on archive.org has no Release page, and comes from there (archive.js).
  */
 export async function loadTrack( cid, { forcedEncoding = null, signal } = {} ) {
+	if ( isArchiveTrack( cid ) ) {
+		return loadArchiveTrack( cid, { signal } );
+	}
 	const release = await fetchYamlPage( 'Release:' + cid, { signal } );
 	if ( ! release ) {
 		throw new Error( 'Track Release page not found: ' + cid );

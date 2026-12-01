@@ -12,8 +12,11 @@
  * path through the performer graph (src/trail.js), queued song by song.
  */
 
+import { watch } from 'vue';
+
 import { buildGraph, findTrail, trailSongs } from '../trail.js';
 import * as wiki from './api.js';
+import { archiveTitle, isArchiveTrack, settleArchive } from './archive.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
@@ -124,21 +127,113 @@ export async function playSomething( choose = ( list ) => list[ Math.floor( Math
  * rabbithole' buttons, on a page or in a bacon graph"). A graph used to
  * play its pick over whatever was on without asking.
  *
+ * A tape on archive.org named whole is settled on one song of it first
+ * (wiki/archive.js): the one `song` names where the tape has it.
+ *
  * @param {string} cid The recording asked for.
  * @param {?Object} via Who was followed to it, where that is known.
+ * @param {?string} song The song asked for, where the name is a whole tape's.
  */
-export async function askOrPlay( cid, via = null ) {
+export async function askOrPlay( cid, via = null, song = null ) {
+	cid = await settled( cid, song );
 	const player = usePlayerStore();
 	const listen = useListenStore();
 	const playing = player.song && player.song._trackCid;
 	if ( player.playing && cid !== playing ) {
-		await listen.ask( cid, null, via );
+		// A song of a tape has no page to be called by: it is called what the taper called it.
+		await listen.ask( cid, isArchiveTrack( cid ) ? await archiveTitle( cid ).catch( () => null ) : null, via );
 		return;
 	}
 	if ( via ) {
 		useWalkStore().mark( cid, via );
 	}
 	await playTrackInDock( cid );
+}
+
+/** A track's name, a whole tape's settled on one song of it (wiki/archive.js). */
+function settled( cid, song = null ) {
+	return isArchiveTrack( cid ) ? settleArchive( cid, { song } ) : cid;
+}
+
+/** Once the player stands. Until one shell there always was one; come by /bacon, the first play makes it. */
+function playerStands() {
+	const player = usePlayerStore();
+	return new Promise( ( resolve ) => {
+		if ( player.model ) {
+			resolve();
+			return;
+		}
+		const stop = watch( () => player.ready, ( ready ) => {
+			if ( ready ) {
+				stop();
+				resolve();
+			}
+		} );
+	} );
+}
+
+/**
+ * "Play this rabbithole": the songs along a way the reader clicked through
+ * the bacon graph, played in the order walked (Justin, #rabbithole, 1 Dec
+ * 2026: "you just click, click, click ... and then after your third
+ * click, let's have the bottom say, 'Play this rabbit hole'").
+ *
+ * The first plays now -- the button is the asking -- and is played cold,
+ * so it starts a rabbithole of its own; each after it is lined up behind,
+ * and the walk says whom it was reached through. The rabbithole's own
+ * pick stands aside, as for a trail. A song that will not load is passed
+ * over: the way goes on without it.
+ *
+ * @param {Array<{play: string, song: ?string, via: ?Object}>} plays walk.js drawerDoes's `way`.
+ * @return {Promise<?{played: string, queued: number}>} Null when none of it would play.
+ */
+export async function playWay( plays ) {
+	const songs = useSongStore();
+	const walk = useWalkStore();
+	const names = [];
+	let first = null;
+	let queued = 0;
+	// The rabbithole's own pick stays out from between the way's songs while they arrive (song.js wayComing).
+	songs.wayComing = true;
+	try {
+		for ( const step of plays || [] ) {
+			await one( step );
+		}
+	} finally {
+		songs.wayComing = false;
+	}
+	return first === null ? null : { played: first, queued };
+
+	async function one( step ) {
+		let cid;
+		try {
+			cid = await settled( step.play, step.song );
+		} catch ( err ) {
+			console.warn( 'Passing over a song of the way that will not settle:', step.play, err );
+			return;
+		}
+		if ( ! cid || names.includes( cid ) ) {
+			return;
+		}
+		try {
+			if ( first === null ) {
+				usePickerStore().giveWay();
+				useLayoutStore().openDock();
+				await songs.playCid( cid, { play: true } );
+				await playerStands();
+				first = cid;
+			} else {
+				usePickerStore().giveWay();
+				walk.mark( cid, { ...( step.via || {} ), why: 'trail' } );
+				if ( await songs.queueCid( cid ) ) {
+					queued++;
+				}
+			}
+			names.push( cid );
+		} catch ( err ) {
+			console.warn( 'Passing over a song of the way that will not load:', cid, err );
+		}
+	}
 }
 
 /**
@@ -316,7 +411,7 @@ export async function trailToTrack( cid, say = () => {} ) {
 	return queueTrail( page, say );
 }
 
-/** What a Listen button's href asks for: {cid, action} or null. */
+/** What a Listen button's href asks for: {cid, action, song} or null; song, the one of a tape it names whole. */
 export function listenRequest( href ) {
 	try {
 		const url = new URL( href, window.location.origin );
@@ -327,7 +422,7 @@ export function listenRequest( href ) {
 		if ( ! cid ) {
 			return null;
 		}
-		return { cid, action: url.searchParams.get( 'action' ) };
+		return { cid, action: url.searchParams.get( 'action' ), song: url.searchParams.get( 'song' ) };
 	} catch ( err ) {
 		return null;
 	}
