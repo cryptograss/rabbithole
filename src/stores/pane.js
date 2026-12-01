@@ -339,12 +339,19 @@ export const usePaneStore = defineStore( 'pane', () => {
 	 * once the pane has followed the pickers off the song (Justin, 11 Nov 2026).
 	 */
 	async function openSong( song, { push = true, music = false } = {} ) {
-		const fallback = song._metadataTitle;
+		// A song of a tape on archive.org has no page to fall back on -- its /Metadata page is there only once
+		// somebody has saved one -- so with no Song: page by its name, it opens on its tape's graph.
+		const fallback = song._archive ? null : song._metadataTitle;
+		let page = null;
 		try {
-			open( ( await wiki.songPageOf( song._trackCid, song.title ) ) || fallback, { push, music } );
+			page = await wiki.songPageOf( song._trackCid, song.title );
 		} catch ( err ) {
 			console.warn( 'Could not look for a song page:', err );
-			open( fallback, { push, music } );
+		}
+		if ( page || fallback ) {
+			open( page || fallback, { push, music } );
+		} else {
+			openGraph( frameSrc( GRAPH_PATH + baconAddress( song._trackCid ) ) );
 		}
 	}
 

@@ -67,6 +67,19 @@ function whereIs( name ) {
 	return card ? card.whoRect() : null;
 }
 
+/*
+ * A band nobody has stood behind: a tape's, read from the taper's notes by
+ * Artificial Dumb (wiki/archive.js). The list says so, over the cards, and
+ * offers the editor, where a person's word replaces it (Justin,
+ * #rabbithole, 1 Dec 2026: "on a track where we don't have human entered
+ * metadata ... a little text over the ensemble that says, 'Is this
+ * ensemble incorrect? Edit here', and take that to a place where we can
+ * edit").
+ */
+const unverified = computed( () => !! player.song && !! player.song._unverified );
+const tape = computed( () => ( player.song && player.song._archive ) || null );
+const nobody = computed( () => unverified.value && ! Object.keys( player.song.ensemble || {} ).length );
+
 function select( name ) {
 	// Tapping a card is navigating yourself, so the follow stops.
 	layout.stopTraversing();
@@ -82,6 +95,18 @@ function select( name ) {
 		class="musician-list ensemble"
 		:class="{ paused: ! player.playing }"
 	>
+		<!-- Over the cards, in the list itself, so the sidebar, the bar and a phone each place it with them. -->
+		<p v-if="unverified" key="ensemble-unverified" class="ensemble-unverified">
+			<a
+				v-if="tape" class="ensemble-tape" :href="tape.source" target="_blank" rel="noopener"
+				:title="'This tape on archive.org: ' + tape.show"
+			>{{ tape.show || 'This tape' }} <span class="ensemble-tape-host">(archive.org)</span></a>
+			<span
+				class="ensemble-ask"
+				title="This ensemble was read from the taper's notes by Artificial Dumb, and nobody has checked it. What you save in the editor takes its place."
+			>{{ nobody ? 'Nobody is named on this tape yet.' : 'Is this ensemble incorrect?' }}
+				<button type="button" class="ensemble-edit" @click="layout.editorOpen = true">{{ nobody ? 'Add them here' : 'Edit here' }}</button></span>
+		</p>
 		<MusicianCard
 			v-for="( name, i ) in order"
 			:key="name"

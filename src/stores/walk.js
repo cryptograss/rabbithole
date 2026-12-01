@@ -186,9 +186,12 @@ export function followedVia( via ) {
  * on and keeps it in `past`.
  *
  * @param {*} d What the frame sent.
- * @return {Object|null} What to do: {open}, {close}, {play, via, step}, {page, close}
+ * @return {Object|null} What to do: {open}, {close}, {play, via, song, step}, {way}, {page, close}
  *   or {clear, close}; null for anything else.
  */
+/** How many songs one "Play this rabbithole" may line up: a frame's word is not to be trusted with the whole queue. */
+const WAY_CAP = 24;
+
 export function drawerDoes( d ) {
 	if ( d && d.connectome === 'close' ) {
 		return { close: true };
@@ -199,8 +202,16 @@ export function drawerDoes( d ) {
 	if ( d.open ) {
 		return { open: true };
 	}
+	if ( Array.isArray( d.way ) ) {
+		// "Play this rabbithole": the songs along the way the reader clicked, in order (queue.js playWay).
+		const way = d.way.filter( ( p ) => p && typeof p.play === 'string' && p.play ).slice( 0, WAY_CAP )
+			.map( ( p ) => ( { play: p.play, song: typeof p.song === 'string' && p.song ? p.song.slice( 0, 300 ) : null, via: followedVia( p.via ) } ) );
+		return way.length ? { way } : null;
+	}
 	if ( d.play ) {
 		return { play: String( d.play ), via: followedVia( d.via ),
+			// the song asked for, where what is named is a whole tape (archive.js settleArchive)
+			...( typeof d.song === 'string' && d.song ? { song: d.song.slice( 0, 300 ) } : {} ),
 			step: typeof d.step === 'number' && d.step >= 0 ? d.step : null };
 	}
 	if ( d.page ) {

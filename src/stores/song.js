@@ -63,6 +63,11 @@ export const useSongStore = defineStore( 'song', () => {
 	const recordParam = INITIAL_PARAMS.get( 'record' );
 	/** The record's tracks still to line up once the player stands. */
 	const recordRest = ref( [] );
+	/**
+	 * A way is being lined up (wiki/queue.js playWay): its songs arrive one at a time, each fetched first, and
+	 * the rabbithole's own pick stays out from between them meanwhile (picker.js lineUpSomething).
+	 */
+	const wayComing = ref( false );
 	const forcedEncoding = INITIAL_PARAMS.get( 'enc' );
 
 	const initial = ref( null );
@@ -178,7 +183,8 @@ export const useSongStore = defineStore( 'song', () => {
 				initial.value = await bootRecord();
 			} else if ( trackParam ) {
 				// ?track= is a CID, or a readable alias: a Release: redirect to one.
-				const { cid, alias } = await wiki.resolveTrack( trackParam );
+				// A tape named whole comes with the song of it asked for (?song=, the bacon graph's play of a tape).
+				const { cid, alias } = await wiki.resolveTrack( trackParam, { song: INITIAL_PARAMS.get( 'song' ) } );
 				const song = await wiki.loadTrack( cid, { forcedEncoding } );
 				song.colorScheme = defaultColorScheme;
 				song._alias = alias;
@@ -322,6 +328,7 @@ export const useSongStore = defineStore( 'song', () => {
 			// else by its CID.
 			const url = new URL( window.location.href );
 			url.searchParams.set( 'track', song._alias || song._trackCid );
+			url.searchParams.delete( 'song' );                       // the song asked of a tape: the track's name says it now
 			history.replaceState( { ...history.state, track: song._trackCid }, '', url );
 		}
 
@@ -349,7 +356,7 @@ export const useSongStore = defineStore( 'song', () => {
 
 	return {
 		initial, booted, loading, loadError, charted, ready, lockedToTrack, current,
-		album, recordPage, artUrl, artFailed, notice, metadataParts, queuedCids, recordRest,
+		album, recordPage, artUrl, artFailed, notice, metadataParts, queuedCids, recordRest, wayComing,
 		boot, pickTrack, fetchTrack, playCid, queueCid, queueRecordRest, goToTrack, chartedList, readyList, isReady,
 	};
 } );

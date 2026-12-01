@@ -893,3 +893,40 @@ body.bottom-bar {
 		display: none;
 	}
 }
+
+/* Over the cards, where the band is one nobody has stood behind: a tape's, read by Artificial Dumb (Ensemble.vue).
+   Small, and quiet until it is wanted. In the bar and on a phone it is one line across the cards' room: the ask, and
+   the tape's name only where there is width for it. */
+.ensemble-unverified {
+	margin: 2px 4px 6px;
+	font-size: 11.5px;
+	line-height: 1.35;
+	color: #8c8577;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.ensemble-unverified .ensemble-tape { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.ensemble-unverified .ensemble-tape:hover { text-decoration: underline; }
+.ensemble-unverified .ensemble-tape-host { white-space: nowrap; opacity: .8; }
+.ensemble-unverified .ensemble-edit {
+	appearance: none;
+	border: 0;
+	background: none;
+	padding: 0;
+	margin: 0 0 0 2px;
+	font: inherit;
+	color: var( --rh-blue, #2f5d8c );
+	text-decoration: underline;
+	cursor: pointer;
+}
+body.bottom-bar .ensemble-unverified {
+	flex: 0 0 100%;
+	flex-direction: row;
+	gap: 10px;
+	margin: 0 2px;
+	white-space: nowrap;
+	overflow: hidden;
+}
+body.bottom-bar .ensemble-unverified .ensemble-ask { order: -1; flex: none; }
+body.bottom-bar .ensemble-unverified .ensemble-tape { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }

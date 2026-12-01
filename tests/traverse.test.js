@@ -51,3 +51,11 @@ describe( 'traverse mode\'s bacon graphs (Justin, #connectome, 18 Nov 2026)', ()
 		expect( baconAddress( null, 'Harry Clark' ) ).toBe( null );
 	} );
 } );
+
+describe( 'a song of a tape on archive.org', () => {
+	it( "is at its tape's graph: the graph holds the show, not the song", async () => {
+		const { baconAddress } = await import( '../src/traverse.js' );
+		expect( baconAddress( 'archive.org/pns2024-06-29.Audience/PNS2024-06-29N02t11' ) ).toBe( '?m=lma%3Apns2024-06-29.Audience' );
+		expect( baconAddress( 'QmAugust' ) ).toBe( '?cut=QmAugust' );
+	} );
+} );
