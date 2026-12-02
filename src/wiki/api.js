@@ -535,7 +535,8 @@ export async function parsePage( title, { signal, fresh = false } = {} ) {
 	const asking = api( { action: 'parse', page: title, prop: 'text|displaytitle', formatversion: '2', redirects: '1' }, { signal } )
 		.then( ( data ) => {
 			if ( ! data.parse ) {
-				throw new Error( data.error?.info || 'no such page' );
+				// No such page is an answer, not a failure: whoever asked can say so (the pane's "no page yet").
+				throw Object.assign( new Error( data.error?.info || 'no such page' ), { missing: data.error?.code === 'missingtitle' } );
 			}
 			return data.parse;
 		} );

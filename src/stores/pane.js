@@ -22,7 +22,7 @@ import { appAddress } from '../wiki/urls.js';
 import { GRAPH_PATH } from '../wiki/graph-frame.js';
 import { cardOf } from '../wiki/infobox.js';
 import { baconAddress } from '../traverse.js';
-import { graphAt, frameSrc, shellAddress, movesByWord } from '../shell.js';
+import { graphAt, frameSrc, shellAddress, movesByWord, pageOfGraph } from '../shell.js';
 import { useLayoutStore } from './layout.js';
 import { usePlayerStore } from './player.js';
 
@@ -125,6 +125,14 @@ export const usePaneStore = defineStore( 'pane', () => {
 			}
 			loading.value = false;
 			wanted.value = null;
+			if ( err && err.missing ) {
+				// The wiki has no such page, which is not a failure: the pane says so, with the way to write
+				// it, in an entry of its own, so Back is back to what was there.
+				shown.value = null;
+				view.value = { kind: 'nopage', title };
+				history[ push ? 'pushState' : 'replaceState' ]( entry, '', path );
+				return;
+			}
 			console.warn( 'Could not open', title, err );
 			view.value = { kind: 'failed', title };
 		}
@@ -363,6 +371,25 @@ export const usePaneStore = defineStore( 'pane', () => {
 		return !! title && !! song && ( title === 'Song:' + song.title || title === song._metadataTitle );
 	}
 
+	/** The PickiPedia page the graph is about where it stands, if the pane holds the graph and it is about one. */
+	function graphPage() {
+		return view.value.kind === 'graph' ? pageOfGraph( graphNow ) : null;
+	}
+
+	/**
+	 * Back to the graph, where it was, from an article: the frame waited behind it (graphSrc), so it is the same
+	 * drawing, in an entry of its own.
+	 *
+	 * @return {boolean} Whether the pane went.
+	 */
+	function backToGraph() {
+		if ( view.value.kind === 'graph' || ! graphNow ) {
+			return false;
+		}
+		openGraph( graphNow );
+		return true;
+	}
+
 	return { wanted, shown, view, loading, trail, shownSongTitle, unheld, graphSrc, stepWord, open, openSong, openGraph,
-		heardGraphAt, showGraph, bacon, markUnheld, letGraphBe, isSongPage, search };
+		heardGraphAt, showGraph, bacon, markUnheld, letGraphBe, isSongPage, search, graphPage, backToGraph };
 } );
