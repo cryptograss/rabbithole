@@ -75,6 +75,12 @@ function whereIs( name ) {
  * metadata ... a little text over the ensemble that says, 'Is this
  * ensemble incorrect? Edit here', and take that to a place where we can
  * edit").
+ *
+ * The tape's name and its way to archive.org are not part of that doubt:
+ * they say what is playing and where a reader can check it, so they stay
+ * once a person has saved an ensemble. Only the ask goes (Skyler saved
+ * Samson Grisman's bass on Red Rocking Chair, 2 Dec 2026, and the tape's
+ * name left the page with the question).
  */
 const unverified = computed( () => !! player.song && !! player.song._unverified );
 const tape = computed( () => ( player.song && player.song._archive ) || null );
@@ -96,12 +102,13 @@ function select( name ) {
 		:class="{ paused: ! player.playing }"
 	>
 		<!-- Over the cards, in the list itself, so the sidebar, the bar and a phone each place it with them. -->
-		<p v-if="unverified" key="ensemble-unverified" class="ensemble-unverified">
+		<p v-if="tape || unverified" key="ensemble-unverified" class="ensemble-unverified">
 			<a
 				v-if="tape" class="ensemble-tape" :href="tape.source" target="_blank" rel="noopener"
 				:title="'This tape on archive.org: ' + tape.show"
 			>{{ tape.show || 'This tape' }} <span class="ensemble-tape-host">(archive.org)</span></a>
 			<span
+				v-if="unverified"
 				class="ensemble-ask"
 				title="This ensemble was read from the taper's notes by Artificial Dumb, and nobody has checked it. What you save in the editor takes its place."
 			>{{ nobody ? 'Nobody is named on this tape yet.' : 'Is this ensemble incorrect?' }}
