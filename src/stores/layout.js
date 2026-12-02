@@ -64,6 +64,32 @@ function writeStored( choice ) {
 	}
 }
 
+/*
+ * The kind of traverse a person chose on the rocker, bacon graphs or pages:
+ * kept in the browser, as their layout is, so it is the kind it comes on as
+ * at every load. The app on a phone is loaded afresh most times it is opened,
+ * and each load put the rocker back on bacon graphs (Skyler, #rabbithole,
+ * 2 Dec 2026: "the picki pages aren't working on my phone - it just reverts
+ * back to default").
+ */
+const TRAVERSE_KEY = 'rabbitholeTraverse';
+
+function readTraverseKind() {
+	try {
+		return window.localStorage.getItem( TRAVERSE_KEY ) === 'pages' ? 'pages' : 'bacon';
+	} catch ( e ) {
+		return 'bacon';
+	}
+}
+
+function writeTraverseKind( kind ) {
+	try {
+		window.localStorage.setItem( TRAVERSE_KEY, kind );
+	} catch ( e ) {
+		// Private mode, or storage full: the choice holds for this page.
+	}
+}
+
 const TIMELINE_KEY = 'rabbitholeTimelineView';
 const LABELS_KEY = 'rabbitholeTimelineLabels';
 
@@ -128,6 +154,11 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	 * 'off'; and 'pages', the pages the track's parts are about, which is what
 	 * traverse mode was until then. Bacon graphs unless set otherwise.
 	 *
+	 * Which of the two it is when it is on is `kind`: what the rocker was last
+	 * set to, here or on a visit before (TRAVERSE_KEY). Wherever traverse mode
+	 * comes on of its own -- at load, at a new song, at the carrot -- it comes
+	 * on as that. Off is not a kind: a new song turns traverse mode on.
+	 *
 	 * Any navigation a person does turns it off: with it on, somebody who
 	 * clicked through to read about a musician was carried off at the next
 	 * solo, mid-sentence (Justin, 4 Nov 2026). Coming back to the song turns
@@ -142,8 +173,9 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	// Come anywhere else in the graph, the reader is steering: off, to come back on as bacon graphs when they come
 	// to the song on now.
 	const steeringFirst = GRAPH_START && ! startsOnSong();
-	const traverse = ref( steeringFirst ? 'off' : 'bacon' );
-	const resume = ref( steeringFirst ? 'bacon' : null );
+	const kind = ref( readTraverseKind() );
+	const traverse = ref( steeringFirst ? 'off' : kind.value );
+	const resume = ref( steeringFirst ? kind.value : null );
 	const chosen = ref( 0 );
 
 	/*
@@ -220,6 +252,10 @@ export const useLayoutStore = defineStore( 'layout', () => {
 		}
 		traverse.value = mode;
 		resume.value = null;
+		if ( mode !== 'off' ) {
+			kind.value = mode;
+			writeTraverseKind( mode );
+		}
 		chosen.value++;
 	}
 
@@ -265,7 +301,7 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	 */
 	function startTraversing() {
 		if ( traverse.value === 'off' ) {
-			traverse.value = resume.value || 'bacon';
+			traverse.value = resume.value || kind.value;
 		}
 		resume.value = null;
 	}
