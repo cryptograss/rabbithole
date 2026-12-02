@@ -1563,17 +1563,19 @@ body.bottom-bar:has(.parts-chart.two-rows) {
 
 /* === The bar across the top, on a phone ===
 
-   390px holds the rabbit, the switch, the carrot, who you are and the
-   fold arrow. It does not also hold the wordmark, which the rabbit
-   says on its own. */
+   The bar never runs past the screen: the rocker, who you are and the
+   graph's three controls are each as wide as they are, and the wordmark
+   has what is left, cut short with an ellipsis. */
 @media ( max-width: 760px ) {
     .rabbithole-header {
         padding: 0 4px;
         gap: 4px;
-        /* The rocker beside the rabbit, not in the middle of the bar: kept in the
-           middle, the far end had a third of 390px for who you are and the
-           graph's three controls, and the bar ran 30px past the screen. */
-        grid-template-columns: auto auto minmax(0, 1fr);
+        /* The wordmark is the column that gives. While it was `auto` it took the
+           whole of "The Oracle of Bluegrass Bacon" (191px of a 393px phone), the
+           far end was left no width at all, and Log in, the link, the FAQ and
+           PickiPedia's mark sat 111px past the screen, where no thumb reaches
+           (found 2 Dec 2026, writing Skyler the steps to sign in on a phone). */
+        grid-template-columns: minmax(0, 1fr) auto auto;
     }
     .rh-bar-graph {
         gap: 4px;
