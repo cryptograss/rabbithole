@@ -104,6 +104,9 @@ function onOracle( e ) {
 	<div id="rabbithole-header" class="rabbithole-header">
 		<span class="rh-brand">
 			<a class="rh-oracle" href="/bacon/" title="The Oracle of Bluegrass Bacon: back to the start" @click="onOracle"><h1>The Oracle of Bluegrass Bacon</h1></a>
+			<!-- Justin, #connectome, 4 Dec 2026, 06:30Z: "Let's put a 'beta 2' badge after instances of 'The Oracle of
+			     Bluegrass Bacon'." Outside the link and its heading, so the name is what gives where the bar is short. -->
+			<span class="alpha">BETA 2</span>
 		</span>
 		<!-- The middle of the bar: whether the pane travels with the track. -->
 		<div class="rh-bar-mid">

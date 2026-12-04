@@ -1592,12 +1592,13 @@ body.bottom-bar:has(.parts-chart.two-rows) {
         font-size: 10px;
     }
 
-    /* A phone's bar: the rocker's words get smaller, and "traverse" goes. */
+    /* A phone's bar: the rocker's words get smaller. */
     .rh-bar-mid .traverse-rocker {
         font-size: 10px;
     }
 
-    .traverse-caption {
+    /* and the badge after the Oracle's name goes: the name itself is cut short here. */
+    .rabbithole-header .rh-brand .alpha {
         display: none;
     }
 

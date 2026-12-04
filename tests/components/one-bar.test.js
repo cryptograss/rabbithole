@@ -31,11 +31,13 @@ describe( 'the one bar', () => {
 
 	it( 'names the Oracle, a way back to /bacon, and has no fold arrow, record, cover or selector', () => {
 		// Justin, #connectome, 21 Nov 2026, 23:27Z: the bar's corner is the Oracle's now; BETA 2 went to the drawer.
+		// And 4 Dec 2026, 06:30Z: "Let's put a 'beta 2' badge after instances of 'The Oracle of Bluegrass Bacon'."
 		usePlayerStore().create( { title: 'August', audioFile: 'august.ogg', _trackCid: 'Qa' } );
 		const w = mount( RabbitholeHeader );
 		expect( w.find( '.rh-oracle h1' ).text() ).toBe( 'The Oracle of Bluegrass Bacon' );
 		expect( w.find( '.rh-oracle' ).attributes( 'href' ) ).toBe( '/bacon/' );
-		expect( w.find( '.alpha' ).exists() ).toBe( false );
+		expect( w.find( '.rh-brand .alpha' ).text() ).toBe( 'BETA 2' );
+		expect( w.find( '.rh-oracle .alpha' ).exists() ).toBe( false );                      // after the name, not part of the link
 		expect( mount( DrawerBrand ).find( '.alpha' ).text() ).toBe( 'BETA 2' );
 		// The song's line is gone from the bar too (Justin, 22 Nov 2026, 00:55Z): Webamp's own title says which
 		// song it is, and is the way back to it (WebampDock.vue).
@@ -126,6 +128,23 @@ describe( 'the drawer\'s grip', () => {
 		expect( grip.attributes( 'aria-label' ) ).toBe( 'Open the player' );
 		await grip.trigger( 'click' );
 		expect( layout.isBar ? layout.collapsed : layout.minimized ).toBe( false );
+	} );
+} );
+
+describe( 'the rocker in the bar', () => {
+	beforeEach( () => {
+		setActivePinia( createPinia() );
+		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { userinfo: { id: 0, name: '203.0.113.9', anon: '' } } } ) } ) );
+	} );
+
+	it( 'has its three positions and no word before them, and still says what it is', () => {
+		// Justin, #connectome, 4 Dec 2026, 06:30Z: "The word 'traverse' is taking up a lot of horiztonal space."
+		const rocker = mount( RabbitholeHeader ).find( '.traverse-rocker' );
+		expect( rocker.find( '.traverse-caption' ).exists() ).toBe( false );
+		expect( rocker.findAll( '.traverse-pos' ).map( ( p ) => p.text() ) ).toEqual( [ 'bacon graphs', 'off', 'pickipedia pages' ] );
+		expect( rocker.text() ).not.toMatch( /traverse/i );
+		expect( rocker.attributes( 'aria-label' ) ).toBe( 'Traverse mode' );
+		expect( rocker.attributes( 'title' ) ).toMatch( /^Traverse mode/ );
 	} );
 } );
 
