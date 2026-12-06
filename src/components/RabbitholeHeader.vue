@@ -9,8 +9,12 @@
  * the solo' selector there as well. Then, webamp can sit at the very top of
  * the player pane."
  *
- * Three zones: who we are, what the pane is doing (traverse mode), and who
- * is signed in, with the graph's three controls at the far end. The song's
+ * Three zones: what the pane is doing (traverse mode), who we are, and who
+ * is signed in, with the graph's three controls at the far end. The name
+ * was at the near end and the rocker in the middle until Justin,
+ * #connectome, 6 Dec 2026, 04:34Z: "let's move "The Oracle of Bluegrass
+ * Bacon" to the center, and the traverse rocker all the way to the left."
+ * The song's
  * own line stood at that end -- its title, the recording, and what was up
  * next -- until Justin, #connectome, 22 Nov 2026, 00:55Z: "the 'up next' and
  * current song are now too much - let's remove them". The way back to the
@@ -102,16 +106,17 @@ function onOracle( e ) {
 
 <template>
 	<div id="rabbithole-header" class="rabbithole-header">
+		<!-- The bar's near end: whether the pane travels with the track. -->
+		<div class="rh-bar-rocker">
+			<TraverseSwitch />
+		</div>
+		<!-- The middle of the bar: whose bar it is. -->
 		<span class="rh-brand">
 			<a class="rh-oracle" href="/bacon/" title="The Oracle of Bluegrass Bacon: back to the start" @click="onOracle"><h1>The Oracle of Bluegrass Bacon</h1></a>
 			<!-- Justin, #connectome, 4 Dec 2026, 06:30Z: "Let's put a 'beta 2' badge after instances of 'The Oracle of
 			     Bluegrass Bacon'." Outside the link and its heading, so the name is what gives where the bar is short. -->
 			<span class="alpha">BETA 2</span>
 		</span>
-		<!-- The middle of the bar: whether the pane travels with the track. -->
-		<div class="rh-bar-mid">
-			<TraverseSwitch />
-		</div>
 		<!-- Who you are, and the graph's three controls. -->
 		<div class="rh-bar-end">
 			<a v-if="account.name" class="rh-account" :href="userHref" target="_blank" rel="noopener"

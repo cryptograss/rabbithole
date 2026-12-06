@@ -220,10 +220,14 @@ body {
     anchor-name: --rh-player-pane;
 }
 
-/* Three zones: the brand, the middle (traverse mode and the carrot), and
-   what is playing with the account chip and the fold arrow at the far end.
-   The middle column is `auto` between two equal `1fr`s, so the switch sits
-   at the middle of the bar however long the song's title is. */
+/* Three zones: the traverse rocker at the near end, the Oracle's name in the
+   middle, and who is signed in with the graph's controls at the far end
+   (Justin, #connectome, 6 Dec 2026, 04:34Z: the name "to the center, and the
+   traverse rocker all the way to the left"). The two end columns are each at
+   least what they hold and share what is left over equally, so the name
+   stands at the middle of the bar wherever both have room to be as wide as
+   each other. Where the bar is short the name is the column that gives: it
+   keeps what the ends leave it, cut short with an ellipsis. */
 .rabbithole-header {
     background: linear-gradient(135deg, var(--rh-bar-green) 0%, var(--rh-bar-green-deep) 100%);
     /* A walnut line under the green, the width of the window: it puts an
@@ -232,25 +236,26 @@ body {
     border-bottom: 2px solid var(--rh-brown);
     padding: 0 8px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
     align-items: center;
     gap: 10px;
     min-width: 0;
     z-index: 100;
 }
 
+.rh-bar-rocker {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    gap: 8px;
+}
+
 .rh-brand {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 7px;
     min-width: 0;
-}
-
-.rh-bar-mid {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
 }
 
 .rh-bar-end {
@@ -724,7 +729,7 @@ body.bottom-bar .pane-column {
 }
 
 /* The switch's caption is beside it in the bar, in the bar's own white. */
-.rh-bar-mid .auto-switch {
+.rh-bar-rocker .auto-switch {
     gap: 6px;
     color: #fff;
     font-size: 11.5px;
@@ -803,7 +808,7 @@ body.bottom-bar .pane-column {
     white-space: nowrap;
 }
 
-.rh-bar-mid .traverse-rocker {
+.rh-bar-rocker .traverse-rocker {
     color: #fff;
     font-size: 11.5px;
 }
@@ -1563,17 +1568,14 @@ body.bottom-bar:has(.parts-chart.two-rows) {
 
 /* === The bar across the top, on a phone ===
 
-   390px holds the rabbit, the switch, the carrot, who you are and the
-   fold arrow. It does not also hold the wordmark, which the rabbit
-   says on its own. */
+   The bar never runs past the screen: the name is the column that gives. */
 @media ( max-width: 760px ) {
     .rabbithole-header {
         padding: 0 4px;
         gap: 4px;
-        /* The rocker beside the rabbit, not in the middle of the bar: kept in the
-           middle, the far end had a third of 390px for who you are and the
-           graph's three controls, and the bar ran 30px past the screen. */
-        grid-template-columns: auto auto minmax(0, 1fr);
+        /* The rocker, who you are and the graph's controls are each as wide as
+           they are; the name between them has what is left. */
+        grid-template-columns: auto minmax(0, 1fr) auto;
     }
     .rh-bar-graph {
         gap: 4px;
@@ -1588,12 +1590,12 @@ body.bottom-bar:has(.parts-chart.two-rows) {
         letter-spacing: .03em;
     }
 
-    .rh-bar-mid .auto-switch-caption {
+    .rh-bar-rocker .auto-switch-caption {
         font-size: 10px;
     }
 
     /* A phone's bar: the rocker's words get smaller. */
-    .rh-bar-mid .traverse-rocker {
+    .rh-bar-rocker .traverse-rocker {
         font-size: 10px;
     }
 
