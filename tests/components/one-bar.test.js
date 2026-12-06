@@ -47,6 +47,15 @@ describe( 'the one bar', () => {
 		}
 	} );
 
+	it( 'has the traverse rocker at its near end, the Oracle\'s name in the middle, and the rest at the far end', () => {
+		// Justin, #connectome, 6 Dec 2026, 04:34Z: "let's move "The Oracle of Bluegrass Bacon" to the center, and
+		// the traverse rocker all the way to the left." The bar is a grid of three columns, filled in this order.
+		const zones = mount( RabbitholeHeader ).find( '#rabbithole-header' ).element.children;
+		expect( [ ...zones ].map( ( z ) => z.className ) ).toEqual( [ 'rh-bar-rocker', 'rh-brand', 'rh-bar-end' ] );
+		expect( zones[ 0 ].querySelector( '.traverse-rocker, .auto-switch' ) ).not.toBeNull();
+		expect( zones[ 1 ].querySelector( '.rh-oracle h1' ) ).not.toBeNull();
+	} );
+
 	it( 'always has the way to PickiPedia, and the graph\'s link and FAQ only while the graph is in front', async () => {
 		const pane = usePaneStore();
 		const w = mount( RabbitholeHeader );
