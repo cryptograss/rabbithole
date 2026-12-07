@@ -121,12 +121,12 @@ function onMessage( e ) {
 }
 
 /*
- * Where the drawer comes out from: the sidebar's right edge (56px when the
- * sidebar is folded to its strip), or the top of the bottom bar.
+ * Where the drawer comes out from: the sidebar's right edge (the strip's own width, --rh-mini, when the
+ * sidebar is folded to it), or the top of the bottom bar.
  */
 const edge = computed( () => ( layout.isBar
 	? { '--walk-left': '0px', '--walk-bottom': 'var(--rh-dock)' }
-	: { '--walk-left': layout.minimized ? '56px' : 'var(--rh-side-width)', '--walk-bottom': '0px' } ) );
+	: { '--walk-left': layout.minimized ? 'var(--rh-mini)' : 'var(--rh-side-width)', '--walk-bottom': '0px' } ) );
 
 function onKey( e ) {
 	if ( e.key === 'Escape' ) {
