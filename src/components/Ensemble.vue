@@ -114,8 +114,10 @@ function select( name ) {
 			:name="name"
 			:rank="i"
 			:chased="picker.following === name || picker.rabbitCard === name"
+			:specified="picker.mode === 'chase'"
 			:away="!! spot && spot.target === name"
 			@select="select( name )"
+			@rabbit="picker.toggleOn( name )"
 		/>
 	</TransitionGroup>
 	<!-- The rabbit went from one card to another, or had nowhere to go: said under the cards (RabbitMoved.vue). -->

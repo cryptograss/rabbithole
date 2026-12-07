@@ -21,6 +21,14 @@ vi.mock( '../../src/wiki/api.js', () => ( {
 	// the page a name comes to: the wiki follows a redirect, and says the page's own title
 	parsePage: async ( name ) => ( { title: ( globalThis.__titles || {} )[ name ] || name, text: '' } ),
 } ) );
+// no tapes unless a test says so: { [picker]: { song, cid, with } }, handed out until this rabbithole has played it
+vi.mock( '../../src/wiki/live.js', () => ( {
+	hasGreen: async ( name ) => !! ( globalThis.__live || {} )[ name ],
+	liveFor: async ( name, { skip = new Set(), featuring = null } = {} ) => {
+		const found = ( globalThis.__live || {} )[ name ] || null;
+		return found && ! skip.has( found.cid ) && ( ! featuring || ( found.with && featuring.includes( found.with ) ) ) ? { live: true, ...found } : null;
+	},
+} ) );
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
@@ -37,7 +45,7 @@ const JIG = 'QmJig';
 const REUBEN = 'QmReuben';
 
 async function settle() {
-	for ( let i = 0; i < 60; i++ ) {
+	for ( let i = 0; i < 240; i++ ) {
 		await nextTick();
 	}
 }
@@ -127,13 +135,15 @@ describe( 'a chase whose picker runs out', () => {
 
 		// Paint Exchange comes on: Harry has nothing left. Cory has Barlow's Jig; Sam has nothing unplayed.
 		await w.plays( PAINT, [ 'Harry Clark', 'Cory Walker', 'Sam Grisman' ] );
-		expect( picker.mode ).toBe( 'chase' );
+		// Nobody specified Cory: the rabbit is automatic from here (Justin, #connectome, 7 Dec 2026, 22:01Z: the
+		// specified rabbit "only changes when there are no more tracks available for that picker").
+		expect( picker.mode ).toBe( 'quest' );
 		expect( picker.following ).toBe( 'Cory Walker' );
 		expect( w.queue ).toEqual( [ JIG ] );
 		expect( picker.next ).toEqual( { song: "Song:Barlow's Jig", cid: JIG } );
 		expect( picker.moved ).toEqual( { from: 'Harry Clark', to: 'Cory Walker', song: "Song:Barlow's Jig", cid: JIG } );
-		// The walk will say the next song came by chasing Cory.
-		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( JIG, { name: 'Cory Walker', instrument: null, why: 'chase' } );
+		// The walk will say the next song came through Cory, and that the song chose him.
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( JIG, { name: 'Cory Walker', instrument: null, why: 'quest' } );
 	} );
 
 	it( 'knows a card by its page\'s name: the chart\'s "Justin Holmes" is the graph\'s "Justin Myles Holmes"', async () => {
@@ -309,5 +319,151 @@ describe( 'what the reader is told, and for how long', () => {
 		expect( picker.following ).toBe( 'Harry Clark' );
 		expect( w.queue ).toEqual( [ PAINT ] );
 		expect( picker.moved ).toBe( null );
+	} );
+} );
+
+/**
+ * The rabbit's two states, and the green lines.
+ *
+ * Justin, #connectome, 7 Dec 2026, 22:01Z: studio work first, then "move on
+ * to green lines (copyleft live recordings)"; "two rabbit states - an
+ * automatic one (which can change according to priority) and a specified
+ * one (which only changes when there are no more tracks available for that
+ * picker)"; a rabbit on a card to press; and, sent to a picker nothing
+ * playable connects this song to, "just warp to them and note that on the
+ * rabbithole".
+ */
+describe( 'the rabbit, automatic and specified', () => {
+	beforeEach( () => {
+		setActivePinia( createPinia() );
+		globalThis.__live = {};
+	} );
+	const TAPE = 'archive.org/tape1/t03';
+
+	it( 'a specified rabbit stays on its picker for their live recordings once their studio work is played', async () => {
+		const w = world();
+		globalThis.__live = { 'Harry Clark': { song: 'Whiskey Before Breakfast', cid: TAPE } };
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+		await picker.chase( 'Harry Clark' );
+		await settle();
+		expect( w.queue ).toEqual( [ PAINT ] );                      // studio work first
+		await w.plays( PAINT, [ 'Harry Clark', 'Cory Walker', 'Sam Grisman' ] );
+		expect( picker.mode ).toBe( 'chase' );
+		expect( picker.following ).toBe( 'Harry Clark' );            // Cory has Barlow's Jig, and the rabbit does not go to him
+		expect( w.queue ).toEqual( [ TAPE ] );
+		expect( picker.moved ).toBe( null );
+		// and with that played too, he has nothing left: only now does the rabbit move, and it is automatic from there
+		await w.plays( TAPE, [ 'Harry Clark', 'Cory Walker' ] );
+		expect( picker.following ).toBe( 'Cory Walker' );
+		expect( picker.mode ).toBe( 'quest' );
+		expect( w.queue ).toEqual( [ JIG ] );
+	} );
+
+	it( 'an automatic rabbit moves on to its picker\'s live recordings, and to studio work again as soon as a song has some', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ], 'Cory Walker': [ "Song:Barlow's Jig" ] } } );
+		globalThis.__live = { 'Harry Clark': { song: 'Whiskey Before Breakfast', cid: TAPE } };
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );                  // his only studio work is the song on now
+		expect( picker.mode ).toBe( 'quest' );
+		expect( picker.following ).toBe( 'Harry Clark' );
+		expect( w.queue ).toEqual( [ TAPE ] );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( TAPE, { name: 'Harry Clark', instrument: null, why: 'quest' } );
+		// the live song comes on, and Cory is on it, who has studio work this rabbithole has not played
+		await w.plays( TAPE, [ 'Harry Clark', 'Cory Walker' ] );
+		expect( picker.following ).toBe( 'Cory Walker' );
+		expect( w.queue ).toEqual( [ JIG ] );
+	} );
+
+	it( 'studio work comes before anybody\'s tape', async () => {
+		const w = world();
+		globalThis.__live = { 'Harry Clark': { song: 'Whiskey Before Breakfast', cid: TAPE }, 'Cory Walker': { song: 'Big Mon', cid: 'archive.org/tape2/t01' } };
+		usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+		expect( w.queue ).toEqual( [ PAINT ] );
+	} );
+
+	it( 'pressing a card\'s rabbit specifies it there, and pressing the white rabbit sets it free where it stands', async () => {
+		const w = world();
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+		expect( picker.mode ).toBe( 'quest' );
+		await picker.toggleOn( 'Cory Walker' );
+		await settle();
+		expect( picker.mode ).toBe( 'chase' );
+		expect( picker.following ).toBe( 'Cory Walker' );
+		expect( w.queue ).toEqual( [ PAINT ] );
+		await picker.toggleOn( 'Cory Walker' );
+		expect( picker.mode ).toBe( 'quest' );
+		expect( picker.following ).toBe( 'Cory Walker' );            // automatic, and still on him until the priority moves it
+		expect( w.queue ).toEqual( [ PAINT ] );                      // what was lined up is left as it is
+		// the automatic rabbit's own card, pressed, is specified
+		await picker.toggleOn( 'Cory Walker' );
+		await settle();
+		expect( picker.mode ).toBe( 'chase' );
+	} );
+
+	it( 'a card is pressed by the name the chart gives, and the rabbit is on the page\'s', async () => {
+		globalThis.__titles = { 'Justin Holmes': 'Justin Myles Holmes' };
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ], 'Justin Myles Holmes': [ 'Song:August', 'Song:Paint Exchange' ] } } );
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark', 'Justin Holmes' ] );
+		await picker.toggleOn( 'Justin Holmes' );
+		await settle();
+		expect( picker.following ).toBe( 'Justin Myles Holmes' );
+		expect( picker.rabbitCard ).toBe( 'Justin Holmes' );
+		expect( w.queue ).toEqual( [ PAINT ] );
+		await picker.toggleOn( 'Justin Holmes' );                    // the white rabbit, by the card's name
+		expect( picker.mode ).toBe( 'quest' );
+		globalThis.__titles = {};
+	} );
+
+	it( 'sent to a picker who is not on this song, it takes a song one of this band is on too, and the walk says through whom', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August', 'Song:Paint Exchange' ], 'Sam Grisman': [ 'Song:Paint Exchange' ] } } );
+		globalThis.__graph.band = { 'Song:Paint Exchange': { 'Harry Clark': [ 'mandolin' ], 'Sam Grisman': [ 'bass' ] } };
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		await picker.chase( 'Sam Grisman' );
+		await settle();
+		expect( picker.mode ).toBe( 'chase' );
+		expect( picker.following ).toBe( 'Sam Grisman' );
+		expect( w.queue ).toEqual( [ PAINT ] );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( PAINT, { name: 'Harry Clark', instrument: 'mandolin', why: 'chase' } );
+		expect( picker.moved ).toEqual( { chosen: true, from: null, to: 'Sam Grisman', song: 'Song:Paint Exchange', cid: PAINT, warp: false, with: 'Harry Clark' } );
+	} );
+
+	it( 'with nothing playable between them it warps, and the walk says so', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ], 'Cory Walker': [ "Song:Barlow's Jig" ] } } );
+		globalThis.__graph.band = { "Song:Barlow's Jig": { 'Cory Walker': [ 'banjo' ] } };
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		await picker.chase( 'Cory Walker' );
+		await settle();
+		expect( w.queue ).toEqual( [ JIG ] );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( JIG, { name: 'Cory Walker', instrument: 'banjo', why: 'warp' } );
+		expect( picker.moved ).toEqual( { chosen: true, from: null, to: 'Cory Walker', song: "Song:Barlow's Jig", cid: JIG, warp: true, with: null } );
+	} );
+
+	it( 'sent to a picker who has only tapes, a tape one of this band is on comes before a warp', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ] } } );
+		globalThis.__live = { 'Jason Carter': { song: 'Mountain Bluebird', cid: TAPE, with: 'Harry Clark' } };
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		await picker.chase( 'Jason Carter' );
+		await settle();
+		expect( w.queue ).toEqual( [ TAPE ] );
+		expect( picker.moved.warp ).toBe( false );
+		expect( picker.moved.with ).toBe( 'Harry Clark' );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( TAPE, { name: 'Harry Clark', instrument: null, why: 'chase' } );
+	} );
+
+	it( 'a picker on the song on now is a plain chase: no word is needed', async () => {
+		const w = world();
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+		await picker.chase( 'Cory Walker' );
+		await settle();
+		expect( picker.moved ).toBe( null );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( PAINT, { name: 'Cory Walker', instrument: null, why: 'chase' } );
 	} );
 } );

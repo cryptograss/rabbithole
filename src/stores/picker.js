@@ -21,8 +21,25 @@
  * neither a chase nor a quest can name one -- a picker played out, a band
  * played out -- any charted track this rabbithole has not heard does.
  *
- * The songs come from the wiki's performer graph (Has performer), the same
- * one the rabbithole trail walks. What has played comes from the walk
+ * Those two states are the rabbit's two (Justin, #connectome, 7 Dec 2026,
+ * 22:01Z: "we need two rabbit states - an automatic one (which can change
+ * according to priority) and a specified one (which only changes when there
+ * are no more tracks available for that picker)"). A quest is the automatic
+ * rabbit, drawn in outline; a chase is the specified one, the white rabbit.
+ * A specified rabbit that runs out moves to another of the band, and is
+ * automatic from there: nobody specified them.
+ *
+ * What a picker has to play, in the order it is reached for (same message:
+ * "we're prioritizing copyleft studio work ... if the rabbit is on a picker
+ * who's only copyleft studio work has already been played in this
+ * rabbithole, then move on to green lines (copyleft live recordings)"):
+ * their studio recordings in production; then a song of a tape they are on
+ * that is a Permanent Release (wiki/live.js). And an automatic rabbit goes
+ * where the priority is: when a live song comes on with somebody on it who
+ * has studio work this rabbithole has not played, the rabbit is theirs.
+ *
+ * The studio songs come from the wiki's performer graph (Has performer), the same
+ * one the rabbithole trail walks; the tapes from the bacon graph's file. What has played comes from the walk
  * (stores/walk.js): it is the record of this rabbithole, and it outlives a
  * refresh.
  */
@@ -33,6 +50,7 @@ import { computed, ref, watch } from 'vue';
 import { recordsOn } from '../trail.js';
 import { recordsOf, parsePage } from '../wiki/api.js';
 import { cardOf } from '../wiki/infobox.js';
+import { hasGreen, liveFor } from '../wiki/live.js';
 import { performerGraph, songCid } from '../wiki/queue.js';
 import { useLayoutStore } from './layout.js';
 import { usePlayerStore } from './player.js';
@@ -57,7 +75,8 @@ export function personName( title ) {
  * @param {Object} graph The performer graph.
  * @param {string} song The song page led to.
  * @param {string} name Who was followed.
- * @param {string} why 'chase' or 'quest'.
+ * @param {string} why 'chase' or 'quest'; or 'warp', where the rabbit was sent to
+ *   a picker nothing playable connects the song on now to.
  */
 export function viaPicker( graph, song, name, why ) {
 	const instruments = ( ( graph && graph.band && graph.band[ song ] ) || {} )[ name ] || [];
@@ -113,6 +132,40 @@ export async function firstPlayable( songsOf, {
 /** One of them, at random: a quest is not a running order. */
 export function anyOf( list ) {
 	return list[ Math.floor( Math.random() * list.length ) ];
+}
+
+/** All of them, in any order. */
+export function inAnyOrder( list ) {
+	const out = list.slice();
+	for ( let i = out.length - 1; i > 0; i-- ) {
+		const j = Math.floor( Math.random() * ( i + 1 ) );
+		[ out[ i ], out[ j ] ] = [ out[ j ], out[ i ] ];
+	}
+	return out;
+}
+
+/**
+ * How a song the reader sent the rabbit to connects to the song on now, for
+ * the walk to say (Justin, #connectome, 7 Dec 2026, 22:01Z: "If, by doing
+ * this, you get to a state where there's no playable connection to that
+ * picker, then just warp to them and note that on the rabbithole").
+ *
+ * The picker is on the song on now: it connects through them, a chase. They
+ * are not, and the song found has one of this band on it too: it connects
+ * through that one. Neither: nothing connects the two, and the walk says
+ * the rabbit warped. Pure.
+ *
+ * @param {Object} graph The performer graph.
+ * @param {string} name Who the rabbit was sent to.
+ * @param {Object} found What plays next: { song, cid, with }.
+ * @param {boolean} here Whether they are on the song on now.
+ * @return {Object} viaPicker's.
+ */
+export function sentVia( graph, name, found, here ) {
+	if ( here ) {
+		return viaPicker( graph, found.song, name, 'chase' );
+	}
+	return found.with ? viaPicker( graph, found.song, found.with, 'chase' ) : viaPicker( graph, found.song, name, 'warp' );
 }
 
 /**
@@ -223,6 +276,11 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * go to, `to` is null, and `song` is what the rabbithole reached for
 	 * itself, or null when nothing at all may be handed out. In a quest
 	 * nobody ran out, the whole band did: `from` is null too.
+	 *
+	 * And where the reader sent the rabbit to a picker who is not on the song
+	 * on now (`chosen`): { chosen, to, song, cid, warp, with }. `with` is
+	 * the one of this band the next song has on it too; `warp`, that it has
+	 * none of them, and nothing connects the two.
 	 */
 	const moved = ref( null );
 	/**
@@ -246,12 +304,29 @@ export const usePickerStore = defineStore( 'picker', () => {
 
 	const currentCid = () => ( songs.current && songs.current._trackCid ) || null;
 
-	async function nextFor( name ) {
+	/**
+	 * A picker's next studio recording the rabbithole may hand out. With
+	 * `featuring`, only one that one of those is on too, and `with` says who.
+	 */
+	async function studioFor( name, { featuring = null } = {} ) {
 		const graph = await performerGraph();
-		return firstPlayable( graph.plays[ name ] || [], {
+		const also = ( song ) => ( featuring ? featuring.find( ( f ) => f !== name && ( ( graph.band && graph.band[ song ] ) || {} )[ f ] ) : null );
+		const found = await firstPlayable( ( graph.plays[ name ] || [] ).filter( ( song ) => ! featuring || also( song ) ), {
 			currentCid: currentCid(), playedCids: playedCids.value, queuedCids: songs.queuedCids, cidOf: songCid,
 			recordsOf, recordsOn: ( song ) => recordsOn( graph, song, name ), ready: songs.isReady,
 		} );
+		return found && featuring ? { ...found, with: also( found.song ) || null } : found;
+	}
+
+	/** A song of one of a picker's tapes this rabbithole has not played: the green lines (wiki/live.js). */
+	function liveNext( name, how = {} ) {
+		const skip = new Set( [ ...playedCids.value, currentCid(), ...songs.queuedCids ].filter( Boolean ) );
+		return liveFor( name, { skip, ...how } ).catch( () => null );
+	}
+
+	/** What a picker has to play next, in the order it is reached for: studio work, then the green lines. */
+	async function nextFor( name, how = {} ) {
+		return ( await studioFor( name, how ) ) || liveNext( name, how );
 	}
 
 	let asked = 0;
@@ -263,8 +338,13 @@ export const usePickerStore = defineStore( 'picker', () => {
 		if ( mine !== asked ) {
 			return;
 		}
-		if ( ! name || ! graph.plays[ name ] ) {
-			offer.value = null;
+		if ( ! name || ( ! graph.plays[ name ] && ! await hasGreen( name ) ) ) {
+			if ( mine === asked ) {
+				offer.value = null;
+			}
+			return;
+		}
+		if ( mine !== asked ) {
 			return;
 		}
 		// Being chased, their page says so and offers to stop. Handed to you
@@ -332,25 +412,26 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * card that is theirs: a card's name where the graph has it, else the
 	 * name of the page that name comes to (the wiki follows the redirect;
 	 * the cards' pages are in hand already, asked for the graph's lights).
-	 * Only a picker the graph knows has anywhere to lead.
+	 * Only a picker the graph knows has anywhere to lead: one with studio
+	 * work on the wiki, or on a tape that is a Permanent Release.
 	 *
 	 * Found on the live data, 21 Nov 2026: with Drowsy Maggie ready too,
 	 * Harry Clark ran out on Paint Exchange and the rabbit did not go to
 	 * Justin, who has it; his card there says "Justin Holmes".
 	 */
 	async function bandByPage( graph ) {
-		const known = ( name ) => !! name && ( graph.plays[ name ] || [] ).length > 0;
+		const known = async ( name ) => !! name && ( ( graph.plays[ name ] || [] ).length > 0 || await hasGreen( name ) );
 		const band = new Map();
 		for ( const card of player.cards ) {
 			let page = card.name;
-			if ( ! known( page ) ) {
+			if ( ! await known( page ) ) {
 				try {
 					page = ( await cardOf( card.name, parsePage ) ).title;
 				} catch ( err ) {
 					page = null;
 				}
 			}
-			if ( known( page ) && ! band.has( page ) ) {
+			if ( await known( page ) && ! band.has( page ) ) {
 				band.set( page, card.name );
 			}
 		}
@@ -365,7 +446,7 @@ export const usePickerStore = defineStore( 'picker', () => {
 		const nexts = new Map();
 		for ( const name of band ) {
 			if ( name !== from ) {
-				nexts.set( name, await nextFor( name ) );
+				nexts.set( name, await studioFor( name ) );
 			}
 		}
 		// Where things stand can move while the wiki is asked: the chase stopped, another picker chosen, a song
@@ -374,15 +455,31 @@ export const usePickerStore = defineStore( 'picker', () => {
 		if ( ! still() || songs.queuedCids.length ) {
 			return false;
 		}
-		const to = rabbitMovesTo( band, { from, hasNext: ( name ) => !! nexts.get( name ) } );
+		let to = rabbitMovesTo( band, { from, hasNext: ( name ) => !! nexts.get( name ) } );
+		if ( ! to ) {
+			// Nobody else on the song has studio work left either: the green lines, whoever of them has one.
+			for ( const name of inAnyOrder( band.filter( ( n ) => n !== from ) ) ) {
+				const live = await liveNext( name );
+				if ( live ) {
+					nexts.set( name, live );
+					to = name;
+					break;
+				}
+			}
+			if ( ! still() || songs.queuedCids.length ) {
+				return false;
+			}
+		}
 		if ( ! to ) {
 			return false;
 		}
 		const theirs = nexts.get( to );
-		walk.mark( theirs.cid, viaPicker( graph, theirs.song, to, 'chase' ) );
+		// Nobody specified them: the rabbit is automatic from here, and the walk says the song chose (quest).
+		walk.mark( theirs.cid, viaPicker( graph, theirs.song, to, 'quest' ) );
 		if ( ! await queueOurs( theirs.cid, still ) ) {
 			return false;
 		}
+		mode.value = 'quest';
 		following.value = to;
 		next.value = theirs;
 		onCard.value = { page: to, card: cardFor.get( to ) };
@@ -435,24 +532,34 @@ export const usePickerStore = defineStore( 'picker', () => {
 		const known = band.filter( ( name ) => ( graph.plays[ name ] || [] ).length );
 		const nexts = new Map();
 		for ( const name of known ) {
-			nexts.set( name, await nextFor( name ) );
+			nexts.set( name, await studioFor( name ) );
 		}
 		if ( mine !== questing || mode.value !== 'quest' ) {
 			return;
 		}
+		// Studio work first: whoever of the band has some this rabbithole has not played. So a live song that
+		// comes on with such a picker on it hands the rabbit to them (Justin, #connectome, 7 Dec 2026, 22:01Z).
 		const picked = questPick( known, {
 			last: following.value,
 			unplayed: ( who ) => !! nexts.get( who ),
 		} );
+		// None of them has: the green lines, the picker the rabbit is on first.
+		const live = picked && nexts.get( picked ) ? null : await questLive( graph );
+		if ( mine !== questing || mode.value !== 'quest' ) {
+			return;
+		}
 		// Nobody on this song has a song to lead to: the rabbit stays where it is. It went to another of the band
 		// all the same, so pressing next moved the rabbit and played nothing (Justin, #connectome, 21 Nov 2026,
 		// 19:35Z: "I played Victory, and then when I pressed "next", the player did not advance to the next
 		// track. The only apparent change is that the rabbit moved to a different picker.").
 		const stays = picked && ! nexts.get( picked ) && following.value && known.includes( following.value );
-		const name = stays ? following.value : picked;
+		const name = live ? live.name : ( stays ? following.value : picked );
 		following.value = name;
 		next.value = null;
-		const theirs = name ? nexts.get( name ) : null;
+		if ( live ) {
+			onCard.value = { page: live.name, card: live.card };
+		}
+		const theirs = live ? live.next : ( name ? nexts.get( name ) : null );
 		// One song behind this one, never more: a record playing through, or
 		// a trail queued to here, is already the answer to what comes next.
 		// And behind the end of the walk the answer is the walk's own next
@@ -463,6 +570,26 @@ export const usePickerStore = defineStore( 'picker', () => {
 				next.value = theirs;
 			}
 		}
+	}
+
+	/**
+	 * A live recording for a quest: a song of a tape one of this band is on,
+	 * the picker the rabbit is on first -- their studio work is played, so
+	 * their live work is next -- and then any of the others.
+	 *
+	 * @return {Promise<?{name: string, card: string, next: Object}>}
+	 */
+	async function questLive( graph ) {
+		const cardFor = await bandByPage( graph );
+		const pages = [ ...cardFor.keys() ];
+		const on = pages.filter( ( page ) => page === following.value || cardFor.get( page ) === following.value );
+		for ( const name of on.concat( inAnyOrder( pages.filter( ( page ) => ! on.includes( page ) ) ) ) ) {
+			const found = await liveNext( name );
+			if ( found ) {
+				return { name, card: cardFor.get( name ), next: found };
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -673,14 +800,44 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * Barlow's Jig", and then nothing (Justin, 11 Nov 2026). A paused song
 	 * is still the song you're on, so a chase waits for it.
 	 */
-	async function chase( name ) {
+	async function chase( name, card = null ) {
 		// Chasing somebody is "their songs next": the quest's own pick
 		// stands aside, and anything the person queued stays put.
 		giveWay();
 		mode.value = 'chase';
 		following.value = name;
 		moved.value = null;
-		await queueNext();
+		const graph = await performerGraph();
+		// Are they on the song on now? Then their next song connects through them. If not, a song of theirs one
+		// of this band is on too is the connection; and with none, the rabbit warps, and the walk says so.
+		const cardFor = currentCid() ? await bandByPage( graph ) : new Map();
+		const band = [ ...cardFor.keys() ];
+		const here = ! currentCid() || band.includes( name );
+		const found = here ? await nextFor( name ) : ( await nextFor( name, { featuring: band } ) ) || await nextFor( name );
+		if ( mode.value !== 'chase' || following.value !== name ) {
+			return;                                                  // somebody else, or nobody, by now
+		}
+		const theirs = card || cardFor.get( name );
+		if ( theirs && theirs !== name ) {
+			onCard.value = { page: name, card: theirs };             // the chart calls them something else (rabbitCard)
+		}
+		next.value = found;
+		if ( found && ! player.model ) {
+			// Nothing has played yet (come by /bacon): the first song of a rabbithole, played cold.
+			useLayoutStore().openDock();
+			await songs.playCid( found.cid, { play: true } );
+			return;
+		}
+		if ( found ) {
+			walk.mark( found.cid, sentVia( graph, name, found, here ) );
+			await queueOurs( found.cid );
+			if ( ! here ) {
+				moved.value = { chosen: true, from: null, to: name, song: found.song, cid: found.cid, warp: ! found.with, with: found.with || null };
+			}
+		}
+		if ( offer.value && offer.value.name === name ) {
+			offer.value = { name, next: next.value };
+		}
 		if ( next.value && player.status === 'STOPPED' ) {
 			player.model.playNext();
 		}
@@ -695,6 +852,43 @@ export const usePickerStore = defineStore( 'picker', () => {
 				moved.value = { from: name, to: null, song: track ? ( track.title || null ) : null, cid: track ? track.cid : null };
 			}
 		}
+	}
+
+	/**
+	 * The specified rabbit set free where it stands: automatic, on the same picker until the priority moves it,
+	 * with what is lined up left as it is (Justin, #connectome, 7 Dec 2026, 22:01Z: "if I click the white
+	 * rabbit, I want it to turn into the rabbit outline (ie, auto-rabbit mode)").
+	 */
+	function toAuto() {
+		if ( mode.value === 'chase' ) {
+			mode.value = 'quest';
+			moved.value = null;
+		}
+	}
+
+	/** The page a card of the band on now is of: the chart's "Justin Holmes" is "Justin Myles Holmes". */
+	async function pageOfCard( card ) {
+		const cardFor = await bandByPage( await performerGraph() );
+		for ( const [ page, theirs ] of cardFor ) {
+			if ( theirs === card ) {
+				return page;
+			}
+		}
+		return card;
+	}
+
+	/**
+	 * The rabbit on a card of the ensemble, pressed (same message: "If I hover over the right side of the cards,
+	 * I want to see a rabbit outline, and if I click it, then it fills in with the white rabbit. Also, if I click
+	 * the white rabbit, I want it to turn into the rabbit outline"): the white rabbit goes automatic; any other
+	 * card's, the automatic rabbit's own too, is specified.
+	 */
+	async function toggleOn( card ) {
+		if ( mode.value === 'chase' && ( following.value === card || rabbitCard.value === card ) ) {
+			toAuto();
+			return;
+		}
+		await chase( await pageOfCard( card ), card );
 	}
 
 	/** Stop chasing: the songs choose again, starting with this one. */
@@ -755,5 +949,5 @@ export const usePickerStore = defineStore( 'picker', () => {
 		moved.value = null;
 	}
 
-	return { mode, following, next, ours, offer, moved, rabbitCard, look, chase, stop, giveWay, forward, back, playHop, heardMoved };
+	return { mode, following, next, ours, offer, moved, rabbitCard, look, chase, stop, toAuto, toggleOn, giveWay, forward, back, playHop, heardMoved };
 } );

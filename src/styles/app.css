@@ -2208,3 +2208,6 @@ body:not(.bottom-bar) .pane-column {
         animation: none;
     }
 }
+
+/* Filters only: nothing of it is drawn, and it takes no room (App.vue). */
+.rh-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }

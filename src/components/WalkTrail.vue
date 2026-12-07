@@ -92,6 +92,15 @@ function onMessage( e ) {
 			askOrPlay( does.play, does.via, does.song ).catch( ( err ) => console.warn( 'Could not play it:', err ) );
 		}
 	}
+	if ( does.rabbit ) {
+		// The rabbit on a picker's card in the graph, pressed: it goes to them, specified; or, the white rabbit
+		// pressed, it is automatic again (stores/picker.js).
+		if ( does.auto ) {
+			picker.toAuto();
+		} else {
+			picker.chase( does.rabbit ).catch( ( err ) => console.warn( 'Could not send the rabbit there:', err ) );
+		}
+	}
 	if ( does.way ) {
 		// "Play this rabbithole": the songs along the way clicked through the graph (queue.js playWay).
 		playWay( does.way ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
