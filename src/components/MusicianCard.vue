@@ -32,13 +32,31 @@ const props = defineProps( {
 	away: { type: Boolean, default: false },
 	// This is the copy that stepped out.
 	hero: { type: Boolean, default: false },
+	// The rabbit on this card is where the reader put it (the white rabbit), not where the music led it (the
+	// outline): the rabbit's two states (Justin, #connectome, 7 Dec 2026, 22:01Z; stores/picker.js).
+	specified: { type: Boolean, default: false },
 } );
-defineEmits( [ 'select' ] );
+defineEmits( [ 'select', 'rabbit' ] );
 
 const player = usePlayerStore();
 
 const card = computed( () => player.cards.find( ( c ) => c.name === props.name ) || null );
 const slug = computed( () => 'musician-' + props.name.replace( /\s+/g, '-' ).toLowerCase() );
+
+/*
+ * The rabbit at the card's right end is a button (same message: "If I hover over the right side of the cards, I want
+ * to see a rabbit outline, and if I click it, then it fills in with the white rabbit. Also, if I click the white
+ * rabbit, I want it to turn into the rabbit outline (ie, auto-rabbit mode)"). What it says is what a press does.
+ */
+const rabbitSays = computed( () => {
+	if ( props.chased && props.specified ) {
+		return `The rabbit is on ${ props.name }, where you put it: it stays until they have nothing left to play. Press to let it go where the music leads.`;
+	}
+	if ( props.chased ) {
+		return `The rabbit is on ${ props.name } for now, and goes where the music leads. Press to keep it on them.`;
+	}
+	return `Put the rabbit on ${ props.name }: their songs play next.`;
+} );
 
 const mine = computed( () => player.effects.filter( ( e ) => e.target === props.name ) );
 const flourish = computed( () => mine.value.find( ( e ) => e.kind === 'flourish' ) || null );
@@ -162,7 +180,13 @@ const style = computed( () => {
 		     pushed the name across and landed next to the star, which are
 		     two different things saying two different things (Justin's
 		     item 24, 15 Nov 2026). -->
-		<span v-if="chased" class="chasing-rabbit" title="Chasing them: their songs play one after another">🐇</span>
+		<button
+			v-if="! hero && ! card.engineer" type="button" class="chasing-rabbit rabbit-btn"
+			:class="{ theirs: chased, specified: chased && specified }"
+			:title="rabbitSays" :aria-label="rabbitSays" :aria-pressed="chased && specified ? 'true' : 'false'"
+			@click.stop="$emit( 'rabbit' )"
+		><span class="rabbit-glyph" aria-hidden="true">🐇</span></button>
+		<span v-else-if="chased" class="chasing-rabbit" aria-hidden="true">🐇</span>
 		<!-- The instrument never breaks across lines: "(5-string banjo)" is one
 		     thing, and split it reads as two (Justin, 7 Nov 2026). -->
 		<div class="musician-name"><Transition name="mark" mode="out-in"><span v-if="mark" :key="mark" class="mc-mark">{{ mark }}</span></Transition><span ref="who" class="mc-who">{{ card.name }}</span>{{ card.instrument ? ' ' : '' }}<span v-if="card.instrument" class="musician-instrument">({{ card.instrument }})</span></div>

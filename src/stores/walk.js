@@ -186,7 +186,11 @@ export function followedVia( via ) {
  * on and keeps it in `past`.
  *
  * @param {*} d What the frame sent.
- * @return {Object|null} What to do: {open}, {close}, {play, via, song, step}, {way}, {page, close}
+ * And the rabbit, sent to a picker from their card on a bacon graph, or set free there (Justin, #connectome, 7 Dec
+ * 2026, 22:01Z: "in the upper-right of a picker's card on the bacon graphs, let's have a rabbit that you can click
+ * to move the rabbit to that picker"): `{ rabbit: name }`, with `auto` where the white rabbit was pressed.
+ *
+ * @return {Object|null} What to do: {open}, {close}, {play, via, song, step}, {way}, {rabbit, auto}, {page, close}
  *   or {clear, close}; null for anything else.
  */
 /** How many songs one "Play this rabbithole" may line up: a frame's word is not to be trusted with the whole queue. */
@@ -207,6 +211,9 @@ export function drawerDoes( d ) {
 		const way = d.way.filter( ( p ) => p && typeof p.play === 'string' && p.play ).slice( 0, WAY_CAP )
 			.map( ( p ) => ( { play: p.play, song: typeof p.song === 'string' && p.song ? p.song.slice( 0, 300 ) : null, via: followedVia( p.via ) } ) );
 		return way.length ? { way } : null;
+	}
+	if ( typeof d.rabbit === 'string' && d.rabbit.trim() ) {
+		return { rabbit: d.rabbit.trim().slice( 0, 200 ), auto: d.auto === true };
 	}
 	if ( d.play ) {
 		return { play: String( d.play ), via: followedVia( d.via ),

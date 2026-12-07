@@ -275,6 +275,23 @@ onBeforeUnmount( () => {
 <template>
 	<div class="layout" :class="{ minimized: !layout.isBar && layout.minimized, 'with-editor': layout.editorOpen,
 		'with-timeline': layout.showTimeline && layout.timelineView, 'with-timeline-tab': layout.showTimeline && !layout.timelineView }">
+		<!-- The automatic rabbit is the rabbit in outline (styles/ensemble.css, .rabbit-btn): whatever a browser
+		     draws for it, with only its edge left, a hair outside the shape; dark for a card at rest, light for
+		     a lit one and for night. -->
+		<svg class="rh-defs" width="0" height="0" aria-hidden="true" focusable="false">
+			<filter id="rabbit-outline" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+				<feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="fat" />
+				<feComposite in="fat" in2="SourceAlpha" operator="out" result="edge" />
+				<feFlood flood-color="#2f5a3d" />
+				<feComposite in2="edge" operator="in" />
+			</filter>
+			<filter id="rabbit-outline-light" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+				<feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="fat" />
+				<feComposite in="fat" in2="SourceAlpha" operator="out" result="edge" />
+				<feFlood flood-color="#ffffff" />
+				<feComposite in2="edge" operator="in" />
+			</filter>
+		</svg>
 		<!-- One bar, all the way across the top of both columns: who we are,
 		     traverse mode, and what is playing (Justin's item 17, 15 Nov
 		     2026). It was two bars, one over each column. -->

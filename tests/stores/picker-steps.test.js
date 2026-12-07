@@ -23,6 +23,14 @@ import { ref, nextTick } from 'vue';
 import { setActivePinia, createPinia } from 'pinia';
 
 vi.mock( '../../src/wiki/api.js', () => ( { recordsOf: async () => [] } ) );
+// no tapes unless a test says so: { [picker]: { song, cid, with } }, handed out until this rabbithole has played it
+vi.mock( '../../src/wiki/live.js', () => ( {
+	hasGreen: async ( name ) => !! ( globalThis.__live || {} )[ name ],
+	liveFor: async ( name, { skip = new Set(), featuring = null } = {} ) => {
+		const found = ( globalThis.__live || {} )[ name ] || null;
+		return found && ! skip.has( found.cid ) && ( ! featuring || ( found.with && featuring.includes( found.with ) ) ) ? { live: true, ...found } : null;
+	},
+} ) );
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
@@ -40,7 +48,7 @@ const SILVER = 'QmSilver';
 const PROX = 'QmProximity';
 
 async function settle() {
-	for ( let i = 0; i < 12; i++ ) {
+	for ( let i = 0; i < 60; i++ ) {
 		await nextTick();
 	}
 }

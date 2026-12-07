@@ -41,6 +41,14 @@ const says = computed( () => {
 	if ( ! m.to && m.song ) {
 		return '';
 	}
+	if ( m.chosen ) {
+		// The reader sent the rabbit to somebody who is not on this song (Justin, #connectome, 7 Dec 2026, 22:01Z:
+		// "If ... there's no playable connection to that picker, then just warp to them and note that on the
+		// rabbithole"): what follows, and how it connects, or that nothing does.
+		return m.warp
+			? `Nothing playable connects this song to ${ m.to }: the rabbit warps to them next, for ${ songName( m.song ) }.`
+			: `The rabbit is on ${ m.to }. Next is ${ songName( m.song ) }, which ${ m.with } is on too.`;
+	}
 	if ( ! m.from ) {
 		// A quest: nobody was being chased, and nothing at all is ready to follow.
 		return 'Nobody on this song has another to lead to, and nothing else is ready to follow this one.';

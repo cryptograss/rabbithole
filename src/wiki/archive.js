@@ -126,9 +126,14 @@ const BETWEEN = /\b(intro(duction)?|tuning|banter|crowd|encore break|set ?break|
  * @param {Object} [how]
  * @param {?string} [how.song] The song asked for, as whoever asked wrote it.
  * @param {Function} [how.choose] One of a list; random by default.
+ * @param {Set<string>} [how.skip] Files to pass over (a rabbithole's own: what it has played of this tape,
+ *   wiki/live.js); with every song passed over, null.
  * @return {?Object}
  */
-export function songOfTape( tracks, { song = null, choose = ( list ) => list[ Math.floor( Math.random() * list.length ) ] } = {} ) {
+export function songOfTape( tracks, { song = null, choose = ( list ) => list[ Math.floor( Math.random() * list.length ) ], skip = null } = {} ) {
+	if ( skip && skip.size && tracks ) {
+		tracks = tracks.filter( ( t ) => ! skip.has( t.file ) );
+	}
 	if ( ! tracks || ! tracks.length ) {
 		return null;
 	}
@@ -210,7 +215,7 @@ export function archiveItem( item, { signal } = {} ) {
 let graphAsked = null;
 
 /** The bacon graph's file, asked once: the same one the graph's own page reads, so a browser has it already. */
-function baconGraph() {
+export function baconGraph() {
 	if ( ! graphAsked ) {
 		graphAsked = fetch( '/assets/connectome/graph.json' )
 			.then( ( r ) => ( r.ok ? r.json() : null ) )

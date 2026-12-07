@@ -31,3 +31,20 @@ describe( 'what a graph may ask', () => {
 			.toEqual( { play: 'archive.org/sgp2025', via: null, song: 'Pig in a Pen', step: null } );
 	} );
 } );
+
+describe( 'the rabbit, sent from a picker\'s card on a graph', () => {
+	// Justin, #connectome, 7 Dec 2026, 22:01Z: "in the upper-right of a picker's card on the bacon graphs, let's have
+	// a rabbit that you can click to move the rabbit to that picker"
+	it( 'is who to send it to, and whether the white rabbit was the one pressed', () => {
+		expect( drawerDoes( { connectome: true, rabbit: ' Billy Strings ' } ) ).toEqual( { rabbit: 'Billy Strings', auto: false } );
+		expect( drawerDoes( { connectome: true, rabbit: 'Billy Strings', auto: true } ) ).toEqual( { rabbit: 'Billy Strings', auto: true } );
+	} );
+	it( 'is nothing without a name, or from anything but a graph', () => {
+		expect( drawerDoes( { connectome: true, rabbit: '  ' } ) ).toBe( null );
+		expect( drawerDoes( { connectome: true, rabbit: 7 } ) ).toBe( null );
+		expect( drawerDoes( { rabbit: 'Billy Strings' } ) ).toBe( null );
+	} );
+	it( 'keeps a name to a name\'s length', () => {
+		expect( drawerDoes( { connectome: true, rabbit: 'x'.repeat( 999 ) } ).rabbit ).toHaveLength( 200 );
+	} );
+} );

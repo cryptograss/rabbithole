@@ -532,6 +532,65 @@ body.bottom-bar {
 	padding-right: 22px;
 }
 
+/* The rabbit is a button, and has two states (Justin, #connectome, 7 Dec 2026, 22:01Z): "an outline of the rabbit
+   for automatic, and the current white one for specified". The outline is the same rabbit with only its edge left
+   (the filters are in App.vue), dark on a card at rest and light on a lit one and by night. On a card the rabbit
+   is not on, the outline shows under the pointer: faint anywhere on the card, whole at its right end, where a
+   press puts the rabbit. With no pointer to hover with, a card the rabbit is not on has no button to hit by
+   accident; the rabbit's own card still turns it. */
+.rabbit-btn {
+	appearance: none;
+	margin: 0;
+	padding: 2px 3px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 160ms linear;
+}
+.rabbit-btn .rabbit-glyph {
+	display: block;
+	filter: url(#rabbit-outline);
+}
+.musician-card.is-lit .rabbit-btn .rabbit-glyph,
+:root.rh-night .rabbit-btn .rabbit-glyph {
+	filter: url(#rabbit-outline-light);
+}
+/* The white rabbit, as it always was; on a card at rest it gets a hair of green round it, since white on white is
+   hard to find. */
+.rabbit-btn.specified .rabbit-glyph {
+	filter: drop-shadow(0 0 0.6px #2f5a3d) drop-shadow(0 0 0.6px #2f5a3d);
+}
+.musician-card.is-lit .rabbit-btn.specified .rabbit-glyph,
+:root.rh-night .rabbit-btn.specified .rabbit-glyph {
+	filter: none;
+}
+.rabbit-btn.theirs,
+.rabbit-btn:focus-visible {
+	opacity: 1;
+}
+.rabbit-btn:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 1px;
+	border-radius: 3px;
+}
+@media (hover: hover) {
+	.musician-card:hover .rabbit-btn:not(.theirs) {
+		opacity: 0.4;
+	}
+	.musician-card .rabbit-btn:not(.theirs):hover {
+		opacity: 1;
+	}
+}
+@media (hover: none) {
+	.rabbit-btn:not(.theirs) {
+		pointer-events: none;
+	}
+}
+
 .musician-card.chased:not(.is-lit) .mc-plate {
 	border-color: #87a96b;
 }
