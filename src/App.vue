@@ -23,7 +23,6 @@ import RabbitholeHeader from './components/RabbitholeHeader.vue';
 import MiniPlayer from './components/MiniPlayer.vue';
 import TimelineView from './components/TimelineView.vue';
 import WebampDock from './components/WebampDock.vue';
-import DownloadFlac from './components/DownloadFlac.vue';
 import Ensemble from './components/Ensemble.vue';
 import SongParts from './components/SongParts.vue';
 import LayoutSwitch from './components/LayoutSwitch.vue';
@@ -312,9 +311,6 @@ onBeforeUnmount( () => {
 				<!-- Webamp at the very top of the player pane: the bar above
 				     holds what used to stand between them. -->
 				<WebampDock />
-
-				<!-- The flac of what is playing, and of its whole record, to keep (DownloadFlac.vue). -->
-				<DownloadFlac />
 
 				<Ensemble />
 
