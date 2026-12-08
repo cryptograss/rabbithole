@@ -313,6 +313,10 @@ export async function loadTrack( cid, { forcedEncoding = null, signal } = {} ) {
 		standardSectionLength: metadata.standardSectionLength,
 		engineer: metadata.engineer,
 		_trackCid: cid,
+		/** The flac of it, to keep (download.js): its CID and its size in bytes; null where the Release has none. */
+		_flac: release.encodings?.flac ? { cid: release.encodings.flac, size: Number( release.encoding_sizes?.flac ) || null } : null,
+		/** Where it stands on its record, or null. */
+		_trackNumber: Number( release.track_number ) || null,
 		/** The state its /Metadata page names, or null where it names none: a save writes it back as it was. */
 		_state: namedState( written ),
 		/** The readable name ?track= came with, if it did; the address keeps it. */
@@ -327,7 +331,7 @@ export async function loadTrack( cid, { forcedEncoding = null, signal } = {} ) {
 }
 
 /** Every page named, as {title: wikitext}, fifty titles to a request (the API's limit). */
-async function pageTexts( titles ) {
+export async function pageTexts( titles ) {
 	const texts = {};
 	for ( let i = 0; i < titles.length; i += 50 ) {
 		const j = await api( {

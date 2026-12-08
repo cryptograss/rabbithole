@@ -887,6 +887,55 @@ body.bottom-bar .pane-column {
     position: relative;
 }
 
+/* The flac to keep, under Webamp (DownloadFlac.vue; Justin, #connectome, 8 Dec 2026, 07:06Z): two buttons, one over
+   the other, with his words on them and the size at the far end. Plain links, in the cards' green. */
+.rh-downloads {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin: 0 0 5px;
+}
+.rh-download {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 20px;
+    padding: 1px 5px;
+    border: 1px solid #b9cdbd;
+    border-radius: 4px;
+    background: #f4f8f4;
+    color: #2f5a3d;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+}
+.rh-download:hover,
+.rh-download:focus-visible {
+    background: #e3efe5;
+    border-color: #4a7c59;
+}
+.rh-download-mark {
+    flex: 0 0 auto;
+    font-size: 11px;
+}
+/* The words are never cut: on one line where they fit (they do, by a hair, in the drawer's 263px), on two in a
+   wider face. */
+.rh-download-long {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.rh-download-short {
+    display: none;
+}
+.rh-download-size {
+    flex: 0 0 auto;
+    color: #6b7566;
+    font-size: 10px;
+    font-weight: 400;
+    white-space: nowrap;
+}
+
 /* Webamp rolled up to its strip (its window-shade button): the box is the strip, and the band and your rabbithole
    come up under it, so the graph has the room (Justin, #connectome, 21 Nov 2026, 23:27Z). The bar has its own. */
 body:not(.bottom-bar) .webamp-wrapper.shaded {
@@ -1315,6 +1364,26 @@ body.bottom-bar .walk-trail {
     align-self: center;
 }
 
+/* === Zone 89: the flac to keep, short, beside that tab (DownloadFlac.vue) === */
+body.bottom-bar .rh-downloads {
+    order: 89;
+    flex: 0 0 auto;
+    align-self: center;
+    margin: 0;
+}
+body.bottom-bar .rh-download-long {
+    display: none;
+}
+body.bottom-bar .rh-download-short {
+    display: inline;
+}
+body.bottom-bar .rh-download-size {
+    display: none;
+}
+body.bottom-bar.bar-collapsed .rh-downloads {
+    display: none;
+}
+
 /* === Collapsed bottom-bar (body.bar-collapsed) === */
 body.bottom-bar.bar-collapsed #rabbithole-sidebar {
     height: 40px;
@@ -1493,6 +1562,19 @@ body.bottom-bar:has(.parts-chart.two-rows) {
         justify-self: end;
         align-self: center;
         padding: 0 4px;
+    }
+
+    /* The same corner as that tab, under it: the tab keeps the middle. */
+    body.bottom-bar .rh-downloads {
+        grid-area: hops;
+        justify-self: end;
+        align-self: end;
+        gap: 2px;
+        padding: 0 4px;
+    }
+    /* A thumb's worth: the two fill what the tab leaves of the skin's height. */
+    body.bottom-bar .rh-download {
+        min-height: 22px;
     }
 
     /* The whole ensemble, three across and two deep, under the player. */
