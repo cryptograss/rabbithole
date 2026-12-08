@@ -148,17 +148,6 @@
 		color: var(--night-muted);
 	}
 	.player-error { color: var(--night-red); }
-	.rh-download {
-		background-color: var(--night-panel);
-		border-color: var(--night-line-strong);
-		color: var(--night-green-pale);
-	}
-	.rh-download:hover,
-	.rh-download:focus-visible {
-		background-color: var(--night-wash);
-		border-color: var(--night-green);
-	}
-	.rh-download-size { color: var(--night-muted); }
 	.data-section { border-top-color: #4a7c59; }
 	.section-label { color: var(--night-green); }
 	.part-box {
