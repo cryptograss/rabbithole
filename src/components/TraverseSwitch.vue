@@ -16,16 +16,63 @@
  * 2026, 06:30Z: "The word 'traverse' is taking up a lot of horiztonal
  * space. Maybe it's not needed?" The rocker's own name says it to a screen
  * reader and to a pointer resting on it; each position says what it does.
+ *
+ * Each position has a word, and two of them a word before it. Where the bar
+ * is short the word before goes, so a phone reads "graphs / off / pages"
+ * (magent's pick, row 40 of the to-do; Justin, #ramp, 11 Dec 2026, 19:13Z:
+ * "your idea is good for now"). Where it is shorter still the words go too
+ * and each position is a small picture (the same memo: "maybe we just go all
+ * the way down to three icons if we are really running out of room": "a
+ * little tiny icon of Kevin Bacon's face for Bacon Graph and have the
+ * Wikipedia logo for Pickipedia and just have, like, a cross out, like, no
+ * symbol for the middle").
+ *
+ * Bacon graphs is Kevin Bacon's face, and never the food (19:21Z: "it's
+ * important to never use the food bacon anywhere ... I wanna have a complete
+ * separation where this word bacon really only means Kevin Bacon. I mean,
+ * that's what makes it funny. So I think it's okay if it's a tiny face, a
+ * smudge. Maybe when you press it, it briefly you get a larger semi-opaque
+ * version, so you can tell what you just clicked ... weirdly, awkwardly
+ * grinning Kevin Bacon"). So a press on a picture shows it large for a
+ * moment, under the bar, the other two as well as the face. The photograph
+ * is Gage Skidmore's, CC BY-SA 2.0 (src/images/CREDITS.md).
+ *
+ * Pages is a sheet of paper, not Wikipedia's logo, which promises Wikipedia,
+ * and not PickiPedia's own mark, which is already at this bar's far end,
+ * where it goes home to the wiki: twice in one bar, a thumb's width apart,
+ * it would mean two things.
+ *
+ * Which of the three the bar shows is the stylesheet's to say (app.css);
+ * what a screen reader hears is the whole name, whichever it is.
  */
+import { ref } from 'vue';
 import { useLayoutStore } from '../stores/layout.js';
+import kevin from '../images/kevin-bacon.jpg';
 
 const layout = useLayoutStore();
 
 const POSITIONS = [
-	{ mode: 'bacon', label: 'bacon graphs', tip: 'The information pane shows the song\'s bacon graph, and goes to whoever takes a solo, the song beside them.' },
-	{ mode: 'off', label: 'off', tip: 'The information pane stays where you put it.' },
-	{ mode: 'pages', label: 'pickipedia pages', tip: 'When on, the information pane will load pages pertaining to parts of the track as it plays.' },
+	{ mode: 'bacon', lead: 'bacon', word: 'graphs', tip: 'The information pane shows the song\'s bacon graph, and goes to whoever takes a solo, the song beside them.' },
+	{ mode: 'off', lead: '', word: 'off', tip: 'The information pane stays where you put it.' },
+	{ mode: 'pages', lead: 'pickipedia', word: 'pages', tip: 'When on, the information pane will load pages pertaining to parts of the track as it plays.' },
 ];
+
+/** A position's whole name: what a screen reader hears, whatever the bar has room to show. */
+function nameOf( p ) {
+	return p.lead ? p.lead + ' ' + p.word : p.word;
+}
+
+/*
+ * The picture just pressed, large, for a moment: which one, and a count, so
+ * a second press on the same one shows it again from the start. It goes when
+ * its own fade has run. Where the bar shows words there is nothing to show
+ * large, and the stylesheet keeps it out of sight.
+ */
+const pressed = ref( null );
+let presses = 0;
+function onPress( mode ) {
+	pressed.value = { mode, n: ++presses };
+}
 </script>
 
 <template>
@@ -43,10 +90,37 @@ const POSITIONS = [
 					name="traverse-mode"
 					:value="p.mode"
 					:checked="layout.traverse === p.mode"
+					:aria-label="nameOf( p )"
 					@change="layout.setTraverse( p.mode )"
+					@click="onPress( p.mode )"
 				>
-				<span>{{ p.label }}</span>
+				<span class="traverse-words" aria-hidden="true"><span v-if="p.lead" class="traverse-lead">{{ p.lead + ' ' }}</span>{{ p.word }}</span>
+				<!-- The pictures, for a bar with no room for words: Kevin Bacon's face, and two drawn in the words' own colour. -->
+				<img v-if="p.mode === 'bacon'" class="traverse-icon traverse-face" :src="kevin" alt="" width="16" height="16" aria-hidden="true">
+				<svg v-else-if="p.mode === 'off'" class="traverse-icon" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true" focusable="false">
+					<circle class="line" cx="10" cy="7" r="5.4" />
+					<path class="line" d="M6.2 10.8L13.8 3.2" />
+				</svg>
+				<svg v-else class="traverse-icon" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true" focusable="false">
+					<path class="line" d="M5.5 1h6l3 3v9h-9z" />
+					<path class="line" d="M11.5 1v3h3M7.6 7h4.8M7.6 9.6h4.8" />
+				</svg>
 			</label>
+		</span>
+		<!-- The picture just pressed, large and see-through, so a thumb can tell what it pressed. -->
+		<span
+			v-if="pressed" :key="pressed.n" class="traverse-pressed" :class="'traverse-pressed-' + pressed.mode"
+			aria-hidden="true" @animationend="pressed = null"
+		>
+			<img v-if="pressed.mode === 'bacon'" :src="kevin" alt="">
+			<svg v-else-if="pressed.mode === 'off'" viewBox="0 0 20 14" focusable="false">
+				<circle class="line" cx="10" cy="7" r="5.4" />
+				<path class="line" d="M6.2 10.8L13.8 3.2" />
+			</svg>
+			<svg v-else viewBox="0 0 20 14" focusable="false">
+				<path class="line" d="M5.5 1h6l3 3v9h-9z" />
+				<path class="line" d="M11.5 1v3h3M7.6 7h4.8M7.6 9.6h4.8" />
+			</svg>
 		</span>
 	</div>
 </template>

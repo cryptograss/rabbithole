@@ -16,6 +16,7 @@ import { useWalkStore } from '../../src/stores/walk.js';
 describe( 'playSomething', () => {
 	let songs, played;
 	beforeEach( () => {
+		window.localStorage.clear();
 		setActivePinia( createPinia() );
 		songs = useSongStore();
 		played = vi.spyOn( songs, 'playCid' ).mockResolvedValue( true );
@@ -29,6 +30,18 @@ describe( 'playSomething', () => {
 		expect( await playSomething( ( list ) => list[ 0 ] ) ).toBe( 'Qp' );
 		expect( played ).toHaveBeenCalledWith( 'Qp', { play: true } );
 		expect( layout.traverse ).toBe( 'bacon' );
+	} );
+
+	it( 'turns traverse on to the pages for a reader who chose the pages (Skyler, 2 Dec 2026)', async () => {
+		vi.spyOn( songs, 'readyList' ).mockResolvedValue( [ { cid: 'Qa', title: 'August' } ] );
+		const layout = useLayoutStore();
+		layout.setTraverse( 'pages' );
+		layout.stopTraversing();
+		await playSomething( ( list ) => list[ 0 ] );
+		expect( layout.traverse ).toBe( 'pages' );
+		layout.setTraverse( 'off' );
+		await playSomething( ( list ) => list[ 0 ] );
+		expect( layout.traverse ).toBe( 'pages' );
 	} );
 
 	it( 'plays nothing, and leaves traverse as it was, when no song is ready', async () => {

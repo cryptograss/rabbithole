@@ -112,6 +112,23 @@ export function movesByWord( from, to ) {
 	return a.pathname === '/bacon' && b.pathname === '/bacon' && !! b.search;
 }
 
+/**
+ * The PickiPedia page a place in the graph is about: whoever is in the middle
+ * (?p=), else the page the graph was drawn for (?m=wiki:<page>, a show's; or
+ * ?page=). A cut's graph, a tape's, the bare graph are about no page. Pure.
+ *
+ * @param {?string} at Like "/bacon?p=Kyle+Tuttle" (graphAt's).
+ * @return {?string} The page's title, or null.
+ */
+export function pageOfGraph( at ) {
+	if ( ! at ) {
+		return null;
+	}
+	const q = new URL( at, 'https://pickipedia.xyz' ).searchParams;
+	const m = q.get( 'm' ) || '';
+	return q.get( 'p' ) || ( m.startsWith( 'wiki:' ) ? m.slice( 5 ) : null ) || q.get( 'page' ) || null;
+}
+
 /** The place in the graph this visit came for, when it came by /bacon. */
 export function startAt() {
 	return GRAPH_START ? graphAt( window.location.href, window.location.origin ) : null;

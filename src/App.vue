@@ -130,8 +130,33 @@ function traverse( solo, { inPlace = false } = {} ) {
 	}
 }
 
-// Set on the rocker: the pane goes where the mode says, now, not at the next solo.
+/*
+ * Set on the rocker: the pane goes where the mode says, now, not at the next solo.
+ *
+ * With no song standing (come by /bacon, nothing played yet) there is no
+ * music to travel with, and the rocker lit up over a pane that stayed put;
+ * the next picker tapped put it back to off (Skyler, #rabbithole, 2 Dec
+ * 2026, on a phone at /bacon?p=Kyle+Tuttle: "the picki pages aren't working
+ * on my phone - it just reverts back to default"). The rocker never says
+ * what the pane is not doing. So there it is the reader's own way between
+ * the two: pages, the page of whoever the graph is on; bacon graphs, the
+ * graph again, as it was. A graph about no page (the bare graph, a tape's)
+ * has no page to go to: off, to come on as the pages when a song starts.
+ */
 watch( () => layout.chosen, () => {
+	if ( ! player.song ) {
+		if ( layout.traverse === 'pages' ) {
+			const title = pane.graphPage();
+			if ( title ) {
+				pane.open( title );
+			} else if ( pane.view.kind === 'graph' ) {
+				layout.stopTraversing();
+			}
+		} else if ( layout.traverse === 'bacon' ) {
+			pane.backToGraph();
+		}
+		return;
+	}
 	if ( layout.traverse !== 'off' ) {
 		traverse( player.playing ? player.currentSolo : null );
 	}

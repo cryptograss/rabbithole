@@ -119,7 +119,9 @@ export function advanced( state, entry ) {
  * Pure. Going somewhere new from the middle of a rabbithole -- you walked
  * back three songs and then followed somebody else -- means the chain you
  * are on ends where you stand. What came after was a walk of its own, so
- * it is kept rather than thrown away (re, #rabbithole, 16 Nov 2026).
+ * it is kept rather than thrown away (re, #rabbithole, 16 Nov 2026). It
+ * is kept marked `cut`: it was not another rabbithole, it is the far end
+ * of this one, and cutFrom() reads the mark.
  *
  * @param {Object} state The walk: {current, past}.
  * @param {number} at Where you are standing, an index into current.
@@ -133,8 +135,32 @@ export function trimmed( state, at, now = 0 ) {
 	}
 	return {
 		current: current.slice( 0, at + 1 ),
-		past: state.past.concat( [ { hops: current.slice( at + 1 ), closedAt: now || null } ] ).slice( -PAST_CAP ),
+		past: state.past.concat( [ { hops: current.slice( at + 1 ), closedAt: now || null, cut: true } ] ).slice( -PAST_CAP ),
 	};
+}
+
+/**
+ * What has been cut from the walk of now: the songs you heard in this
+ * rabbithole that are no longer on its chain.
+ *
+ * Pure. A rabbithole has played its walk and whatever was cut from it:
+ * the picker read the walk alone, so after a cut the quest could hand
+ * you a song you had heard minutes before (re, #rabbithole, 16 Nov 2026).
+ * A walk closed the other way, by a song played cold, was another
+ * rabbithole, and what had been cut from it went with it. `past` is in
+ * the order things happened, so the cuts of this rabbithole are the ones
+ * at its end, back to the last walk that closed.
+ *
+ * @param {Object} state The walk: {current, past}.
+ * @return {Array} The hops cut from this rabbithole, the latest cut first.
+ */
+export function cutFrom( state ) {
+	const past = state && Array.isArray( state.past ) ? state.past : [];
+	const hops = [];
+	for ( let i = past.length - 1; i >= 0 && past[ i ] && past[ i ].cut === true; i-- ) {
+		hops.push( ...past[ i ].hops );
+	}
+	return hops;
 }
 
 /**
@@ -292,6 +318,7 @@ export function revive( raw ) {
 			.map( ( walk ) => ( {
 				hops: hopsOf( walk && walk.hops ),
 				closedAt: walk && typeof walk.closedAt === 'number' ? walk.closedAt : null,
+				...( walk && walk.cut === true ? { cut: true } : {} ),
 			} ) )
 			.filter( ( walk ) => walk.hops.length ),
 	};
@@ -317,6 +344,7 @@ export function stored( walk ) {
 		past: ( Array.isArray( state.past ) ? state.past : [] ).slice( -PAST_CAP ).map( ( closed ) => ( {
 			hops: ( closed && Array.isArray( closed.hops ) ? closed.hops : [] ).slice( -CAP ),
 			closedAt: closed ? closed.closedAt : null,
+			...( closed && closed.cut === true ? { cut: true } : {} ),
 		} ) ),
 	} );
 }
@@ -343,6 +371,8 @@ export const useWalkStore = defineStore( 'walk', () => {
 	const at = ref( state.value.current.length - 1 );
 	/** The walks closed before this one, oldest first. */
 	const past = computed( () => state.value.past );
+	/** What was cut from this rabbithole: heard in it, and off its chain (cutFrom). */
+	const cut = computed( () => cutFrom( state.value ) );
 
 	/** Hops waiting for their recording to start: cid -> via. */
 	const pending = new Map();
@@ -443,5 +473,5 @@ export const useWalkStore = defineStore( 'walk', () => {
 		at.value = state.value.current.length - 1;
 	}, { immediate: true } );
 
-	return { hops, past, at, mark, close, clear };
+	return { hops, past, cut, at, mark, close, clear };
 } );

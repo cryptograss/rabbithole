@@ -51,7 +51,10 @@ describe( 'Webamp\'s title, clicked', () => {
 } );
 
 describe( 'what the dock does with it', () => {
-	beforeEach( () => setActivePinia( createPinia() ) );
+	beforeEach( () => {
+		window.localStorage.clear();
+		setActivePinia( createPinia() );
+	} );
 	it( 'turns traverse to bacon graphs and asks for the track, not for whoever is taking a solo', () => {
 		const layout = useLayoutStore();
 		layout.setTraverse( 'pages' );
