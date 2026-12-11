@@ -64,7 +64,7 @@ function world( { ready = [ AUGUST, PAINT, JIG, REUBEN ], plays } = {} ) {
 		},
 	};
 	globalThis.__cids = { 'Song:August': AUGUST, 'Song:Paint Exchange': PAINT, "Song:Barlow's Jig": JIG };
-	globalThis.__walk = { get hops() { return hops.value; }, at: -1, mark: vi.fn() };
+	globalThis.__walk = { get hops() { return hops.value; }, cut: [], at: -1, mark: vi.fn() };
 	const queue = [];
 	globalThis.__player = {
 		get song() { return song.value; },

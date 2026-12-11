@@ -298,9 +298,12 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * Every recording this rabbithole has played, by CID. The walk is the
 	 * one record of that, so there is no second list to keep: it already
 	 * holds every recording that has been on, the first one too, and it
-	 * survives a refresh.
+	 * survives a refresh. That is its chain and what was cut from it: going
+	 * somewhere new from the middle takes the songs after you off the
+	 * chain, and they were heard all the same (re, #rabbithole, 16 Nov
+	 * 2026: after a cut the quest could hand you one of them).
 	 */
-	const playedCids = computed( () => new Set( walk.hops.map( ( hop ) => hop.cid ) ) );
+	const playedCids = computed( () => new Set( [ ...walk.hops, ...walk.cut ].map( ( hop ) => hop.cid ) ) );
 
 	const currentCid = () => ( songs.current && songs.current._trackCid ) || null;
 

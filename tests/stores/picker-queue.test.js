@@ -52,7 +52,7 @@ function world( { band = {}, plays = {}, charted = [] } = {} ) {
 	globalThis.__graph = { band, plays, records: {} };
 	globalThis.__unready = null;
 	globalThis.__cids = { 'Song:Cicada Song': CICADA, 'Song:Silver 44': SILVER, 'Song:August': AUGUST };
-	globalThis.__walk = { hops: [], mark: vi.fn() };
+	globalThis.__walk = { hops: [], cut: [], mark: vi.fn() };
 	globalThis.__player = {
 		get song() { return song.value; },
 		get cards() { return cards.value; },
