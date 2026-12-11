@@ -65,6 +65,19 @@ export const usePaneStore = defineStore( 'pane', () => {
 	}
 
 	/**
+	 * What an entry of the music's says of itself in the history: that it is the music's, and which kind of
+	 * traverse mode wrote it, bacon graphs or pages. Back onto it brings traverse mode back on as that kind
+	 * (traverse.js musicKind; App.vue onPopState), whatever it was going to come back on as: a reader on pages
+	 * who pressed a page's bacon graph, which leaves bacon graphs to come next (layout.steerToGraphs), and then
+	 * pressed Back, is back on pages (magent, #connectome, 11 Dec 2026, 22:35Z, reviewing that; Justin's rule
+	 * for Back, 20 Nov 2026: traverse mode comes back on as it was).
+	 */
+	function musics() {
+		const mode = useLayoutStore().traverse;
+		return mode === 'off' ? { music: true } : { music: true, kind: mode };
+	}
+
+	/**
 	 * @param {string} title The page.
 	 * @param {Object} [options]
 	 * @param {boolean} [options.push] An entry of its own in the history, else the entry in sight rewritten.
@@ -77,7 +90,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 			return;
 		}
 		const path = appAddress( title );
-		const entry = music ? { wikiTitle: title, music: true } : { wikiTitle: title };
+		const entry = music ? Object.assign( { wikiTitle: title }, musics() ) : { wikiTitle: title };
 
 		if ( ! force && wanted.value === title ) {
 			if ( push ) {
@@ -195,7 +208,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 				entry.s = from.s;
 			}
 			if ( traverse.traverse ) {
-				entry.music = true;
+				Object.assign( entry, musics() );
 			}
 			window.history[ push ? 'pushState' : 'replaceState' ]( entry, '', shellAddress( at, trackInAddress() ) );
 		}
@@ -223,7 +236,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 		graphNow = at;
 		const entry = { graph: at, n: d.n, s: d.s };
 		if ( ! d.step && useLayoutStore().traverse !== 'off' ) {
-			entry.music = true;
+			Object.assign( entry, musics() );
 		}
 		window.history[ d.step ? 'pushState' : 'replaceState' ]( entry, '', shellAddress( at, trackInAddress() ) );
 		return true;
