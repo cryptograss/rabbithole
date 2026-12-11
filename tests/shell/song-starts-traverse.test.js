@@ -56,7 +56,7 @@ describe( 'the music takes an entry of its own over the reader\'s', () => {
 		expect( window.history.state ).toEqual( { graph: '/bacon?p=Cory+Walker', n: 2, s: 'abc' } );
 		layout.startTraversing();
 		pane.bacon( SONG );
-		expect( last( push ) ).toEqual( { graph: '/bacon?cut=QmX', music: true } );
+		expect( last( push ) ).toEqual( { graph: '/bacon?cut=QmX', music: true, kind: 'bacon' } );
 		expect( replace ).not.toHaveBeenCalled();                    // the reader's entry is left as they had it
 		// `fresh`: the frame gives the view a number of its own, so the step before keeps its drawing.
 		expect( pane.view ).toMatchObject( { kind: 'graph', traverse: true, to: '?cut=QmX', fresh: true, cid: 'QmX' } );
@@ -82,7 +82,7 @@ describe( 'the music takes an entry of its own over the reader\'s', () => {
 		// The next song starts.
 		layout.startTraversing();
 		pane.bacon( SONG );
-		expect( last( push ) ).toEqual( { graph: '/bacon?cut=QmX', music: true } );
+		expect( last( push ) ).toEqual( { graph: '/bacon?cut=QmX', music: true, kind: 'bacon' } );
 		expect( pane.view ).toMatchObject( { to: '?cut=QmX', fresh: true } );
 	} );
 	it( 'over a page the reader was reading, too', async () => {
@@ -93,7 +93,7 @@ describe( 'the music takes an entry of its own over the reader\'s', () => {
 		window.history.replaceState( { wikiTitle: 'Kyle Tuttle' }, '', '/rabbithole/?page=Kyle_Tuttle' );
 		layout.startTraversing();
 		pane.bacon( SONG );
-		expect( last( push ) ).toEqual( { graph: '/bacon?cut=QmX', music: true } );
+		expect( last( push ) ).toEqual( { graph: '/bacon?cut=QmX', music: true, kind: 'bacon' } );
 	} );
 	it( 'Back onto the reader\'s entry sends the frame to their step, as drawn', () => {
 		layout.startTraversing();
@@ -126,7 +126,7 @@ describe( 'Back to a page of the graph\'s the frame has left', () => {
 		layout.startTraversing();
 		pane.bacon( { _trackCid: 'QmX', title: 'Paint Exchange' } );
 		expect( pane.graphSrc ).toContain( '/bacon?cut=QmX' );        // read from the path, so it loaded
-		expect( window.history.state ).toEqual( { graph: '/bacon?cut=QmX', music: true } );
+		expect( window.history.state ).toEqual( { graph: '/bacon?cut=QmX', music: true, kind: 'bacon' } );
 		// Back, with traverse mode off again as App.vue sets it.
 		layout.stopTraversing();
 		pane.stepWord = null;
