@@ -177,6 +177,23 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	const traverse = ref( steeringFirst ? 'off' : kind.value );
 	const resume = ref( steeringFirst ? kind.value : null );
 	const chosen = ref( 0 );
+	/*
+	 * Traverse mode letting go because the reader went somewhere, for the rocker to say so and to show the way
+	 * back (traverse.js, rockerCue; Justin, #ramp, 11 Dec 2026, 22:08Z: "when you leave traverse mode, it'd be
+	 * nice if it showed you, like, why"). `letGo` counts each time it does: on, then off with something to come
+	 * back on as, whoever set it so. Set off on the rocker there is nothing to come back on as, and that is not
+	 * one. `why` is what the reader did, one of a few names given by whoever stopped it (traverse.js, BECAUSE);
+	 * it is the reason for this letting go and no other, so it goes when traverse mode comes back on.
+	 */
+	const letGo = ref( 0 );
+	const why = ref( null );
+	watch( traverse, ( mode, was ) => {
+		if ( mode !== 'off' ) {
+			why.value = null;
+		} else if ( was !== 'off' && resume.value ) {
+			letGo.value++;
+		}
+	}, { flush: 'sync' } );
 
 	/*
 	 * The timeline beside the page, read-only, with the rabbit running down
@@ -259,9 +276,10 @@ export const useLayoutStore = defineStore( 'layout', () => {
 		chosen.value++;
 	}
 
-	/** The reader went somewhere: off, remembering what it was. */
-	function stopTraversing() {
+	/** The reader went somewhere: off, remembering what it was, and what they did (`reason`, for the rocker to say). */
+	function stopTraversing( reason = null ) {
 		if ( traverse.value !== 'off' ) {
+			why.value = reason;
 			resume.value = traverse.value;
 			traverse.value = 'off';
 		}
@@ -327,6 +345,7 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	}
 
 	return {
+		letGo, why,
 		layout, isBar, narrow, phone, auto, pinned, saved,
 		minimized, collapsed, editorOpen, traverse, resume, chosen, backToTrack, timelineView, showTimeline, timelineLabels, barAsk,
 		setLayout, toggleDock, openDock, foldDock, setTraverse, stopTraversing, steerToGraphs, resumeTraversing, startTraversing, toTheTrack, askBar,

@@ -44,18 +44,57 @@
  *
  * Which of the three the bar shows is the stylesheet's to say (app.css);
  * what a screen reader hears is the whole name, whichever it is.
+ *
+ * It says why it let go, and how to get back (Justin, by voice in #ramp, 11
+ * Dec 2026, 22:08Z: "when you leave traverse mode, it'd be nice if it showed
+ * you, like, why ... somehow draw a little bit of attention to the rocker to
+ * show you that you can click to there if you wanna keep traversing ...
+ * without needing a tool tip"). As a maps app does with its re-centre button
+ * (traverse.js, rockerCue, has what was looked up): when traverse mode stops
+ * because the reader went somewhere, the position that brings them back is
+ * ringed for as long as that holds, rings out once, and a line under the
+ * rocker says what they did and what to press, for a few seconds. The same
+ * when they turn the pane from a page to a graph with traverse mode off.
+ * Nothing is asked of them: the line takes no press and goes by itself.
+ *
+ * The line is for learning it, so a visit has it three times (LINES_A_VISIT)
+ * and after that the ring alone, as the maps app's button has no words: a
+ * listener who steps off every song has been told. A screen reader hears it
+ * every time, having no ring to see; and a press that did not hold (pages, on
+ * a graph about no page) always says why.
  */
-import { ref } from 'vue';
+import { ref, watch, nextTick, h } from 'vue';
 import { useLayoutStore } from '../stores/layout.js';
+import { usePaneStore } from '../stores/pane.js';
+import { rockerCue, cueWords } from '../traverse.js';
 import kevin from '../images/kevin-bacon.jpg';
 
 const layout = useLayoutStore();
+const pane = usePaneStore();
 
 const POSITIONS = [
 	{ mode: 'bacon', lead: 'bacon', word: 'graphs', tip: 'The information pane shows the song\'s bacon graph, and goes to whoever takes a solo, the song beside them.' },
 	{ mode: 'off', lead: '', word: 'off', tip: 'The information pane stays where you put it.' },
 	{ mode: 'pages', lead: 'pickipedia', word: 'pages', tip: 'When on, the information pane will load pages pertaining to parts of the track as it plays.' },
 ];
+
+/*
+ * A position's picture, drawn in one place for the three that show it: the
+ * track, the one just pressed, and the line that says what to press.
+ */
+const LINES = {
+	off: [ [ 'circle', { cx: 10, cy: 7, r: 5.4 } ], [ 'path', { d: 'M6.2 10.8L13.8 3.2' } ] ],
+	pages: [ [ 'path', { d: 'M5.5 1h6l3 3v9h-9z' } ], [ 'path', { d: 'M11.5 1v3h3M7.6 7h4.8M7.6 9.6h4.8' } ] ],
+};
+function PosPicture( { mode, small } ) {
+	const size = small ? { width: mode === 'bacon' ? 16 : 20, height: mode === 'bacon' ? 16 : 14 } : {};
+	if ( mode === 'bacon' ) {
+		return h( 'img', { src: kevin, alt: '', 'aria-hidden': 'true', class: small ? 'traverse-icon traverse-face' : null, ...size } );
+	}
+	return h( 'svg', { viewBox: '0 0 20 14', 'aria-hidden': 'true', focusable: 'false', class: small ? 'traverse-icon' : null, ...size },
+		LINES[ mode ].map( ( [ tag, attrs ] ) => h( tag, { class: 'line', ...attrs } ) ) );
+}
+PosPicture.props = { mode: String, small: Boolean };
 
 /** A position's whole name: what a screen reader hears, whatever the bar has room to show. */
 function nameOf( p ) {
@@ -73,18 +112,72 @@ let presses = 0;
 function onPress( mode ) {
 	pressed.value = { mode, n: ++presses };
 }
+
+/*
+ * The cue: which position the eye is drawn to (`ringed`), and the line's
+ * words (`line`). One act of the reader's is one cue, however many things it
+ * changed (a graph pressed on a page stops traverse mode and turns the pane
+ * to a graph), so it is read once the act is over, not at each change. Each
+ * goes when its own motion has run.
+ */
+const LINES_A_VISIT = 3;
+const ringed = ref( null );
+const line = ref( null );
+const said = ref( '' );
+const track = ref( null );
+const at = ref( 24 );
+let cues = 0;
+let lines = 0;
+
+function posOf( mode ) {
+	return POSITIONS.find( ( p ) => p.mode === mode );
+}
+
+watch( () => [ layout.letGo, layout.traverse, pane.view.kind ], ( [ letGo, traverse, to ], [ wasLetGo, , from ] ) => {
+	if ( traverse !== 'off' ) {
+		ringed.value = line.value = null;       // following again: nothing to say
+		return;
+	}
+	const cue = rockerCue( { stopped: letGo !== wasLetGo, traverse, resume: layout.resume, from, to, reason: layout.why } );
+	if ( ! cue ) {
+		return;
+	}
+	const n = ++cues;
+	const pos = posOf( cue.mode );
+	const words = cueWords( cue );
+	ringed.value = { mode: cue.mode, n };
+	said.value = words.before + nameOf( pos ) + words.after;
+	line.value = cue.why === 'nopage' || lines++ < LINES_A_VISIT ? { pos, words, n } : null;
+	// The line's point sits under the position it is about, wherever the bar has put that.
+	nextTick( () => {
+		const el = track.value && track.value.querySelector( '.traverse-' + cue.mode );
+		if ( el ) {
+			const box = el.getBoundingClientRect();
+			at.value = Math.max( 14, Math.round( box.left + box.width / 2 - 8 ) );
+		}
+	} );
+} );
+
+/** The ring has run: gone, unless a later cue has put another in its place. */
+function ringDone( n ) {
+	if ( ringed.value && ringed.value.n === n ) {
+		ringed.value = null;
+	}
+}
 </script>
 
 <template>
 	<div class="traverse-rocker" role="radiogroup" aria-label="Traverse mode" title="Traverse mode: where the information pane goes as the track plays">
-		<span class="traverse-track">
+		<span ref="track" class="traverse-track">
 			<label
 				v-for="p in POSITIONS"
 				:key="p.mode"
 				class="traverse-pos"
-				:class="{ on: layout.traverse === p.mode, [ 'traverse-' + p.mode ]: true }"
+				:class="{ on: layout.traverse === p.mode, back: layout.traverse === 'off' && layout.resume === p.mode, [ 'traverse-' + p.mode ]: true }"
 				:title="p.tip"
 			>
+				<!-- The eye drawn here, once: where a press follows the music again. -->
+				<span v-if="ringed && ringed.mode === p.mode" :key="ringed.n" class="traverse-ring" aria-hidden="true" @animationend="ringDone( ringed.n )" />
 				<input
 					type="radio"
 					name="traverse-mode"
@@ -96,31 +189,21 @@ function onPress( mode ) {
 				>
 				<span class="traverse-words" aria-hidden="true"><span v-if="p.lead" class="traverse-lead">{{ p.lead + ' ' }}</span>{{ p.word }}</span>
 				<!-- The pictures, for a bar with no room for words: Kevin Bacon's face, and two drawn in the words' own colour. -->
-				<img v-if="p.mode === 'bacon'" class="traverse-icon traverse-face" :src="kevin" alt="" width="16" height="16" aria-hidden="true">
-				<svg v-else-if="p.mode === 'off'" class="traverse-icon" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true" focusable="false">
-					<circle class="line" cx="10" cy="7" r="5.4" />
-					<path class="line" d="M6.2 10.8L13.8 3.2" />
-				</svg>
-				<svg v-else class="traverse-icon" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true" focusable="false">
-					<path class="line" d="M5.5 1h6l3 3v9h-9z" />
-					<path class="line" d="M11.5 1v3h3M7.6 7h4.8M7.6 9.6h4.8" />
-				</svg>
+				<PosPicture :mode="p.mode" small />
 			</label>
 		</span>
+		<!-- Why traverse mode let go, and the press that brings it back, drawn as the rocker draws it. -->
+		<span
+			v-if="line" :key="'why' + line.n" class="traverse-why" :style="{ '--at': at + 'px' }"
+			aria-hidden="true" @animationend="line = null"
+		>{{ line.words.before }}<span class="traverse-why-pos"><PosPicture :mode="line.pos.mode" small /><span v-if="line.pos.lead" class="traverse-lead">{{ line.pos.lead + ' ' }}</span>{{ line.pos.word }}</span>{{ line.words.after }}</span>
+		<span class="visually-hidden" role="status">{{ said }}</span>
 		<!-- The picture just pressed, large and see-through, so a thumb can tell what it pressed. -->
 		<span
 			v-if="pressed" :key="pressed.n" class="traverse-pressed" :class="'traverse-pressed-' + pressed.mode"
 			aria-hidden="true" @animationend="pressed = null"
 		>
-			<img v-if="pressed.mode === 'bacon'" :src="kevin" alt="">
-			<svg v-else-if="pressed.mode === 'off'" viewBox="0 0 20 14" focusable="false">
-				<circle class="line" cx="10" cy="7" r="5.4" />
-				<path class="line" d="M6.2 10.8L13.8 3.2" />
-			</svg>
-			<svg v-else viewBox="0 0 20 14" focusable="false">
-				<path class="line" d="M5.5 1h6l3 3v9h-9z" />
-				<path class="line" d="M11.5 1v3h3M7.6 7h4.8M7.6 9.6h4.8" />
-			</svg>
+			<PosPicture :mode="pressed.mode" />
 		</span>
 	</div>
 </template>

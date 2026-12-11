@@ -97,7 +97,7 @@ function onOracle( e ) {
 	}
 	e.preventDefault();
 	if ( layout.traverse !== 'off' ) {
-		layout.stopTraversing();
+		layout.stopTraversing( 'front' );
 	}
 	layout.foldDock();
 	pane.openGraph( '/bacon', {}, { step: true, reload: true } );

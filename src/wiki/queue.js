@@ -256,7 +256,7 @@ export async function openTrack( cid ) {
 	if ( page ) {
 		// Going somewhere yourself is the end of traverse mode, as every
 		// other navigation in the pane is.
-		layout.stopTraversing();
+		layout.stopTraversing( 'page' );
 		pane.open( page );
 	}
 	if ( player.playing ) {

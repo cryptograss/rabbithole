@@ -168,7 +168,7 @@ function heardFromTraverse( d ) {
 		layout.resumeTraversing();
 	} else {
 		pane.letGraphBe();
-		layout.stopTraversing();
+		layout.stopTraversing( 'moved' );
 	}
 }
 
@@ -227,7 +227,7 @@ function onGraphMessage( e ) {
 			window.location.assign( wikiPath( does.page ) );
 			return;
 		}
-		layout.stopTraversing();
+		layout.stopTraversing( 'page' );
 		pane.open( does.page );
 	}
 }
@@ -270,7 +270,7 @@ async function onClick( e ) {
 		if ( pane.isSongPage( title, player.song ) ) {
 			layout.resumeTraversing();
 		} else {
-			layout.stopTraversing();
+			layout.stopTraversing( 'page' );
 		}
 		pane.open( title );
 		return;
@@ -299,7 +299,7 @@ async function onClick( e ) {
 }
 
 function onSearch( text ) {
-	layout.stopTraversing();
+	layout.stopTraversing( 'search' );
 	pane.search( text );
 }
 

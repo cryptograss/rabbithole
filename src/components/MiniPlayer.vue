@@ -91,7 +91,7 @@ function press() {
 }
 
 function go( name ) {
-	layout.stopTraversing();
+	layout.stopTraversing( 'page' );
 	pane.open( name );
 }
 </script>

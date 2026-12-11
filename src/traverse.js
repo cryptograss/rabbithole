@@ -116,3 +116,93 @@ export function baconAddress( cid, solo = null ) {
 export function comesBackToTheMusic( state, { traverse, resume, standing } ) {
 	return !! ( state && state.music ) && traverse === 'off' && TRAVERSE_MODES.includes( resume ) && resume !== 'off' && !! standing;
 }
+
+/*
+ * The rocker says why traverse mode stopped, and how to get back.
+ *
+ * Justin, by voice in #ramp, 11 Dec 2026, 22:08Z: "when you leave traverse
+ * mode, it'd be nice if it showed you, like, why. And if you take an action
+ * that switches you from a Pickipedia view to a Bacon graph view ... somehow
+ * draw a little bit of attention to the rocker to show you that you can click
+ * to there if you wanna keep traversing ... this might be a good way, without
+ * needing a tool tip, to start to help the user intuit that they can use the
+ * rocker to get back to, to following."
+ *
+ * How others do it, looked up at his ask. A maps app in navigation: pan the
+ * map and it stops following, and the one control that follows again (Google's
+ * "Re-center") is there for exactly as long as it is not following. A live
+ * chat: scroll up and it stops, under a line that says why, "Chat paused due
+ * to scroll", with the way back beside it. And Nielsen Norman's finding on
+ * hints: one tied to what the reader just did is read, one pushed at them is
+ * not, and motion that will not stop is resented. So here: the cue comes at
+ * the reader's own act and at no other time; what it points at stays marked
+ * for as long as it is true; it moves once; and its words name the act and
+ * the press.
+ */
+
+/** What the pane holds when it is a page of the wiki's, or on the way to one. */
+const PAGE_KINDS = [ 'article', 'loading', 'nopage', 'failed', 'search' ];
+
+/**
+ * Does what just happened want the reader's eye on the rocker, and on which
+ * of its positions?
+ *
+ * Two things do. Traverse mode let go because the reader went somewhere
+ * (`resume` holds what it was): the position that brings them back. And the
+ * reader turned the pane from a page to a graph with traverse mode off, by
+ * whatever way: the same position, or bacon graphs if it was set off by hand,
+ * since a graph is what they are looking at. One act that is both is one cue.
+ * The music moving the pane is neither, nor is a press on the rocker itself.
+ * Pure.
+ *
+ * @param {Object} act
+ * @param {boolean} act.stopped Traverse mode let go in this act (the layout store counts those: `letGo`).
+ * @param {string} act.traverse The rocker, after it.
+ * @param {?string} act.resume What traverse mode comes back on as, if it let go.
+ * @param {?string} act.from What the pane held before: its view's kind.
+ * @param {?string} act.to What it holds now.
+ * @param {?string} [act.reason] What the act was, where the one who stopped traverse mode said (BECAUSE's names).
+ * @return {?Object} { mode, stopped, why }, or null for no cue.
+ */
+export function rockerCue( { stopped = false, traverse, resume = null, from = null, to = null, reason = null } = {} ) {
+	if ( traverse !== 'off' ) {
+		return null;
+	}
+	const comesBackAs = TRAVERSE_MODES.includes( resume ) && resume !== 'off' ? resume : null;
+	const letGo = stopped && !! comesBackAs;
+	const toGraph = PAGE_KINDS.includes( from ) && to === 'graph';
+	if ( ! letGo && ! toGraph ) {
+		return null;
+	}
+	return { mode: comesBackAs || 'bacon', stopped: letGo, why: ( letGo && reason ) || ( toGraph ? 'graph' : null ) };
+}
+
+/** What the reader did, as the line begins. */
+const BECAUSE = {
+	page: 'You opened a page',
+	graph: 'You opened a graph',
+	moved: 'You moved the graph',
+	back: 'You went back',
+	search: 'You searched',
+	front: 'You went to the Oracle\'s front page',
+};
+
+/**
+ * The cue's words, either side of the position it points at, which is drawn
+ * between them as the rocker draws it: "You opened a page, so the pane
+ * stopped following the music. Press [bacon graphs] to follow it again."
+ * Pure.
+ *
+ * @param {Object} cue From rockerCue().
+ * @return {{before: string, after: string}}
+ */
+export function cueWords( cue ) {
+	if ( cue.why === 'nopage' ) {
+		// Pages, pressed on a graph that is about no page (the bare graph, a tape's): App.vue.
+		return { before: 'This graph has no page of its own, so the pane stays here. ', after: ' starts when a song does.' };
+	}
+	if ( ! cue.stopped ) {
+		return { before: 'You opened a graph. Press ', after: ' and the pane follows the music.' };
+	}
+	return { before: ( BECAUSE[ cue.why ] || 'You went your own way' ) + ', so the pane stopped following the music. Press ', after: ' to follow it again.' };
+}

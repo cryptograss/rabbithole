@@ -907,6 +907,102 @@ body.bottom-bar .pane-column {
     outline-offset: 1px;
 }
 
+/* Traverse mode let go because the reader went somewhere, and this is the
+   position that brings it back: ringed, hollow where "on" is filled, for as
+   long as that holds (Justin, #ramp, 11 Dec 2026, 22:08Z: "draw a little bit
+   of attention to the rocker to show you that you can click"). A maps app's
+   arrow, hollow while the map is not following. */
+.traverse-pos.back {
+    opacity: 1;
+    box-shadow: inset 0 0 0 1.5px var(--rh-back-ring);
+}
+.traverse-rocker {
+    --rh-back-ring: #bcd9f5;
+}
+
+/* The eye drawn to it, once: two rings out from the position, and done.
+   Nothing here loops. */
+.traverse-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    pointer-events: none;
+    animation: traverse-ring 1.7s ease-out 0.15s both;
+}
+@keyframes traverse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(188, 217, 245, 0.95), inset 0 0 0 20px rgba(188, 217, 245, 0.5); }
+    45% { box-shadow: 0 0 0 9px rgba(188, 217, 245, 0), inset 0 0 0 20px rgba(188, 217, 245, 0); }
+    50% { box-shadow: 0 0 0 0 rgba(188, 217, 245, 0.9), inset 0 0 0 20px rgba(188, 217, 245, 0.35); }
+    100% { box-shadow: 0 0 0 9px rgba(188, 217, 245, 0), inset 0 0 0 20px rgba(188, 217, 245, 0); }
+}
+
+/* The line that says why, and what to press: under the rocker, its point at
+   the position it is about, there for as long as it takes to read and gone
+   by itself. It takes no press and is in nobody's way. */
+.traverse-why {
+    position: fixed;
+    top: calc(var(--rh-bar) + 9px);
+    left: 8px;
+    z-index: 300;
+    box-sizing: border-box;
+    max-width: min(318px, calc(100vw - 16px));
+    padding: 7px 11px 8px;
+    border-radius: 8px;
+    background: rgba(20, 30, 24, 0.95);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: normal;
+    line-height: 1.5;
+    white-space: normal;
+    text-align: left;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+    animation: traverse-why 5.5s ease-out both;
+}
+.traverse-why::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: var(--at, 24px);
+    margin-left: -6px;
+    border: 6px solid transparent;
+    border-top: 0;
+    border-bottom-color: rgba(20, 30, 24, 0.95);
+}
+/* The position named in it, drawn as the rocker draws it: ringed. */
+.traverse-why-pos {
+    display: inline-block;
+    padding: 0 7px;
+    border-radius: 999px;
+    line-height: 1.35;
+    white-space: nowrap;
+    box-shadow: inset 0 0 0 1.5px var(--rh-back-ring);
+}
+/* Where the rocker is pictures, the line shows the picture beside the word. */
+.traverse-why-pos .traverse-icon {
+    display: none;
+    vertical-align: -3px;
+    margin-right: 4px;
+}
+@keyframes traverse-why {
+    0% { opacity: 0; transform: translateY(-4px); }
+    4% { opacity: 1; transform: none; }
+    90% { opacity: 1; }
+    100% { opacity: 0; }
+}
+@media ( prefers-reduced-motion: reduce ) {
+    /* No rings going out: the position's own ring says it, and the line. */
+    .traverse-ring {
+        animation: none;
+    }
+    @keyframes traverse-why {
+        0% { opacity: 0; }
+        4% { opacity: 1; }
+        90% { opacity: 1; }
+        100% { opacity: 0; }
+    }
+}
+
 /* A position's picture, for a bar with no room for its word (the phone's
    rules, below, say where). Bacon graphs is Kevin Bacon's face, never the
    food (Justin, #ramp, 11 Dec 2026, 19:21Z); the other two are drawn in the
@@ -1751,6 +1847,9 @@ body.bottom-bar:has(.parts-chart.two-rows) {
     }
     .traverse-icon {
         display: block;
+    }
+    .traverse-why-pos .traverse-icon {
+        display: inline-block;
     }
     .traverse-pressed {
         display: block;

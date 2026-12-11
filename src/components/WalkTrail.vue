@@ -106,7 +106,7 @@ function onMessage( e ) {
 		playWay( does.way ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
 	}
 	if ( does.page ) {
-		layout.stopTraversing();
+		layout.stopTraversing( 'page' );
 		pane.open( does.page );
 	}
 	if ( does.clear ) {

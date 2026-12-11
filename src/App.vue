@@ -150,7 +150,7 @@ watch( () => layout.chosen, () => {
 			if ( title ) {
 				pane.open( title );
 			} else if ( pane.view.kind === 'graph' ) {
-				layout.stopTraversing();
+				layout.stopTraversing( 'nopage' );
 			}
 		} else if ( layout.traverse === 'bacon' ) {
 			pane.backToGraph();
@@ -213,7 +213,7 @@ function onPopState( e ) {
 		if ( back || ( player.song && cut.get( 'cut' ) === player.song._trackCid && ! cut.get( 'p' ) ) ) {
 			layout.resumeTraversing();
 		} else {
-			layout.stopTraversing();
+			layout.stopTraversing( 'back' );
 		}
 		// The frame is sent to the step first, so its own number for the entry is this entry's again; then on to
 		// where the music is, which it says back, and the entry is rewritten in place.
@@ -234,7 +234,7 @@ function onPopState( e ) {
 		if ( pane.isSongPage( title, player.song ) ) {
 			layout.resumeTraversing();
 		} else {
-			layout.stopTraversing();
+			layout.stopTraversing( 'back' );
 		}
 		pane.open( title, { push: false } );
 	}

@@ -88,7 +88,7 @@ const nobody = computed( () => unverified.value && ! Object.keys( player.song.en
 
 function select( name ) {
 	// Tapping a card is navigating yourself, so the follow stops.
-	layout.stopTraversing();
+	layout.stopTraversing( 'page' );
 	pane.open( name );
 }
 </script>
