@@ -403,7 +403,7 @@ watch( () => pane.shown, ( title ) => picker.look( title ), { immediate: true } 
 			@search="onSearch"
 		/>
 		<PaneNotice
-			v-else-if="view.kind === 'loading' || view.kind === 'failed'"
+			v-else-if="view.kind === 'loading' || view.kind === 'failed' || view.kind === 'nopage'"
 			:kind="view.kind"
 			:title="view.title"
 		/>
