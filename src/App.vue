@@ -249,9 +249,9 @@ if ( GRAPH_START ? graphStartPlays() : cameToListen( INITIAL_PARAMS ) ) {
 	}, { immediate: true } );
 }
 
-// A record link (?record=): once the player stands, the rest of the record
-// lines up behind the track it started with.
-if ( INITIAL_PARAMS.has( 'record' ) ) {
+// A record link (?record=) or a playlist (?tracks=): once the player stands,
+// the rest of it lines up behind the track it started with.
+if ( INITIAL_PARAMS.has( 'record' ) || INITIAL_PARAMS.has( 'tracks' ) ) {
 	const stop = watch( () => player.ready, ( ready ) => {
 		if ( ready ) {
 			stop();
