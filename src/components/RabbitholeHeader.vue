@@ -112,7 +112,10 @@ function onOracle( e ) {
 		</div>
 		<!-- The middle of the bar: whose bar it is. -->
 		<span class="rh-brand">
-			<a class="rh-oracle" href="/bacon/" title="The Oracle of Bluegrass Bacon: back to the start" @click="onOracle"><h1>The Oracle of Bluegrass Bacon</h1></a>
+			<!-- The name in four pieces, so the bar can show as many of them as it has room for, counted from the
+			     last: "Bacon", then "Bluegrass Bacon", then "Oracle of Bluegrass Bacon", then all of it (Justin,
+			     #ramp, 11 Dec 2026, 19:13Z: "truncate it from the left"). The stylesheet does the counting (app.css). -->
+			<a class="rh-oracle" href="/bacon/" title="The Oracle of Bluegrass Bacon: back to the start" @click="onOracle"><h1><span>The</span> <span>Oracle of</span> <span>Bluegrass</span> <span>Bacon</span></h1></a>
 			<!-- Justin, #connectome, 4 Dec 2026, 06:30Z: "Let's put a 'beta 2' badge after instances of 'The Oracle of
 			     Bluegrass Bacon'." Outside the link and its heading, so the name is what gives where the bar is short. -->
 			<span class="alpha">BETA 2</span>
@@ -121,7 +124,7 @@ function onOracle( e ) {
 		<div class="rh-bar-end">
 			<a v-if="account.name" class="rh-account" :href="userHref" target="_blank" rel="noopener"
 				:title="'Signed in to PickiPedia as ' + account.name + '. Saves go in under this name.'">
-				<span class="rh-account-dot" aria-hidden="true"></span>{{ account.name }}
+				<span class="rh-account-dot" aria-hidden="true"></span><span class="rh-account-name">{{ account.name }}</span>
 			</a>
 			<a v-else-if="account.name === null" class="rh-account signed-out"
 				:href="loginUrl"

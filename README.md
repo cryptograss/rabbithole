@@ -81,6 +81,7 @@ npm run dev       # http://127.0.0.1:5173/rabbithole/ with the wiki's API proxie
 npm run build     # dist/, the thing that is deployed
 npm test          # vitest: the parts, in a fake DOM
 npm run test:e2e  # a playthrough in headless Chromium, with sound (needs npm run dev)
+npm run check:bar # the top bar, measured from 320 to 1920 wide (needs npm run dev)
 ```
 
 Open `/rabbithole/?track=<cid>` for a track from the wiki, or `/rabbithole/`
@@ -114,6 +115,12 @@ target, through Copy YAML; it never saves. Its expectations come from the
 song's chart on the wiki, through `src/player/timeline.js`. It needs
 Playwright's Chromium (`npx playwright install chromium`), or a path in
 `RH_CHROMIUM`.
+
+`npm run check:bar` measures the bar across the top in a real browser, from
+320 to 1920 wide, signed out and signed in: nothing runs past the window, the
+Oracle's name shows as many of its last words as fit and never fewer than
+"Bacon", and the rocker reads whole, by its last words, or as pictures as its
+width asks. `RH_ENGINE=webkit` or `firefox` runs it there.
 
 Saving needs a person signed in to PickiPedia, so the save test is theirs. On
 the live site, pick a song, open ✎ edit timeline, add a marker and Save,

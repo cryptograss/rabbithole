@@ -155,6 +155,42 @@ describe( 'the rocker in the bar', () => {
 		expect( rocker.attributes( 'aria-label' ) ).toBe( 'Traverse mode' );
 		expect( rocker.attributes( 'title' ) ).toMatch( /^Traverse mode/ );
 	} );
+
+	it( 'keeps each position\'s last word apart from the one before, with a picture, so a short bar can show less', () => {
+		// Justin, #ramp, 11 Dec 2026, 19:13Z: on a phone "graphs / off / pages"; "maybe we just go all the way down
+		// to three icons if we are really running out of room". Which shows is the stylesheet's (npm run check:bar).
+		const places = mount( RabbitholeHeader ).findAll( '.traverse-pos' );
+		expect( places.map( ( p ) => ( p.find( '.traverse-lead' ).exists() ? p.find( '.traverse-lead' ).text() : null ) ) )
+			.toEqual( [ 'bacon', null, 'pickipedia' ] );
+		expect( places.map( ( p ) => p.find( 'svg.traverse-icon' ).exists() ) ).toEqual( [ true, true, true ] );
+		// A screen reader hears the whole name whatever is shown: the words and pictures are the eye's.
+		expect( places.map( ( p ) => p.find( 'input' ).attributes( 'aria-label' ) ) ).toEqual( [ 'bacon graphs', 'off', 'pickipedia pages' ] );
+		expect( places.every( ( p ) => p.find( '.traverse-words' ).attributes( 'aria-hidden' ) === 'true' ) ).toBe( true );
+		expect( places.every( ( p ) => p.find( '.traverse-icon' ).attributes( 'aria-hidden' ) === 'true' ) ).toBe( true );
+	} );
+} );
+
+describe( 'the Oracle\'s name where the bar is short', () => {
+	beforeEach( () => {
+		setActivePinia( createPinia() );
+	} );
+
+	it( 'is four pieces, so it can lose them from the left, and still reads whole', () => {
+		// Justin, #ramp, 11 Dec 2026, 19:13Z: "the first one to remove is "the," ... The next would be to remove
+		// "Oracle of," ... and then ... if there's only room for one word, we go with Bacon".
+		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { userinfo: { id: 0, name: '203.0.113.9', anon: '' } } } ) } ) );
+		const h1 = mount( RabbitholeHeader ).find( '.rh-oracle h1' );
+		expect( h1.findAll( 'span' ).map( ( piece ) => piece.text() ) ).toEqual( [ 'The', 'Oracle of', 'Bluegrass', 'Bacon' ] );
+		expect( h1.element.textContent ).toBe( 'The Oracle of Bluegrass Bacon' );
+	} );
+
+	it( 'has the name of whoever is signed in where it can be cut short with an ellipsis', async () => {
+		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { userinfo: { id: 5, name: 'Skyler Golden Of Nashville' } } } ) } ) );
+		const w = mount( RabbitholeHeader );
+		await vi.waitFor( () => expect( w.find( '.rh-account-name' ).exists() ).toBe( true ) );
+		expect( w.find( '.rh-account-name' ).text() ).toBe( 'Skyler Golden Of Nashville' );
+		expect( w.find( '.rh-account' ).text() ).toBe( 'Skyler Golden Of Nashville' );
+	} );
 } );
 
 describe( 'the Oracle in the bar', () => {
