@@ -33,6 +33,7 @@ describe( 'traverse mode, come by /bacon', () => {
 		const { useLayoutStore } = await import( '../../src/stores/layout.js' );
 		return useLayoutStore();
 	}
+	beforeEach( () => window.localStorage.clear() );
 	afterEach( () => window.history.replaceState( null, '', '/' ) );
 
 	it( 'starts on bacon graphs at the song\'s own graph (Justin\'s address)', async () => {
@@ -43,6 +44,12 @@ describe( 'traverse mode, come by /bacon', () => {
 		const layout = await layoutAt( '/bacon?p=Cory+Walker&track=' + SONG );
 		expect( layout.traverse ).toBe( 'off' );
 		expect( layout.resumeTraversing() ).toBe( 'bacon' );
+	} );
+	it( 'and as the pages, for a reader who chose the pages on a visit before', async () => {
+		window.localStorage.setItem( 'rabbitholeTraverse', 'pages' );
+		const layout = await layoutAt( '/bacon?p=Cory+Walker&track=' + SONG );
+		expect( layout.traverse ).toBe( 'off' );
+		expect( layout.resumeTraversing() ).toBe( 'pages' );
 	} );
 	it( 'starts off with nothing to play: the reader steers', async () => {
 		const layout = await layoutAt( '/bacon?p=Cory+Walker' );
@@ -57,6 +64,7 @@ describe( 'traverse mode, come by /bacon', () => {
 describe( 'a step of the rabbithole\'s own turns traverse mode on (Justin, 15 Nov 2026)', () => {
 	let layout;
 	beforeEach( async () => {
+		window.localStorage.clear();
 		setActivePinia( createPinia() );
 		const { useLayoutStore } = await import( '../../src/stores/layout.js' );
 		layout = useLayoutStore();
