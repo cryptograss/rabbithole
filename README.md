@@ -168,3 +168,7 @@ the in/out rule and `src/player/timeline.js` for sections.
 ## License
 
 The Rabbithole Bacon License — see [LICENSE.MD](LICENSE.MD).
+
+One picture is somebody else's: Kevin Bacon's face on the traverse rocker is
+from a photograph by Gage Skidmore, CC BY-SA 2.0
+([src/images/CREDITS.md](src/images/CREDITS.md)).

@@ -162,11 +162,41 @@ describe( 'the rocker in the bar', () => {
 		const places = mount( RabbitholeHeader ).findAll( '.traverse-pos' );
 		expect( places.map( ( p ) => ( p.find( '.traverse-lead' ).exists() ? p.find( '.traverse-lead' ).text() : null ) ) )
 			.toEqual( [ 'bacon', null, 'pickipedia' ] );
-		expect( places.map( ( p ) => p.find( 'svg.traverse-icon' ).exists() ) ).toEqual( [ true, true, true ] );
+		expect( places.map( ( p ) => p.find( '.traverse-icon' ).element.tagName.toLowerCase() ) ).toEqual( [ 'img', 'svg', 'svg' ] );
 		// A screen reader hears the whole name whatever is shown: the words and pictures are the eye's.
 		expect( places.map( ( p ) => p.find( 'input' ).attributes( 'aria-label' ) ) ).toEqual( [ 'bacon graphs', 'off', 'pickipedia pages' ] );
 		expect( places.every( ( p ) => p.find( '.traverse-words' ).attributes( 'aria-hidden' ) === 'true' ) ).toBe( true );
 		expect( places.every( ( p ) => p.find( '.traverse-icon' ).attributes( 'aria-hidden' ) === 'true' ) ).toBe( true );
+	} );
+} );
+
+describe( 'the rocker\'s pictures', () => {
+	beforeEach( () => {
+		setActivePinia( createPinia() );
+		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { userinfo: { id: 0, name: '203.0.113.9', anon: '' } } } ) } ) );
+	} );
+
+	it( 'has Kevin Bacon\'s face for bacon graphs, a photograph and never the food', () => {
+		// Justin, #ramp, 11 Dec 2026, 19:21Z: "it's important to never use the food bacon anywhere ... this word
+		// bacon really only means Kevin Bacon. I mean, that's what makes it funny."
+		const face = mount( RabbitholeHeader ).find( '.traverse-bacon .traverse-icon' );
+		expect( face.classes() ).toContain( 'traverse-face' );
+		expect( face.attributes( 'src' ) ).toMatch( /kevin-bacon/ );
+	} );
+
+	it( 'shows the picture just pressed, large, and takes it away when its fade has run', async () => {
+		// The same memo: "when you press it, it briefly you get a larger semi-opaque version, so you can tell what
+		// you just clicked".
+		const w = mount( RabbitholeHeader );
+		expect( w.find( '.traverse-pressed' ).exists() ).toBe( false );
+		await w.find( '.traverse-bacon input' ).trigger( 'click' );
+		expect( w.find( '.traverse-pressed.traverse-pressed-bacon img' ).attributes( 'src' ) ).toMatch( /kevin-bacon/ );
+		// A press on another takes its place; there is never more than one.
+		await w.find( '.traverse-off input' ).trigger( 'click' );
+		expect( w.findAll( '.traverse-pressed' ).length ).toBe( 1 );
+		expect( w.find( '.traverse-pressed' ).classes() ).toContain( 'traverse-pressed-off' );
+		await w.find( '.traverse-pressed' ).trigger( 'animationend' );
+		expect( w.find( '.traverse-pressed' ).exists() ).toBe( false );
 	} );
 } );
 

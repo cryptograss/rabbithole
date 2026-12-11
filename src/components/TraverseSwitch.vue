@@ -22,15 +22,32 @@
  * (magent's pick, row 40 of the to-do; Justin, #ramp, 11 Dec 2026, 19:13Z:
  * "your idea is good for now"). Where it is shorter still the words go too
  * and each position is a small picture (the same memo: "maybe we just go all
- * the way down to three icons if we are really running out of room"). He
- * named Kevin Bacon's face, a no-symbol and Wikipedia's logo. The first is a
- * strip of bacon, because a face 14px tall is a smudge. The last is a page,
- * because PickiPedia's own mark is already at this bar's far end, where it
- * goes home to the wiki: twice in one bar, a thumb's width apart, it would
- * mean two things. Which the bar shows is the stylesheet's to say (app.css);
+ * the way down to three icons if we are really running out of room": "a
+ * little tiny icon of Kevin Bacon's face for Bacon Graph and have the
+ * Wikipedia logo for Pickipedia and just have, like, a cross out, like, no
+ * symbol for the middle").
+ *
+ * Bacon graphs is Kevin Bacon's face, and never the food (19:21Z: "it's
+ * important to never use the food bacon anywhere ... I wanna have a complete
+ * separation where this word bacon really only means Kevin Bacon. I mean,
+ * that's what makes it funny. So I think it's okay if it's a tiny face, a
+ * smudge. Maybe when you press it, it briefly you get a larger semi-opaque
+ * version, so you can tell what you just clicked ... weirdly, awkwardly
+ * grinning Kevin Bacon"). So a press on a picture shows it large for a
+ * moment, under the bar, the other two as well as the face. The photograph
+ * is Gage Skidmore's, CC BY-SA 2.0 (src/images/CREDITS.md).
+ *
+ * Pages is a sheet of paper, not Wikipedia's logo, which promises Wikipedia,
+ * and not PickiPedia's own mark, which is already at this bar's far end,
+ * where it goes home to the wiki: twice in one bar, a thumb's width apart,
+ * it would mean two things.
+ *
+ * Which of the three the bar shows is the stylesheet's to say (app.css);
  * what a screen reader hears is the whole name, whichever it is.
  */
+import { ref } from 'vue';
 import { useLayoutStore } from '../stores/layout.js';
+import kevin from '../images/kevin-bacon.jpg';
 
 const layout = useLayoutStore();
 
@@ -43,6 +60,18 @@ const POSITIONS = [
 /** A position's whole name: what a screen reader hears, whatever the bar has room to show. */
 function nameOf( p ) {
 	return p.lead ? p.lead + ' ' + p.word : p.word;
+}
+
+/*
+ * The picture just pressed, large, for a moment: which one, and a count, so
+ * a second press on the same one shows it again from the start. It goes when
+ * its own fade has run. Where the bar shows words there is nothing to show
+ * large, and the stylesheet keeps it out of sight.
+ */
+const pressed = ref( null );
+let presses = 0;
+function onPress( mode ) {
+	pressed.value = { mode, n: ++presses };
 }
 </script>
 
@@ -63,14 +92,11 @@ function nameOf( p ) {
 					:checked="layout.traverse === p.mode"
 					:aria-label="nameOf( p )"
 					@change="layout.setTraverse( p.mode )"
+					@click="onPress( p.mode )"
 				>
 				<span class="traverse-words" aria-hidden="true"><span v-if="p.lead" class="traverse-lead">{{ p.lead + ' ' }}</span>{{ p.word }}</span>
-				<!-- The pictures, for a bar with no room for words: 20 by 14, drawn in the words' own colour. -->
-				<svg v-if="p.mode === 'bacon'" class="traverse-icon" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true" focusable="false">
-					<path class="bacon-meat" d="M1.5 7q2.83-5.4 5.67 0t5.67 0t5.67 0" />
-					<path class="bacon-fat" d="M1.5 5.2q2.83-5.4 5.67 0t5.67 0t5.67 0" />
-					<path class="bacon-fat" d="M1.5 8.9q2.83-5.4 5.67 0t5.67 0t5.67 0" />
-				</svg>
+				<!-- The pictures, for a bar with no room for words: Kevin Bacon's face, and two drawn in the words' own colour. -->
+				<img v-if="p.mode === 'bacon'" class="traverse-icon traverse-face" :src="kevin" alt="" width="16" height="16" aria-hidden="true">
 				<svg v-else-if="p.mode === 'off'" class="traverse-icon" viewBox="0 0 20 14" width="20" height="14" aria-hidden="true" focusable="false">
 					<circle class="line" cx="10" cy="7" r="5.4" />
 					<path class="line" d="M6.2 10.8L13.8 3.2" />
@@ -80,6 +106,21 @@ function nameOf( p ) {
 					<path class="line" d="M11.5 1v3h3M7.6 7h4.8M7.6 9.6h4.8" />
 				</svg>
 			</label>
+		</span>
+		<!-- The picture just pressed, large and see-through, so a thumb can tell what it pressed. -->
+		<span
+			v-if="pressed" :key="pressed.n" class="traverse-pressed" :class="'traverse-pressed-' + pressed.mode"
+			aria-hidden="true" @animationend="pressed = null"
+		>
+			<img v-if="pressed.mode === 'bacon'" :src="kevin" alt="">
+			<svg v-else-if="pressed.mode === 'off'" viewBox="0 0 20 14" focusable="false">
+				<circle class="line" cx="10" cy="7" r="5.4" />
+				<path class="line" d="M6.2 10.8L13.8 3.2" />
+			</svg>
+			<svg v-else viewBox="0 0 20 14" focusable="false">
+				<path class="line" d="M5.5 1h6l3 3v9h-9z" />
+				<path class="line" d="M11.5 1v3h3M7.6 7h4.8M7.6 9.6h4.8" />
+			</svg>
 		</span>
 	</div>
 </template>
