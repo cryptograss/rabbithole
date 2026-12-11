@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { reactive, nextTick } from 'vue';
 
-import { advanced, connected, drawerDoes, followedVia, heard, pushed, revive, stored, trimmed, useWalkStore } from '../../src/stores/walk.js';
+import { advanced, connected, cutFrom, drawerDoes, followedVia, heard, pushed, revive, stored, trimmed, useWalkStore } from '../../src/stores/walk.js';
 import { usePlayerStore } from '../../src/stores/player.js';
 import { viaPicker } from '../../src/stores/picker.js';
 
@@ -75,13 +75,53 @@ describe( 'advanced', () => {
 	} );
 } );
 
+describe( 'cutFrom', () => {
+	const hop = ( cid ) => ( { cid } );
+
+	it( 'is what was cut from the walk of now, however many times it was cut', () => {
+		const once = trimmed( { current: [ hop( 'Qa' ), hop( 'Qs' ), hop( 'Qc' ) ], past: [] }, 0, 5 );
+		expect( cutFrom( once ).map( ( h ) => h.cid ) ).toEqual( [ 'Qs', 'Qc' ] );
+		const on = advanced( once, { cid: 'Qp', why: 'chase', at: 6 } );
+		const twice = trimmed( advanced( on, { cid: 'Qv', why: 'quest', at: 7 } ), 1, 8 );
+		expect( twice.current.map( ( h ) => h.cid ) ).toEqual( [ 'Qa', 'Qp' ] );
+		expect( cutFrom( twice ).map( ( h ) => h.cid ).sort() ).toEqual( [ 'Qc', 'Qs', 'Qv' ] );
+	} );
+
+	it( 'is nothing for a walk that was never cut, with rabbitholes behind it or not', () => {
+		expect( cutFrom( { current: [ hop( 'Qa' ) ], past: [] } ) ).toEqual( [] );
+		expect( cutFrom( { current: [ hop( 'Qa' ) ], past: [ { hops: [ hop( 'Qx' ) ], closedAt: 1 } ] } ) ).toEqual( [] );
+	} );
+
+	it( 'leaves a cut behind with its rabbithole, when a song played cold starts another', () => {
+		const cut = trimmed( { current: [ hop( 'Qa' ), hop( 'Qs' ) ], past: [] }, 0, 5 );
+		const cold = advanced( cut, { cid: 'Qx', at: 6 } );
+		expect( cold.current.map( ( h ) => h.cid ) ).toEqual( [ 'Qx' ] );
+		expect( cold.past.map( ( walk ) => !! walk.cut ) ).toEqual( [ true, false ] );
+		expect( cutFrom( cold ) ).toEqual( [] );
+	} );
+
+	it( 'is still known after a refresh, and a walk stored before cuts were marked has none', () => {
+		const cut = trimmed( { current: [ { cid: 'Qa', song: 'August', via: null, why: null, at: 1 },
+			{ cid: 'Qs', song: 'Silver 44', via: null, why: 'quest', at: 2 } ], past: [] }, 0, 5 );
+		expect( cutFrom( revive( stored( cut ) ) ).map( ( h ) => h.cid ) ).toEqual( [ 'Qs' ] );
+		const older = JSON.stringify( { current: [ { cid: 'Qa' } ], past: [ { hops: [ { cid: 'Qs' } ], closedAt: 5 } ] } );
+		expect( cutFrom( revive( older ) ) ).toEqual( [] );
+		expect( revive( older ).past[ 0 ] ).not.toHaveProperty( 'cut' );
+	} );
+
+	it( 'takes whatever it is handed', () => {
+		expect( cutFrom( null ) ).toEqual( [] );
+		expect( cutFrom( { current: [] } ) ).toEqual( [] );
+	} );
+} );
+
 describe( 'trimmed', () => {
 	const walk = { current: [ { cid: 'Qa' }, { cid: 'Qs' }, { cid: 'Qc' } ], past: [] };
 
 	it( 'cuts the walk where you stand and keeps what came after', () => {
 		const cut = trimmed( walk, 0, 99 );
 		expect( cut.current.map( ( h ) => h.cid ) ).toEqual( [ 'Qa' ] );
-		expect( cut.past ).toEqual( [ { hops: [ { cid: 'Qs' }, { cid: 'Qc' } ], closedAt: 99 } ] );
+		expect( cut.past ).toEqual( [ { hops: [ { cid: 'Qs' }, { cid: 'Qc' } ], closedAt: 99, cut: true } ] );
 	} );
 
 	it( 'is the same walk when you are standing at the end of it, or nowhere', () => {
@@ -214,6 +254,15 @@ describe( 'useWalkStore', () => {
 		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qa', 'Qc' ] );
 		expect( walk.past.map( ( p ) => p.hops.map( ( h ) => h.cid ) ) ).toEqual( [ [ 'Qs' ] ] );
 		expect( walk.at ).toBe( 1 );
+		// Off the chain, and still heard in this rabbithole.
+		expect( walk.cut.map( ( h ) => h.cid ) ).toEqual( [ 'Qs' ] );
+
+		// Until a song played cold starts another one.
+		walk.mark( 'Qx', null );
+		model.state.song = { _trackCid: 'Qx', title: 'Somewhere Else' };
+		await nextTick();
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qx' ] );
+		expect( walk.cut ).toEqual( [] );
 	} );
 
 	// Justin, 15 Nov 2026: "32 hops ... I certainly haven't let it play for 32 tracks". Every visit loads a song;

@@ -64,6 +64,7 @@ function world( { band = {}, plays = {}, charted = [] } = {} ) {
 	const marks = [];
 	globalThis.__walk = {
 		hops: [],
+		cut: [],
 		at: -1,
 		marks,
 		mark: vi.fn( ( cid, via ) => marks.push( [ cid, via ] ) ),
@@ -77,7 +78,7 @@ function world( { band = {}, plays = {}, charted = [] } = {} ) {
 			}
 			// Somewhere new from the middle cuts the walk there (stores/walk.js).
 			if ( globalThis.__walk.at >= 0 && globalThis.__walk.at < globalThis.__walk.hops.length - 1 ) {
-				globalThis.__walk.cut = globalThis.__walk.hops.slice( globalThis.__walk.at + 1 );
+				globalThis.__walk.cut = globalThis.__walk.hops.slice( globalThis.__walk.at + 1 ).concat( globalThis.__walk.cut );
 				globalThis.__walk.hops = globalThis.__walk.hops.slice( 0, globalThis.__walk.at + 1 );
 			}
 			const last = globalThis.__walk.hops[ globalThis.__walk.hops.length - 1 ];
@@ -321,6 +322,31 @@ describe( 'back and forward along the walk', () => {
 		expect( w.song.value._trackCid ).toBe( CICADA );
 		expect( walk.at ).toBe( 2 );
 		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ AUGUST, SILVER, CICADA ] );
+	} );
+
+	it( 'counts what was cut from the walk as heard, when the rabbithole reaches for a song itself', async () => {
+		// August, Silver 44, Cicada Song; back to August; then somewhere new
+		// by following somebody. The walk is cut after August: Silver 44 and
+		// Cicada Song are off the chain, and were heard minutes ago (re,
+		// #rabbithole, 16 Nov 2026). The walk is walked before the picker is
+		// made, as a refresh in the middle of a rabbithole leaves it.
+		const FRESH = 'QmNotHeardYet';
+		const w = world( { charted: [ { cid: SILVER }, { cid: CICADA }, { cid: AUGUST }, { cid: PROX }, { cid: FRESH } ] } );
+		const walk = await walked( w );
+		walk.mark( AUGUST, { step: 0 } );
+		await w.plays( AUGUST, [] );
+		walk.mark( PROX, { name: 'Harry Clark', why: 'chase' } );
+		await w.plays( PROX, [] );
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ AUGUST, PROX ] );
+		expect( walk.cut.map( ( h ) => h.cid ) ).toEqual( [ SILVER, CICADA ] );
+
+		// The first it may choose: Silver 44, were the cut forgotten.
+		const first = vi.spyOn( Math, 'random' ).mockReturnValue( 0 );
+		const picker = usePickerStore();
+		await settle();
+		expect( await picker.forward() ).toBe( true );
+		first.mockRestore();
+		expect( w.song.value._trackCid ).toBe( FRESH );
 	} );
 
 	it( 'plays a song that is not in this walk as what it is: a song played cold', async () => {
