@@ -37,7 +37,7 @@ export function isGraphAddress( pathname ) {
 export const GRAPH_START = typeof window !== 'undefined' && isGraphAddress( window.location.pathname );
 
 /** What in an address is the shell's own, and not the graph's. `page` is the graph's at /bacon: a page's own graph. */
-export const SHELL_KEYS = [ 'track', 'record', 'play', 'layout', 'enc', 'action', 'webaudio', 'rhdiag', 'soundcheck' ];
+export const SHELL_KEYS = [ 'track', 'tracks', 'record', 'play', 'layout', 'enc', 'action', 'webaudio', 'rhdiag', 'soundcheck' ];
 /** What the frame's own address carries to say it is hosted: never part of the shell's. */
 const FRAME_KEYS = [ 'host', 'shell', 'steer', 'bar', 'again' ];
 
@@ -162,8 +162,8 @@ export function startsOnSong() {
 /**
  * Does the drawer start folded? Come by /bacon to explore, it does: the
  * graph has the room, and the drawer opens of itself once a song is on. It
- * starts open only where the address brings a song, a track or a record,
- * ready to play (Justin, #connectome, 21 Nov 2026, 22:14Z: "let's have the
+ * starts open only where the address brings a song, a track, a record or
+ * a playlist, ready to play (Justin, #connectome, 21 Nov 2026, 22:14Z: "let's have the
  * left pane (rabbithole) collapsed by default for bacon exploring - have it
  * only be expanded by default if a song is loaded and ready to play").
  * Rabbithole's own address keeps its drawer open, as it always has. Pure.
@@ -173,7 +173,7 @@ export function startsOnSong() {
  * @return {boolean}
  */
 export function startsFolded( graphStart, params ) {
-	return !! graphStart && ! params.get( 'track' ) && ! params.get( 'record' );
+	return !! graphStart && ! params.get( 'track' ) && ! params.get( 'record' ) && ! params.get( 'tracks' );
 }
 
 /** A Listen link's play=1, which at /bacon is the only thing that starts a song on arrival: a reload opens quiet. */
