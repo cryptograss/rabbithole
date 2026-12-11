@@ -277,10 +277,13 @@ async function onClick( e ) {
 	}
 	const graph = graphSrcFor( href );
 	if ( graph ) {
-		// The connectome opens here, to be explored for the next thing to
-		// chase to, rather than in a tab away from the music.
+		// A bacon graph on a page, pressed (the card on a picker's page, a line of it, a link to /bacon): the
+		// pane goes to Rabbithole's own graph, the one frame, as if the reader had got there inside it -- no
+		// new tab, nothing laid over the player, and traverse mode not turned on (Justin, #ramp, 11 Dec 2026,
+		// 21:57Z; layout.steerToGraphs). The frame is told the lights with everything else (tellGraphs), so a
+		// picker there in a spotlight, a flourish or a solo shows it.
 		e.preventDefault();
-		layout.stopTraversing();
+		layout.steerToGraphs();
 		pane.openGraph( graph );
 		return;
 	}
@@ -348,10 +351,13 @@ function tellFx() {
 // Only when what is said changes: the player's clock ticks many times a second, the lights change a few times a song.
 watch( () => JSON.stringify( fxNow.value ), () => nextTick( tellFx ) );
 
-// A graph hears the player when it arrives, and whenever any of it changes.
+// A graph hears the player when it arrives, and whenever any of it changes. Traverse mode going off or coming
+// on is one of those: it is what says whether the reader steers. Without it a picker pressed in the song's own
+// graph, come to by /bacon, turned traverse mode off and the frame was never told (nothing else had changed), so
+// the way come stayed hidden there and showed for the same graph opened from a page (blu, 11 Dec 2026).
 watch(
 	() => [ view.value, walk.hops, picker.following, picker.mode,
-		player.song && player.song._trackCid, player.playing, night.value, walk.at ],
+		player.song && player.song._trackCid, player.playing, night.value, walk.at, layout.traverse ],
 	() => nextTick( tellGraphs ),
 	{ deep: true, immediate: true }
 );

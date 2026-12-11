@@ -267,6 +267,26 @@ export const useLayoutStore = defineStore( 'layout', () => {
 		}
 	}
 
+	/*
+	 * A bacon graph pressed on a wiki page in the pane: back to bacon graphs, and traverse mode not turned on
+	 * (Justin, by voice in #ramp, 11 Dec 2026, 21:57Z: "If you're on PickiPedia and you click around links,
+	 * whatever, and then you click a bacon graph, it needs to take you back to bacon graph mode. That's where
+	 * it's not turning traversal on, but it's still taking you back to as if you had navigated to that bacon
+	 * graph from inside Rabbithole. In other words, the resulting state needs to be exactly as if you had never
+	 * gone to PickiPedia at all, and instead had navigated via bacon graph").
+	 *
+	 * So it is what steering inside a graph leaves: off, to come back on as bacon graphs -- whichever of the two
+	 * it was going to come back on as, since a reader who got here by graph was in bacon graphs. Set off on the
+	 * rocker, it stays off, as it does for every step a reader takes; and the rocker's own kind, which is what a
+	 * person chose there and what the next visit starts as, is not touched.
+	 */
+	function steerToGraphs() {
+		if ( traverse.value !== 'off' || resume.value ) {
+			resume.value = 'bacon';
+			traverse.value = 'off';
+		}
+	}
+
 	/** The reader came back to the song: on again, as it was before they left. Returns the mode now. */
 	function resumeTraversing() {
 		if ( traverse.value === 'off' && resume.value ) {
@@ -309,6 +329,6 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	return {
 		layout, isBar, narrow, phone, auto, pinned, saved,
 		minimized, collapsed, editorOpen, traverse, resume, chosen, backToTrack, timelineView, showTimeline, timelineLabels, barAsk,
-		setLayout, toggleDock, openDock, foldDock, setTraverse, stopTraversing, resumeTraversing, startTraversing, toTheTrack, askBar,
+		setLayout, toggleDock, openDock, foldDock, setTraverse, stopTraversing, steerToGraphs, resumeTraversing, startTraversing, toTheTrack, askBar,
 	};
 } );
