@@ -13,7 +13,8 @@
  *   than "Bacon": "The Oracle of Bluegrass Bacon", "Oracle of Bluegrass
  *   Bacon", "Bluegrass Bacon" or "Bacon" (Justin, #ramp, 11 Dec 2026: "truncate
  *   it from the left"). It shows as many as fit: the piece before the first
- *   one shown would not have fitted beside them.
+ *   one shown would not have fitted beside them. It never loses a piece as
+ *   the bar widens, except where the rocker takes a wider form.
  * - The rocker reads "bacon graphs / off / pickipedia pages" above 760,
  *   "graphs / off / pages" from there down, and three pictures under 360.
  * - A long name signed in is what is cut short, not "Bacon".
@@ -33,6 +34,8 @@ import * as playwright from 'playwright';
 const BASE = process.argv[ 2 ] || process.env.RH_URL || 'http://127.0.0.1:5173/rabbithole/';
 const ENGINE = process.env.RH_ENGINE || 'chromium';
 const WIDTHS = [ 320, 340, 359, 360, 375, 390, 412, 430, 480, 600, 760, 761, 800, 900, 1024, 1280, 1920 ];
+/** The widths at which the rocker takes a wider form. */
+const WIDER_ROCKER = [ 360, 761 ];
 const NAME = [ 'The', 'Oracle of', 'Bluegrass', 'Bacon' ];
 /** Nobody, a short name, and one longer than any bar has room for. */
 const READERS = [ null, 'JMyles', 'Skyler Golden Of Nashville' ];
@@ -113,8 +116,9 @@ for ( const reader of READERS ) {
 			check( `the name shows as many pieces as fit: ${ at }`, used + m.pieces[ first - 1 ].width > m.nameWidth - 0.5,
 				`"${ m.pieces[ first - 1 ].text }" had room: ${ ( used + m.pieces[ first - 1 ].width ).toFixed( 1 ) } of ${ m.nameWidth.toFixed( 1 ) }px` );
 		}
-		check( `the name never loses a piece as the bar widens: ${ at }`, shown.length >= before || width === 761, `${ before } then ${ shown.length }` );
-		before = width === 760 ? 0 : shown.length;
+		// Where the rocker takes a wider form (words at 360, whole names at 761) the name's room steps down.
+		check( `the name never loses a piece as the bar widens: ${ at }`, shown.length >= before || WIDER_ROCKER.includes( width ), `${ before } then ${ shown.length }` );
+		before = shown.length;
 
 		const want = width > 760 ? 'whole' : ( width >= 360 ? 'last word' : 'pictures' );
 		check( `the rocker reads as its width asks: ${ at }`, m.rocker === want, `${ m.rocker }, wanted ${ want }` );
