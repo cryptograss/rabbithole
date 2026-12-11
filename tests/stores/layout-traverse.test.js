@@ -41,6 +41,44 @@ describe( 'traverse mode, as the layout keeps it', () => {
 		expect( layout.resumeTraversing() ).toBe( 'off' );
 	} );
 
+	// Justin, by voice in #ramp, 11 Dec 2026, 21:57Z: a bacon graph pressed on a page "needs to take you back to
+	// bacon graph mode ... it's not turning traversal on ... exactly as if you had never gone to PickiPedia at all".
+	it( 'a bacon graph pressed on a page leaves what steering inside a graph leaves: off, to come back on as bacon graphs', () => {
+		const byGraph = useLayoutStore();
+		byGraph.stopTraversing();                                   // a picker pressed inside the graph
+		const after = { traverse: byGraph.traverse, resume: byGraph.resume };
+		setActivePinia( createPinia() );
+		const byPage = useLayoutStore();
+		byPage.stopTraversing();                                    // a link to a page, and links on it
+		byPage.steerToGraphs();
+		expect( { traverse: byPage.traverse, resume: byPage.resume } ).toEqual( after );
+		expect( after ).toEqual( { traverse: 'off', resume: 'bacon' } );
+	} );
+
+	it( 'does so from pages too, pressed while the music had the pane or after the reader read on: bacon graphs next, and the rocker\'s own kind kept', () => {
+		const layout = useLayoutStore();
+		layout.setTraverse( 'pages' );
+		layout.steerToGraphs();                                     // the soloist's page, its graph pressed
+		expect( layout.traverse ).toBe( 'off' );
+		layout.startTraversing();                                   // a new song
+		expect( layout.traverse ).toBe( 'bacon' );
+		layout.setTraverse( 'pages' );
+		layout.stopTraversing();                                    // a link on the page
+		layout.steerToGraphs();
+		expect( layout.resumeTraversing() ).toBe( 'bacon' );
+		expect( window.localStorage.getItem( 'rabbitholeTraverse' ) ).toBe( 'pages' );   // what the rocker was set to: the next visit's
+	} );
+
+	it( 'leaves traverse mode off where it was set off by hand', () => {
+		const layout = useLayoutStore();
+		layout.setTraverse( 'off' );
+		layout.steerToGraphs();
+		expect( layout.resumeTraversing() ).toBe( 'off' );
+		layout.steerToGraphs();
+		layout.startTraversing();                                   // a new song still brings it on, as the rocker was last set
+		expect( layout.traverse ).toBe( 'bacon' );
+	} );
+
 	it( 'counts a setting on the rocker, and ignores a mode it does not have', () => {
 		const layout = useLayoutStore();
 		const before = layout.chosen;

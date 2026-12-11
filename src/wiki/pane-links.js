@@ -45,9 +45,11 @@ export function titleFromHref( href ) {
 /**
  * A link into the wiki that is not an article the pane can show: an edit
  * form, a history, a Special page, one of the wiki's static pages under
- * /assets/, or the big graph's page, /bacon (its old address was
- * /assets/connectome/). The card's dots, lines and "explore" all link
- * there.
+ * /assets/, or a path under /bacon that is no graph's.
+ *
+ * The big graph's own page is asked about first (graph-frame.js
+ * graphSrcFor): the card's dots, lines and "explore" all link there, and
+ * the pane takes those to its own graph, not out of the app.
  */
 export function leavesTheApp( href ) {
 	if ( ! href || href.startsWith( '#' ) ) {
