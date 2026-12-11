@@ -13,6 +13,12 @@
  *
  * One definition of what the player says, because two frames hear it: the
  * drawer's walk and the graph in the pane.
+ *
+ * A link to the graph pressed on a wiki page in the pane (the bacon graph on
+ * a picker's page above all) is one of the links that open it: the pane's
+ * one frame goes there, as if the reader had got there inside the graph
+ * (Justin, #ramp, 11 Dec 2026, 21:57Z; WikiPane's onClick, and
+ * stores/layout.js steerToGraphs for what traverse mode is left as).
  */
 
 /**
