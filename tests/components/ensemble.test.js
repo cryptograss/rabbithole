@@ -43,6 +43,16 @@ const VICTORY = {
 	timeline: { 0: { part: 'intro' } },
 };
 
+/** A tape from archive.org, as wiki/archive.js hands it over: the cast is Artificial Dumb's until a person saves one. */
+const TAPE = {
+	title: 'Red Rocking Chair',
+	audioFile: 'https://archive.org/download/a-tape/t-11.mp3',
+	ensemble: { 'Samson Grisman': [], 'Peter Rowan': [] },
+	timeline: {},
+	_archive: { item: 'a-tape', show: 'Sam Grisman Project Live at Tico Time', source: 'https://archive.org/details/a-tape' },
+	_unverified: true,
+};
+
 describe( 'the ensemble', () => {
 	let player;
 
@@ -210,6 +220,33 @@ describe( 'the ensemble', () => {
 		await w.vm.$nextTick();
 		expect( w.vm.order ).not.toBe( order );
 		expect( w.vm.order[ 0 ] ).toBe( 'Lauren Luz' );
+	} );
+
+	describe( 'a tape', () => {
+		it( 'names the tape over the cards, and asks whether the ensemble is right while nobody has checked it', async () => {
+			const w = mount( Ensemble, still );
+			player.model.showSong( TAPE );
+			await settled( w );
+			const tape = w.find( '.ensemble-tape' );
+			expect( tape.text() ).toContain( 'Sam Grisman Project Live at Tico Time' );
+			expect( tape.attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
+			expect( w.find( '.ensemble-ask' ).text() ).toContain( 'Is this ensemble incorrect?' );
+		} );
+
+		it( 'keeps the tape named once a person has saved its ensemble, and stops asking', async () => {
+			const w = mount( Ensemble, still );
+			player.model.showSong( { ...TAPE, ensemble: { 'Samson Grisman': [ 'bass' ], 'Peter Rowan': [] }, _unverified: false } );
+			await settled( w );
+			const tape = w.find( '.ensemble-tape' );
+			expect( tape.exists() ).toBe( true );
+			expect( tape.attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
+			expect( w.find( '.ensemble-ask' ).exists() ).toBe( false );
+		} );
+
+		it( 'says nothing over a record that is not a tape', () => {
+			const w = mountEnsemble();
+			expect( w.find( '.ensemble-unverified' ).exists() ).toBe( false );
+		} );
 	} );
 
 	it( 'keeps the cards where they are when the song pauses', async () => {
