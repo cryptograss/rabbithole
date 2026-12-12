@@ -90,6 +90,19 @@ export function baconAddress( cid, solo = null ) {
 }
 
 /**
+ * The kind of traverse mode that wrote an entry of the music's, bacon graphs or pages (`kind`, written by the
+ * pane store): what Back onto it brings traverse mode back on as. Null for an entry that is not the music's, or
+ * one written before entries said (the mode it was going to come back on as stands). Pure.
+ *
+ * @param {?Object} state The entry's state.
+ * @return {?string}
+ */
+export function musicKind( state ) {
+	const kind = state && state.music ? state.kind : null;
+	return kind && kind !== 'off' && TRAVERSE_MODES.includes( kind ) ? kind : null;
+}
+
+/**
  * Is Back or Forward onto this entry of the history coming back to where
  * the music had the pane?
  *

@@ -287,10 +287,15 @@ export const useLayoutStore = defineStore( 'layout', () => {
 		}
 	}
 
-	/** The reader came back to the song: on again, as it was before they left. Returns the mode now. */
-	function resumeTraversing() {
+	/**
+	 * The reader came back to the song: on again, as it was before they left. Returns the mode now.
+	 *
+	 * Come back by Back onto an entry the music wrote, it is on again as the kind that wrote the entry (`as`:
+	 * traverse.js musicKind), which is what it was there, whatever a step since left it to come back on as.
+	 */
+	function resumeTraversing( as = null ) {
 		if ( traverse.value === 'off' && resume.value ) {
-			traverse.value = resume.value;
+			traverse.value = as && as !== 'off' && TRAVERSE_MODES.includes( as ) ? as : resume.value;
 		}
 		resume.value = null;
 		return traverse.value;

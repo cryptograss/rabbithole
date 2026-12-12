@@ -11,7 +11,7 @@
 import { computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 
 import { INITIAL_PARAMS, cameToListen } from './initial-params.js';
-import { traverseTo, comesBackToTheMusic, aSongStarts } from './traverse.js';
+import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts } from './traverse.js';
 import { GRAPH_START, startAt, startsOnSong, graphStartPlays, startsFolded } from './shell.js';
 import { useLayoutStore } from './stores/layout.js';
 import { useSongStore } from './stores/song.js';
@@ -210,7 +210,9 @@ function onPopState( e ) {
 		// An entry of the graph's (shell.js): the pane holds the graph again, at that step as it was drawn.
 		// Going there is the reader steering, unless it is the song on now's own graph, or the music's entry.
 		const cut = new URLSearchParams( String( e.state.graph ).split( '?' )[ 1 ] || '' );
-		if ( back || ( player.song && cut.get( 'cut' ) === player.song._trackCid && ! cut.get( 'p' ) ) ) {
+		if ( back ) {
+			layout.resumeTraversing( musicKind( e.state ) );           // as the kind that wrote the entry
+		} else if ( player.song && cut.get( 'cut' ) === player.song._trackCid && ! cut.get( 'p' ) ) {
 			layout.resumeTraversing();
 		} else {
 			layout.stopTraversing();
@@ -225,7 +227,7 @@ function onPopState( e ) {
 	}
 	const title = e.state && e.state.wikiTitle;
 	if ( title && back ) {
-		layout.resumeTraversing();
+		layout.resumeTraversing( musicKind( e.state ) );               // as the kind that wrote the entry
 		traverse( nowSolo(), { inPlace: true } );
 		return;
 	}
@@ -274,9 +276,9 @@ if ( GRAPH_START ? graphStartPlays() : cameToListen( INITIAL_PARAMS ) ) {
 	}, { immediate: true } );
 }
 
-// A record link (?record=): once the player stands, the rest of the record
-// lines up behind the track it started with.
-if ( INITIAL_PARAMS.has( 'record' ) ) {
+// A record link (?record=) or a playlist (?tracks=): once the player stands,
+// the rest of it lines up behind the track it started with.
+if ( INITIAL_PARAMS.has( 'record' ) || INITIAL_PARAMS.has( 'tracks' ) ) {
 	const stop = watch( () => player.ready, ( ready ) => {
 		if ( ready ) {
 			stop();

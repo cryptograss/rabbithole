@@ -13,6 +13,7 @@ import { ref, computed, watch } from 'vue';
 
 import { INITIAL_PARAMS } from '../initial-params.js';
 import { runningOrderFrom } from '../record-order.js';
+import { playlistFrom } from '../playlist-order.js';
 import * as wiki from '../wiki/api.js';
 import { DEFAULT_TRACK, defaultColorScheme } from '../wiki/demo-songs.js';
 import { soundcheck } from '../soundcheck.js';
@@ -61,8 +62,12 @@ export const useSongStore = defineStore( 'song', () => {
 	const trackParam = INITIAL_PARAMS.get( 'track' );
 	/** ?record=<cid>: a whole record, played in running order. */
 	const recordParam = INITIAL_PARAMS.get( 'record' );
-	/** The record's tracks still to line up once the player stands. */
+	/** ?tracks=<name>|<name>|…: a playlist made somewhere else, played in the order given (playlist-order.js). */
+	const tracksParam = INITIAL_PARAMS.get( 'tracks' );
+	/** The record's tracks, or the playlist's songs, still to line up once the player stands. */
 	const recordRest = ref( [] );
+	/** Why each of them follows the one before it, as the walk says it: next on the record, or queued next. */
+	let restWhy = 'record';
 	/**
 	 * A way is being lined up (wiki/queue.js playWay): its songs arrive one at a time, each fetched first, and
 	 * the rabbithole's own pick stays out from between them meanwhile (picker.js lineUpSomething).
@@ -123,8 +128,8 @@ export const useSongStore = defineStore( 'song', () => {
 		return !! cid && ( await readyList() ).some( ( t ) => t.cid === cid );
 	}
 
-	/** Locked to one track by ?track=, or one record by ?record=: the song selector stays hidden. */
-	const lockedToTrack = computed( () => !! trackParam || !! recordParam );
+	/** Locked to one track by ?track=, one record by ?record=, or a playlist by ?tracks=: the song selector stays hidden. */
+	const lockedToTrack = computed( () => !! trackParam || !! recordParam || !! tracksParam );
 
 	const current = computed( () => player.song || initial.value );
 
@@ -167,7 +172,7 @@ export const useSongStore = defineStore( 'song', () => {
 
 	/** Load the track named in the URL, or the default song. */
 	async function boot() {
-		if ( GRAPH_START && ! trackParam && ! recordParam ) {
+		if ( GRAPH_START && ! trackParam && ! recordParam && ! tracksParam ) {
 			// Come by /bacon with no track named (shell.js): nothing stands until something is asked for.
 			chartedList();
 			loading.value = false;
@@ -179,8 +184,12 @@ export const useSongStore = defineStore( 'song', () => {
 		chartedList();
 		loadError.value = null;
 		try {
+			// A playlist the address names, from where ?track= says it had got to (playlist-order.js).
+			const list = recordParam ? [] : playlistFrom( tracksParam, trackParam );
 			if ( recordParam ) {
 				initial.value = await bootRecord();
+			} else if ( list.length ) {
+				initial.value = await bootPlaylist( list );
 			} else if ( trackParam ) {
 				// ?track= is a CID, or a readable alias: a Release: redirect to one.
 				// A tape named whole comes with the song of it asked for (?song=, the bacon graph's play of a tape).
@@ -237,19 +246,45 @@ export const useSongStore = defineStore( 'song', () => {
 		throw new Error( 'No track of this record will play: ' + recordParam );
 	}
 
-	/** Line up the rest of the record, in running order. A track that will not load is skipped. */
+	/**
+	 * The playlist ?tracks= names: its first song that will load to start with; the rest wait in
+	 * recordRest for queueRecordRest, as a record's do. Every song of it plays whatever its state:
+	 * somebody put each one on the list by name, as ?track= names one (handedFrom, above).
+	 *
+	 * @param {string[]} order The playlist from where it starts (playlistFrom).
+	 */
+	async function bootPlaylist( order ) {
+		for ( let i = 0; i < order.length; i++ ) {
+			try {
+				const { cid, alias } = await wiki.resolveTrack( order[ i ] );
+				const song = await fetchTrack( cid );
+				song._alias = alias;
+				recordRest.value = order.slice( i + 1 );
+				// Each was queued after the one before it by the person who made the list.
+				restWhy = 'next';
+				return song;
+			} catch ( err ) {
+				console.warn( 'Skipping a song of the playlist that will not load:', order[ i ], err );
+			}
+		}
+		throw new Error( 'No song of this playlist will play: ' + tracksParam );
+	}
+
+	/** Line up the rest of the record, or of the playlist, in order. One that will not load is skipped. */
 	async function queueRecordRest() {
 		const rest = recordRest.value;
 		recordRest.value = [];
 		const walk = useWalkStore();
-		for ( const cid of rest ) {
-			// Next on the record is how each connects to the one before it;
-			// unmarked, the walk would read the record as songs played cold.
-			walk.mark( cid, { why: 'record' } );
+		for ( const name of rest ) {
 			try {
+				// A record's are CIDs already, and come back as they are; a playlist may name a song by its alias.
+				const { cid } = await wiki.resolveTrack( name );
+				// Next on the record, or queued next, is how each connects to the one before it;
+				// unmarked, the walk would read them as songs played cold.
+				walk.mark( cid, { why: restWhy } );
 				await queueCid( cid );
 			} catch ( err ) {
-				console.warn( 'Skipping a track of the record that will not load:', cid, err );
+				console.warn( 'Skipping a song that will not load:', name, err );
 			}
 		}
 	}

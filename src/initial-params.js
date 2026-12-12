@@ -29,7 +29,7 @@ export const PAGE_URL = typeof window !== 'undefined' ? window.location.href : '
  * open. `play=0` is a link that deliberately opens quiet.
  *
  * Without it, the old rule stands, for every button already written: a
- * track or a record named and no page. The app itself writes
+ * track, a record or a playlist (?tracks=) named and no page. The app itself writes
  * ?track=<cid>&page=<title> as the pane moves, so a reload, or a link
  * copied from the address bar, opens quiet. Autoplay is the browser's to
  * allow; if it refuses, the player sits loaded and the carrot waits.
@@ -42,7 +42,7 @@ export function cameToListen( params ) {
 	if ( asked !== null ) {
 		return asked !== '0' && asked !== 'no';
 	}
-	return ( params.has( 'track' ) || params.has( 'record' ) ) && ! params.has( 'page' );
+	return ( params.has( 'track' ) || params.has( 'record' ) || params.has( 'tracks' ) ) && ! params.has( 'page' );
 }
 
 /**
