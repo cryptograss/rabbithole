@@ -25,7 +25,7 @@ export const PEAKS_PER_SECOND = 100;
 const cache = new Map();
 const serverCache = new Map();
 
-export const PEAKS_SERVICE = 'https://delivery-kid.cryptograss.live/peaks';
+export const PEAKS_SERVICE = 'https://delivery-kid.pickipedia.xyz/peaks';
 
 /** The CID in a gateway URL, or null. */
 export function cidFromUrl(url) {

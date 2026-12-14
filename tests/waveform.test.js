@@ -34,7 +34,7 @@ import { cidFromUrl, decodeServerPeaks } from '../src/editor/waveform.js';
 
 describe('server peaks', () => {
     it('finds the CID in a gateway URL', () => {
-        expect(cidFromUrl('https://ipfs.delivery-kid.cryptograss.live/ipfs/Qmd4DKNVwQ7qtQ2aWqjW1DEtW34Vm8f3cSXXPaChPGWf7C'))
+        expect(cidFromUrl('https://ipfs.delivery-kid.pickipedia.xyz/ipfs/Qmd4DKNVwQ7qtQ2aWqjW1DEtW34Vm8f3cSXXPaChPGWf7C'))
             .toBe('Qmd4DKNVwQ7qtQ2aWqjW1DEtW34Vm8f3cSXXPaChPGWf7C');
         expect(cidFromUrl('/audio/August.flac')).toBe(null);
     });
