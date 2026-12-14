@@ -13,7 +13,7 @@ import { normalizeTimeline } from '../player/timeline.js';
 // archive.js imports this module in turn; each reaches for the other only inside a function.
 import { isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
 
-export const IPFS_GATEWAY = 'https://ipfs.delivery-kid.cryptograss.live';
+export const IPFS_GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz';
 
 const api = ( params, init ) => fetch( '/api.php?' + new URLSearchParams( { format: 'json', origin: '*', ...params } ), init )
 	.then( ( r ) => {

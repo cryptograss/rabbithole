@@ -67,7 +67,7 @@ export default defineConfig( {
 					},
 					{
 						// Waveform peaks from delivery-kid never change for a CID.
-						urlPattern: ( { url } ) => url.hostname === 'delivery-kid.cryptograss.live' && url.pathname.startsWith( '/peaks/' ),
+						urlPattern: ( { url } ) => url.hostname === 'delivery-kid.pickipedia.xyz' && url.pathname.startsWith( '/peaks/' ),
 						handler: 'CacheFirst',
 						options: { cacheName: 'peaks', expiration: { maxEntries: 200, maxAgeSeconds: 90 * 24 * 3600 } },
 					},
@@ -94,13 +94,13 @@ export default defineConfig( {
 	server: {
 		port: 5173,
 		allowedHosts: [
-			'justin0.hunter.cryptograss.live',
-			'justin1.hunter.cryptograss.live',
-			'justin2.hunter.cryptograss.live',
-			'skyler0.hunter.cryptograss.live',
-			'skyler1.hunter.cryptograss.live',
-			'skyler2.hunter.cryptograss.live',
-			'magent0.hunter.cryptograss.live',
+			'justin0.hunter.pickipedia.xyz',
+			'justin1.hunter.pickipedia.xyz',
+			'justin2.hunter.pickipedia.xyz',
+			'skyler0.hunter.pickipedia.xyz',
+			'skyler1.hunter.pickipedia.xyz',
+			'skyler2.hunter.pickipedia.xyz',
+			'magent0.hunter.pickipedia.xyz',
 			'localhost',
 			'127.0.0.1',
 		],
