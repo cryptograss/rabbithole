@@ -15,10 +15,11 @@
 import paneCss from '../styles/pane.css?inline';
 import chaseCss from '../styles/pane-chase.css?inline';
 import trailCss from '../styles/pane-trail.css?inline';
+import deliveriesCss from '../styles/pane-deliveries.css?inline';
 import nightCss from '../styles/pane-night.css?inline';
 
 /** Our own sheets, in the order they cascade. */
-export const PANE_CSS = [ paneCss, chaseCss, trailCss, nightCss ];
+export const PANE_CSS = [ paneCss, chaseCss, trailCss, deliveriesCss, nightCss ];
 
 /*
  * MonoBook's stylesheets, and the extensions whose markup the articles

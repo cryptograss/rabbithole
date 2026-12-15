@@ -6,7 +6,7 @@
  * nature; HTML is not.
  */
 
-import { isGraphAddress, SHELL_KEYS } from '../shell.js';
+import { isGraphAddress, PANE_KEYS, SHELL_KEYS } from '../shell.js';
 
 /** A page's address on PickiPedia itself. */
 export function wikiPath( title ) {
@@ -21,19 +21,45 @@ export function wikiPath( title ) {
  * with no player at all (Justin, 11 Nov 2026).
  */
 export function appAddress( title, from = window.location.href ) {
+	return paneAddress( 'page', title, from );
+}
+
+/**
+ * The app's own address with the pane on one thing: a wiki page (`page`), the deliveries (`feed`, with the
+ * shelf), or one release (`v`, its CID). One at a time: saying one takes the others out. Pure.
+ *
+ * @param {string} key One of PANE_KEYS.
+ * @param {string} value
+ * @param {string} [from] The address it is made from.
+ * @return {string}
+ */
+export function paneAddress( key, value, from = window.location.href ) {
 	const url = new URL( from );
 	if ( isGraphAddress( url.pathname ) ) {
 		// From the graph's address (shell.js): what said where the graph was stays behind.
-		for ( const key of [ ...url.searchParams.keys() ] ) {
-			if ( ! SHELL_KEYS.includes( key ) || key === 'play' ) {
-				url.searchParams.delete( key );
+		for ( const k of [ ...url.searchParams.keys() ] ) {
+			if ( ! SHELL_KEYS.includes( k ) || k === 'play' ) {
+				url.searchParams.delete( k );
 			}
 		}
 	}
 	url.pathname = new URL( import.meta.env.BASE_URL || '/', url.origin ).pathname;
-	url.searchParams.set( 'page', title );
+	for ( const k of PANE_KEYS ) {
+		url.searchParams.delete( k );
+	}
+	url.searchParams.set( key, value );
 	url.hash = '';
 	return url.pathname + url.search;
+}
+
+/** The deliveries, on a shelf. */
+export function feedAddress( shelf = 'all', from = window.location.href ) {
+	return paneAddress( 'feed', shelf || 'all', from );
+}
+
+/** One release's own page. */
+export function releaseAddress( cid, from = window.location.href ) {
+	return paneAddress( 'v', cid, from );
 }
 
 /*

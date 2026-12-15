@@ -18,7 +18,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 
 import * as wiki from '../wiki/api.js';
-import { appAddress } from '../wiki/urls.js';
+import { appAddress, feedAddress, releaseAddress } from '../wiki/urls.js';
 import { GRAPH_PATH } from '../wiki/graph-frame.js';
 import { cardOf } from '../wiki/infobox.js';
 import { baconAddress } from '../traverse.js';
@@ -185,10 +185,11 @@ export const usePaneStore = defineStore( 'pane', () => {
 		wanted.value = null;
 		shown.value = null;
 		// A step of the reader's (a link they clicked), or the graph taking
-		// over from an article: an entry of its own in the history, so Back
-		// comes back to what was there. Otherwise this entry is the graph's.
+		// over from an article, a release's page or the deliveries: an entry
+		// of its own in the history, so Back comes back to what was there.
+		// Otherwise this entry is the graph's.
 		const from = window.history.state;
-		const push = ! inPlace && ( step || !! ( from && from.wikiTitle ) );
+		const push = ! inPlace && ( step || !! ( from && ( from.wikiTitle || from.release || from.deliveries ) ) );
 		let to = null;
 		if ( ! reload && graphSrc.value && movesByWord( graphNow || graphSrc.value, at ) ) {
 			to = at.slice( at.indexOf( '?' ) );
@@ -360,6 +361,11 @@ export const usePaneStore = defineStore( 'pane', () => {
 	 * once the pane has followed the pickers off the song (Justin, 11 Nov 2026).
 	 */
 	async function openSong( song, { push = true, music = false } = {} ) {
+		if ( song._video ) {
+			// A video's own page is its release's: the picture, who is in it, its graph, what was said.
+			openRelease( song._trackCid, { push, music } );
+			return;
+		}
 		// A song of a tape on archive.org has no page to fall back on -- its /Metadata page is there only once
 		// somebody has saved one -- so with no Song: page by its name, it opens on its tape's graph.
 		const fallback = song._archive ? null : song._metadataTitle;
@@ -403,6 +409,54 @@ export const usePaneStore = defineStore( 'pane', () => {
 		return true;
 	}
 
-	return { wanted, shown, view, loading, trail, shownSongTitle, unheld, graphSrc, stepWord, open, openSong, openGraph,
+	/** The pane leaves whatever article it held, or was fetching, for something that is no article. */
+	function leaveArticle() {
+		if ( request ) {
+			request.abort();
+			request = null;
+		}
+		wanted.value = null;
+		shown.value = null;
+		trail.value = null;
+		loading.value = false;
+	}
+
+	/**
+	 * The deliveries: everything delivery-kid pins, newest first, on shelves (components/pane/PaneDeliveries.vue).
+	 * It was delivery-kid's own front page, at its own name; here it is a place in the pane like any other,
+	 * with the player beside it (deliveries/config.js says why).
+	 *
+	 * @param {Object} [options]
+	 * @param {boolean} [options.push] An entry of its own in the history.
+	 * @param {string} [options.shelf] The shelf the address names.
+	 */
+	function openDeliveries( { push = true, shelf = 'all' } = {} ) {
+		leaveArticle();
+		view.value = { kind: 'deliveries' };
+		history[ push ? 'pushState' : 'replaceState' ]( { deliveries: shelf || 'all' }, '', feedAddress( shelf ) );
+	}
+
+	/**
+	 * One release's own page (components/pane/PaneRelease.vue): a video with its graph and its talk, a
+	 * record with its songs.
+	 *
+	 * @param {string} cid
+	 * @param {Object} [options]
+	 * @param {boolean} [options.push] An entry of its own in the history.
+	 * @param {boolean} [options.music] Traverse mode opened it (a video started): the entry says so, as open()'s does.
+	 */
+	function openRelease( cid, { push = true, music = false } = {} ) {
+		if ( ! cid ) {
+			return;
+		}
+		const same = view.value.kind === 'release' && view.value.cid === cid;
+		leaveArticle();
+		view.value = { kind: 'release', cid };
+		const entry = music ? Object.assign( { release: cid }, musics() ) : { release: cid };
+		history[ push && ! same ? 'pushState' : 'replaceState' ]( entry, '', releaseAddress( cid ) );
+	}
+
+	return { openDeliveries, openRelease,
+		wanted, shown, view, loading, trail, shownSongTitle, unheld, graphSrc, stepWord, open, openSong, openGraph,
 		heardGraphAt, showGraph, bacon, markUnheld, letGraphBe, isSongPage, search, graphPage, backToGraph };
 } );

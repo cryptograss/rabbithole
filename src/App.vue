@@ -12,11 +12,13 @@ import { computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 
 import { INITIAL_PARAMS, cameToListen } from './initial-params.js';
 import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts } from './traverse.js';
-import { GRAPH_START, startAt, startsOnSong, graphStartPlays, startsFolded } from './shell.js';
+import { GRAPH_START, QUIET_START, startAt, startsOnSong, graphStartPlays, startsFolded } from './shell.js';
 import { useLayoutStore } from './stores/layout.js';
 import { useSongStore } from './stores/song.js';
 import { usePaneStore } from './stores/pane.js';
 import { usePlayerStore } from './stores/player.js';
+import { useDeliveriesStore } from './stores/deliveries.js';
+import { SHELVES } from './deliveries/catalog.js';
 import * as wiki from './wiki/api.js';
 
 import RabbitholeHeader from './components/RabbitholeHeader.vue';
@@ -33,11 +35,13 @@ import WalkTrail from './components/WalkTrail.vue';
 import WikiPane from './components/WikiPane.vue';
 import EditorPanel from './components/EditorPanel.vue';
 import ListenChoice from './components/ListenChoice.vue';
+import VideoStage from './components/VideoStage.vue';
 
 const layout = useLayoutStore();
 const songs = useSongStore();
 const pane = usePaneStore();
 const player = usePlayerStore();
+const deliveries = useDeliveriesStore();
 
 /*
  * Come by /bacon, with nothing asked for yet (shell.js): no track stands.
@@ -52,10 +56,10 @@ const player = usePlayerStore();
  * (`body.bare`, 19 Nov). The drawer itself starts folded there, as of 21 Nov,
  * 22:14Z (startsFolded): the bar stays, the drawer opens when a song does.
  */
-const quiet = computed( () => GRAPH_START && ! songs.current );
+const quiet = computed( () => QUIET_START && ! songs.current );
 
 // Come by /bacon to explore, the drawer starts folded, and opens when a song comes on (startsFolded).
-if ( startsFolded( GRAPH_START, INITIAL_PARAMS ) ) {
+if ( startsFolded( QUIET_START, INITIAL_PARAMS ) ) {
 	layout.foldDock();
 	const stop = watch( () => !! songs.current, ( on ) => {
 		if ( on ) {
@@ -116,6 +120,13 @@ watch( () => [ player.song && player.song._trackCid, player.currentSolo ], ( [ c
  */
 function traverse( solo, { inPlace = false } = {} ) {
 	if ( ! player.song ) {
+		return;
+	}
+	if ( player.song._video && ! solo ) {
+		// A video is to be seen: with nobody taking a solo, the pane is on its own page, where the picture
+		// stands large with its graph under it, in bacon graphs and in pages alike. Its graph is one press
+		// from there, and the picture follows to the corner (VideoStage.vue).
+		pane.openRelease( player.song._trackCid, { push: ! inPlace, music: true } );
 		return;
 	}
 	if ( layout.traverse === 'bacon' && pane.bacon( player.song, solo, { inPlace } ) ) {
@@ -206,6 +217,20 @@ function onPopState( e ) {
 	// since the music played on meanwhile (Justin, #connectome, 20 Nov 2026).
 	const back = comesBackToTheMusic( e.state, { traverse: layout.traverse, resume: layout.resume, standing: !! player.song } );
 	const nowSolo = () => ( player.playing ? player.currentSolo : null );
+	if ( e.state && ( e.state.deliveries || e.state.release ) ) {
+		// The deliveries, or one release's page. Back to the page of what is playing is back to the music.
+		if ( e.state.release && player.song && player.song._trackCid === e.state.release ) {
+			layout.resumeTraversing( musicKind( e.state ) );
+		} else {
+			layout.stopTraversing();
+		}
+		if ( e.state.release ) {
+			pane.openRelease( e.state.release, { push: false } );
+		} else {
+			pane.openDeliveries( { push: false, shelf: e.state.deliveries } );
+		}
+		return;
+	}
 	if ( e.state && e.state.graph ) {
 		// An entry of the graph's (shell.js): the pane holds the graph again, at that step as it was drawn.
 		// Going there is the reader steering, unless it is the song on now's own graph, or the music's entry.
@@ -254,8 +279,17 @@ function openPaneForStart() {
 		// At the song's own graph, traverse mode's from the start: the soloists' graphs move this frame by word.
 		pane.openGraph( startAt(), startsOnSong() && layout.traverse === 'bacon'
 			? { traverse: true, to: null, card: null, cid: INITIAL_PARAMS.get( 'track' ) } : {} );
+	} else if ( INITIAL_PARAMS.get( 'v' ) ) {
+		// One release's own page, by the address delivery-kid's front end gave it.
+		pane.openRelease( INITIAL_PARAMS.get( 'v' ), { push: false } );
+	} else if ( INITIAL_PARAMS.has( 'feed' ) ) {
+		deliveries.shelf = SHELVES.some( ( s ) => s.key === INITIAL_PARAMS.get( 'feed' ) ) ? INITIAL_PARAMS.get( 'feed' ) : 'all';
+		pane.openDeliveries( { push: false, shelf: deliveries.shelf } );
 	} else if ( page ) {
 		pane.open( page, { push: false } );
+	} else if ( song && song._video ) {
+		// A video starts on its own page, where its picture stands (traverse, above).
+		pane.openRelease( song._trackCid, { push: false, music: true } );
 	} else if ( song && layout.traverse === 'bacon' && pane.bacon( song ) ) {
 		// Traverse mode's bacon graphs: the song starts in its own graph (Justin, #connectome, 18 Nov 2026).
 	} else if ( song ) {
@@ -375,6 +409,8 @@ onBeforeUnmount( () => {
 
 		<div class="pane-column">
 			<WikiPane />
+			<!-- A video's picture: on its own page while that is in the pane, in the pane's corner anywhere else. -->
+			<VideoStage />
 		</div>
 
 		<EditorPanel v-if="layout.editorOpen" />

@@ -18,7 +18,7 @@ import * as wiki from '../wiki/api.js';
 import { DEFAULT_TRACK, defaultColorScheme } from '../wiki/demo-songs.js';
 import { soundcheck } from '../soundcheck.js';
 import { usePlayerStore } from './player.js';
-import { GRAPH_START } from '../shell.js';
+import { QUIET_START } from '../shell.js';
 import { useWalkStore } from './walk.js';
 
 /**
@@ -172,8 +172,8 @@ export const useSongStore = defineStore( 'song', () => {
 
 	/** Load the track named in the URL, or the default song. */
 	async function boot() {
-		if ( GRAPH_START && ! trackParam && ! recordParam && ! tracksParam ) {
-			// Come by /bacon with no track named (shell.js): nothing stands until something is asked for.
+		if ( QUIET_START && ! trackParam && ! recordParam && ! tracksParam ) {
+			// Come by /bacon, or to the deliveries, with no track named (shell.js): nothing stands until something is asked for.
 			chartedList();
 			loading.value = false;
 			return;
@@ -369,8 +369,12 @@ export const useSongStore = defineStore( 'song', () => {
 
 		album.value = null;
 		recordPage.value = null;
-		artUrl.value = null;
+		// A video's still is its face, where a record's cover is a song's.
+		artUrl.value = ( song._video && song._video.poster ) || null;
 		artFailed.value = false;
+		if ( song._video ) {
+			return;
+		}
 		try {
 			const a = await wiki.loadAlbum( song.album );
 			if ( current.value !== song ) {

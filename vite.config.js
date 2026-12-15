@@ -42,6 +42,9 @@ export default defineConfig( {
 				// which leaves no room for it to grow.
 				maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
 				globPatterns: [ '**/*.{js,css,html,png,svg,ico,woff2}' ],
+				// hls.js plays a video's picture, which needs the network anyway: it is fetched when a video is
+				// first played (VideoStage.vue), not kept ahead of time for every reader.
+				globIgnores: [ 'vendor/hls.min.js' ],
 				// A deep link inside the app's own scope opens the app. The
 				// wiki's paths (/wiki/, /api.php) are outside /rabbithole/ and
 				// never reach this worker.
