@@ -401,6 +401,14 @@ body:not(.bottom-bar) .player-container > .drawer-brand {
     padding: 1px 7px;
     border-radius: 3px;
 }
+/* "Log in" as a mark, for a bar with no room for the words (a phone's, below). */
+.rh-login-mark {
+    display: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
 /* Room for a name: the header's items sit a little closer than they did. */
 body:not(.bottom-bar) .rabbithole-header { gap: 6px; padding-left: 10px; padding-right: 8px; }
 body.bottom-bar .rh-account { margin-left: 0; max-width: 100%; font-size: 10px; }
@@ -437,7 +445,66 @@ body.bottom-bar .rh-account { margin-left: 0; max-width: 100%; font-size: 10px; 
 .rh-bar-btn:hover { background: rgba(0,0,0,0.4); }
 
 .rh-bar-btn:focus-visible,
-.rh-bar-home:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.rh-home:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+
+/* The three ways home, at the bar's very end: delivery-kid's chef, Kevin
+   Bacon's face for the Oracle, PickiPedia's mark (Justin, #rabbithole, 15 Dec
+   2026, 19:34Z: "at all times ... three home buttons"). Three discs of one
+   size, so they read as three of a kind. */
+.rh-homes {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+}
+.rh-home {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    color: #fff;
+    text-decoration: none;
+    border-radius: 50%;
+}
+.rh-home-dk,
+.rh-home-oracle {
+    width: 24px;
+    height: 24px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+/* The chef is drawn in the bar's own white, on the dark the bar's chips have. */
+.rh-home-dk {
+    background: rgba(0, 0, 0, 0.42);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+.rh-chef {
+    display: block;
+    width: 22px;
+    height: 22px;
+    background: currentColor;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+}
+.rh-home-dk:hover { background: rgba(0, 0, 0, 0.6); }
+/* At the deliveries' front, its button says so: paper, and the chef in the bar's green. */
+.rh-home-dk.on {
+    background: #fff;
+    color: var(--rh-bar-green-deep);
+    box-shadow: none;
+}
+.rabbithole-header .rh-home-oracle img {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.rh-home-oracle:hover img,
+.rh-bar-home:hover img { filter: brightness(1.12); }
 
 .rh-bar-home {
     display: inline-flex;
@@ -448,6 +515,8 @@ body.bottom-bar .rh-account { margin-left: 0; max-width: 100%; font-size: 10px; 
     font-size: 14px;
     text-decoration: none;
     white-space: nowrap;
+    /* A disc with its name after it: the name is not part of the disc. */
+    border-radius: 12px;
 }
 
 .rh-bar-home:hover span { text-decoration: underline; }
@@ -1708,7 +1777,9 @@ body.bottom-bar:has(.parts-chart.two-rows) {
            phone). */
         grid-template-columns: auto minmax(min-content, 1fr) minmax(0, auto);
     }
-    .rh-bar-graph {
+    .rh-bar-end,
+    .rh-bar-graph,
+    .rh-homes {
         gap: 4px;
     }
     .rh-bar-btn {
@@ -1742,6 +1813,45 @@ body.bottom-bar:has(.parts-chart.two-rows) {
     /* The rocker's words lose the one before: "graphs / off / pages" (Justin,
        #ramp, 11 Dec 2026). They were the widest thing in the bar. */
     .traverse-lead {
+        display: none;
+    }
+}
+
+/* === The bar on a small phone ===
+
+   Three ways home are in the bar at every width (Justin, #rabbithole, 15 Dec
+   2026: "at all times"), and Kevin Bacon's face is 28px the bar did not have
+   to spare here. So what was already small sits closer, and "Log in" is a
+   mark: the words were the widest thing left at the far end. */
+@media ( max-width: 400px ) {
+    .rh-bar-graph,
+    .rh-homes {
+        gap: 3px;
+    }
+    .rh-bar-btn {
+        min-width: 22px;
+        padding: 0 4px;
+    }
+    .rh-account.signed-out {
+        display: inline-flex;
+        align-items: center;
+        flex: none;
+        height: 20px;
+        padding: 0 4px;
+    }
+    .rh-login-word {
+        display: none;
+    }
+    .rh-login-mark {
+        display: block;
+    }
+}
+
+/* Under 340px (the first iPhone SE's 320) the three ways home, the link and
+   "Log in" leave no room for the graph's FAQ, so there it goes: measured, the
+   bar ran 16px past the window with it. */
+@media ( max-width: 339px ) {
+    #rh-bar-faq {
         display: none;
     }
 }

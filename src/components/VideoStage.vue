@@ -25,6 +25,13 @@ const deliveries = useDeliveriesStore();
 
 const video = computed( () => ( player.song && player.song._video ) || null );
 const cid = computed( () => ( video.value ? player.song._trackCid : null ) );
+/*
+ * What was said of it on Tidings, asked when it starts: the corner picture's way to its talk, wherever it
+ * was played from -- the deliveries' front, a bacon graph, a queue (Justin, #rabbithole, 15 Dec 2026,
+ * 19:34Z). Null until it is known to be shared there.
+ */
+const talk = computed( () => ( cid.value && deliveries.talks[ cid.value ] ) || null );
+watch( cid, ( now ) => now && deliveries.askTalk( now ), { immediate: true } );
 /** Its own page is in the pane: the picture stands there. Else the corner. */
 const home = computed( () => ( video.value && stage.el && stage.cid === cid.value ? stage.el : null ) );
 
@@ -178,8 +185,8 @@ const S = {
 	note: 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;'
 		+ 'font:600 13px/1.3 system-ui,sans-serif;background:rgba(0,0,0,.6);padding:8px 12px;border-radius:8px;text-align:center;',
 	top: 'position:absolute;top:6px;right:6px;display:flex;gap:4px;',
-	chip: 'appearance:none;border:0;cursor:pointer;width:28px;height:28px;border-radius:50%;'
-		+ 'background:rgba(0,0,0,.6);color:#fff;font:600 14px/1 system-ui,sans-serif;',
+	chip: 'appearance:none;border:0;cursor:pointer;min-width:28px;height:28px;padding:0 7px;border-radius:14px;'
+		+ 'background:rgba(0,0,0,.6);color:#fff;font:600 14px/1 system-ui,sans-serif;white-space:nowrap;',
 };
 </script>
 
@@ -199,6 +206,9 @@ const S = {
 					</video>
 					<div v-if="failed" :style="S.note">{{ failed }}<br>The sound plays on.</div>
 					<div v-if="!home" :style="S.top">
+						<button v-if="talk" type="button" class="rh-video-talk" :style="S.chip" :title="'On Tidings: ' + talk.comments + ' said. Read it on this video\'s page'"
+							:aria-label="'What was said of this video on Tidings: ' + talk.comments + ' comments'"
+							@click="deliveries.open( cid, { talk: true } )">💬 {{ talk.comments }}</button>
 						<button type="button" :style="S.chip" title="Back to this video's page" aria-label="Back to this video's page"
 							@click="deliveries.open( cid )">⤢</button>
 						<button type="button" :style="S.chip" title="Put the picture away; the sound plays on" aria-label="Put the picture away"

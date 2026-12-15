@@ -19,6 +19,7 @@ import { usePaneStore } from '../../src/stores/pane.js';
 import { useLayoutStore } from '../../src/stores/layout.js';
 import { barMessage } from '../../src/wiki/graph-frame.js';
 import RabbitholeHeader from '../../src/components/RabbitholeHeader.vue';
+import ChefArt from '../../src/components/ChefArt.vue';
 import DrawerGrip from '../../src/components/DrawerGrip.vue';
 import DrawerBrand from '../../src/components/DrawerBrand.vue';
 import PaneGraph from '../../src/components/pane/PaneGraph.vue';
@@ -56,11 +57,76 @@ describe( 'the one bar', () => {
 		expect( zones[ 1 ].querySelector( '.rh-oracle h1' ) ).not.toBeNull();
 	} );
 
-	it( 'always has the way to PickiPedia, and the graph\'s link and FAQ only while the graph is in front', async () => {
+	it( 'has three ways home at its far end, always: delivery-kid\'s chef, Kevin Bacon\'s face, PickiPedia\'s mark', async () => {
+		// Justin, #rabbithole, 15 Dec 2026, 19:34Z: "at all times in this rabbithole state, we want three home
+		// buttons ... the pickipedia button ... to the left of that, a button to go back to the front page of the
+		// oracle - this will be Kevin's face; to the left of that, a button to get to the front page of DK (this
+		// will be the chef ascii art)".
 		const pane = usePaneStore();
 		const w = mount( RabbitholeHeader );
+		const homes = () => w.findAll( '.rh-bar-end .rh-homes > a' ).map( ( a ) => a.attributes( 'id' ) );
+		expect( homes() ).toEqual( [ 'rh-bar-deliveries', 'rh-bar-oracle', 'rh-bar-home' ] );
+		expect( w.find( '.rh-bar-end' ).element.lastElementChild.className ).toBe( 'rh-homes' );     // the bar's very end
+		// The chef is delivery-kid's ASCII art, drawn small to a picture the stylesheet colours through a mask.
+		expect( w.find( '#rh-bar-deliveries .rh-chef' ).attributes( 'style' ) ).toMatch( /mask-image: url\([^)]*chef[^)]*\)/ );
+		// And the art itself, in its own characters, is beside the deliveries' name: its 42 lines, the hat's first.
+		const art = mount( ChefArt ).findAll( 'svg.chef-art text' );
+		expect( art.length ).toBe( 42 );
+		expect( art[ 0 ].element.textContent ).toBe( '.                          .       .  :=@%%@*.           .' );
+		expect( w.find( '#rh-bar-oracle img' ).attributes( 'src' ) ).toMatch( /kevin-bacon/ );
+		expect( w.find( '#rh-bar-home' ).text() ).toBe( 'PickiPedia' );
+		// Each is a link to that front page, so a ctrl-click or a middle click opens it in a tab of its own.
+		expect( w.find( '#rh-bar-deliveries' ).attributes( 'href' ) ).toMatch( /[?&]feed=all/ );
+		expect( w.find( '#rh-bar-oracle' ).attributes( 'href' ) ).toBe( '/bacon/' );
 		expect( w.find( '#rh-bar-home' ).attributes( 'href' ) ).toBe( '/wiki/Main_Page' );
-		expect( w.find( '#rh-bar-home' ).attributes( 'target' ) ).toBe( '_blank' );          // the music plays on
+		// And they are there whatever the pane shows: a graph, a wiki page, the deliveries, a video's own page.
+		for ( const view of [ { kind: 'graph', src: '/bacon', to: null }, { kind: 'article', title: 'August', text: '' },
+			{ kind: 'deliveries' }, { kind: 'release', cid: 'bafyvideo' } ] ) {
+			pane.view = view;
+			await nextTick();
+			expect( homes(), view.kind ).toEqual( [ 'rh-bar-deliveries', 'rh-bar-oracle', 'rh-bar-home' ] );
+		}
+	} );
+
+	it( 'takes the pane to each front page on a plain press, and leaves the music alone', async () => {
+		// The same message: "If you click the pickipedia button, can the content keep playing?" It opened a tab of
+		// its own; now it opens the wiki's front page in the pane, as any wiki page a reader opens.
+		const pane = usePaneStore();
+		const layout = useLayoutStore();
+		const player = usePlayerStore();
+		const w = mount( RabbitholeHeader );
+		const open = vi.spyOn( pane, 'open' ).mockResolvedValue();
+		const openDeliveries = vi.spyOn( pane, 'openDeliveries' ).mockImplementation( () => {} );
+		const openGraph = vi.spyOn( pane, 'openGraph' ).mockImplementation( () => {} );
+		const pause = vi.spyOn( player, 'togglePlay' );
+		expect( w.find( '#rh-bar-home' ).attributes( 'target' ) ).toBeUndefined();
+
+		layout.setTraverse( 'bacon' );
+		await w.find( '#rh-bar-home' ).trigger( 'click', { button: 0 } );
+		expect( open ).toHaveBeenCalledWith( 'Main Page' );
+		expect( layout.traverse ).toBe( 'off' );             // a step of the reader's: the pane stays where they put it
+		expect( layout.resume ).toBe( 'bacon' );             // and the next song takes it back
+
+		await w.find( '#rh-bar-deliveries' ).trigger( 'click', { button: 0 } );
+		expect( openDeliveries ).toHaveBeenCalledTimes( 1 );
+
+		await w.find( '#rh-bar-oracle' ).trigger( 'click', { button: 0 } );
+		expect( openGraph ).toHaveBeenCalledWith( '/bacon', {}, { step: true, reload: true } );
+		expect( pause ).not.toHaveBeenCalled();
+
+		// A press that asks for a tab of its own is the browser's: nothing here moves.
+		for ( const id of [ '#rh-bar-home', '#rh-bar-deliveries', '#rh-bar-oracle' ] ) {
+			await w.find( id ).trigger( 'click', { button: 0, ctrlKey: true } );
+			await w.find( id ).trigger( 'click', { button: 1 } );
+		}
+		expect( open ).toHaveBeenCalledTimes( 1 );
+		expect( openDeliveries ).toHaveBeenCalledTimes( 1 );
+		expect( openGraph ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'has the graph\'s link and FAQ only while the graph is in front', async () => {
+		const pane = usePaneStore();
+		const w = mount( RabbitholeHeader );
 		expect( w.find( '#rh-bar-share' ).exists() ).toBe( false );
 		expect( w.find( '#rh-bar-faq' ).exists() ).toBe( false );
 		pane.graphSrc = '/bacon?host=rabbithole&shell=1&bar=1';

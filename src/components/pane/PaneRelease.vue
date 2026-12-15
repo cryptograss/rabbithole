@@ -8,7 +8,7 @@
  * Justin, #rabbithole, 15 Dec 2026, 18:36Z: "bacon graphs on video pages",
  * "Comments for videos that are shared if they are posted as tidings".
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { ago, blockLabel, bytes, clock, magnet, playsInRabbithole, wikiPage } from '../../deliveries/catalog.js';
 import { DELIVERY, MAGENTA, WIKI } from '../../deliveries/config.js';
@@ -128,26 +128,30 @@ const poster = computed( () => {
 	return it.poster || cover.value;
 } );
 
-/* What was said of it on Tidings, where it was shared there (magenta's /api/wiki/tiding/, open to any page). */
-const talk = ref( null );
-const talkAsked = ref( false );
-watch( () => props.cid, async ( cid ) => {
-	talk.value = null;
-	talkAsked.value = false;
-	try {
-		const answer = await fetch( MAGENTA + '/api/wiki/tiding/?' + new URLSearchParams( { title: 'Release:' + cid, recent: '12' } ) );
-		const said = answer.ok ? await answer.json() : null;
-		if ( props.cid === cid ) {
-			talk.value = said && said.tiding ? said : null;
-		}
-	} catch ( err ) {
-		// magenta is down, or this browser may not ask it: the page stands without its talk.
-	} finally {
-		if ( props.cid === cid ) {
-			talkAsked.value = true;
-		}
+/*
+ * What was said of it on Tidings, where it was shared there: asked afresh each time this page opens (the
+ * deliveries store keeps the answer, which the corner picture reads too).
+ */
+const talk = computed( () => deliveries.talks[ props.cid ] || null );
+const talkAsked = computed( () => props.cid in deliveries.talks );
+watch( () => props.cid, ( cid ) => deliveries.askTalk( cid, { again: true } ), { immediate: true } );
+
+/*
+ * Its talk, brought into view: by the button beside Play, and when the page was opened for its talk (the
+ * corner picture's own button, deliveries.open's `talk`).
+ */
+const talkEl = ref( null );
+function showTalk() {
+	if ( talkEl.value && talkEl.value.scrollIntoView ) {
+		talkEl.value.scrollIntoView( { behavior: 'smooth', block: 'start' } );
 	}
-}, { immediate: true } );
+}
+watch( () => [ deliveries.toTalk, talkEl.value, talkAsked.value ], ( [ to, el, asked ] ) => {
+	if ( to === props.cid && el && asked ) {
+		deliveries.toTalk = null;
+		nextTick( showTalk );
+	}
+}, { immediate: true, flush: 'post' } );
 
 /** More of the same people: other releases with any of this one's performers, most shared first. */
 const kin = computed( () => {
@@ -220,6 +224,7 @@ const KIND = { video: 'Video', record: 'Record', track: 'Song', audio: 'Song', i
 						<button v-if="item.kind === 'record' && item.tracks.length" type="button" class="dk-btn primary" :disabled="busy" @click="playRecord">▶ Play the record</button>
 						<button v-if="plays && !on" type="button" class="dk-btn" :disabled="queued" @click="queue()">{{ queued ? '✓ Lined up' : '＋ Up next' }}</button>
 						<a v-if="pickers" class="dk-btn" :href="graphAt">🥓 Bacon graph</a>
+						<button v-if="talk" type="button" class="dk-btn rel-totalk" title="What was said of this on Tidings" @click="showTalk">💬 {{ talk.comments }} said</button>
 						<button type="button" class="dk-btn" @click="share">{{ copied ? '✓ Copied' : '🔗 Share' }}</button>
 					</div>
 					<p v-if="trouble" class="dk-note">{{ trouble }}</p>
@@ -270,7 +275,7 @@ const KIND = { video: 'Video', record: 'Record', track: 'Song', audio: 'Song', i
 				</div>
 
 				<aside class="rel-side">
-					<section class="rel-sec rel-talk">
+					<section ref="talkEl" class="rel-sec rel-talk">
 						<h2>On Tidings <span v-if="talk" class="rel-count">▲ {{ talk.score }} · {{ talk.comments }} said</span></h2>
 						<template v-if="talk">
 							<ol class="rel-said">

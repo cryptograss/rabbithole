@@ -48,6 +48,27 @@
  * back to /bacon/." Rabbithole's own mark went to the top of the drawer
  * (DrawerBrand.vue). The link opens the front in the pane, so the music plays
  * on; a ctrl-click or a middle click opens it in a tab of its own.
+ *
+ * Three ways home, at the bar's far end, always (Justin, #rabbithole, 15 Dec
+ * 2026, 19:34Z: "at all times in this rabbithole state, we want three home
+ * buttons, just as we currently have the pickipedia home button in the
+ * upper-right: the pickipedia button, which can stay as it is (ie, with the
+ * text appearing if the zoom level affords it); to the left of that, a
+ * button to go back to the front page of the oracle - this will be Kevin's
+ * face; to the left of that, a button to get to the front page of DK (this
+ * will be the chef ascii art)"). The chef took the place of the cassette the
+ * deliveries had here for an hour, and is the plain way back to their front
+ * that Skyler asked for (#general, 15 Dec 2026, 19:20Z: "getting confused on
+ * getting back to the DK home page").
+ *
+ * All three do one thing: the pane goes to that front page, and the music
+ * plays on. So PickiPedia's opens the wiki's front page here in the pane,
+ * as every other wiki page opens, where it opened a tab of its own (the
+ * same message: "If you click the pickipedia button, can the content keep
+ * playing? I guess.... with rabbithole in the left pane still?"). It is the
+ * pane's own drawing of the page, not the wiki's whole skin: one way a wiki
+ * page looks in here, however it was come to. The wiki itself is a
+ * ctrl-click or a middle click away, on any of the three.
  */
 import { computed, onMounted } from 'vue';
 import { useLayoutStore } from '../stores/layout.js';
@@ -55,7 +76,9 @@ import { useAccountStore } from '../stores/account.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useDeliveriesStore } from '../stores/deliveries.js';
-import { loginHref } from '../wiki/urls.js';
+import { feedAddress, loginHref } from '../wiki/urls.js';
+import kevin from '../images/kevin-bacon.jpg';
+import chef from '../images/chef.png';
 import TraverseSwitch from './TraverseSwitch.vue';
 
 const layout = useLayoutStore();
@@ -75,10 +98,20 @@ const loginUrl = computed( () => loginHref( {
 
 // The graph's own controls, while the graph is what the pane shows.
 const graphFront = computed( () => !! pane.graphSrc && !! pane.view && pane.view.kind === 'graph' );
+/*
+ * delivery-kid's chef, its ASCII art drawn small (src/images/chef.png): its ink is the picture's alpha, so
+ * the stylesheet colours it through a mask, white on the bar and the bar's green at the deliveries' front.
+ */
+const CHEF = { maskImage: 'url(' + chef + ')', WebkitMaskImage: 'url(' + chef + ')' };
 /** The explorer's mark, from where the explorer keeps it: one file, the same on both bars. */
 const MARK = '/assets/connectome/pickipedia-mark.png';
 function onMarkError( e ) {
 	e.target.style.display = 'none';
+}
+
+/** A press meant for this page: not one that asks the browser for a tab or a window of its own. */
+function plain( e ) {
+	return e.button === 0 && ! e.metaKey && ! e.ctrlKey && ! e.shiftKey && ! e.altKey;
 }
 
 /*
@@ -94,7 +127,7 @@ function onMarkError( e ) {
  * which would leave it wherever it had got to. The music plays on.
  */
 function onOracle( e ) {
-	if ( e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ) {
+	if ( ! plain( e ) ) {
 		return;
 	}
 	e.preventDefault();
@@ -103,6 +136,26 @@ function onOracle( e ) {
 	}
 	layout.foldDock();
 	pane.openGraph( '/bacon', {}, { step: true, reload: true } );
+}
+
+/** The front of the deliveries, in the pane (stores/deliveries.js: a step of the reader's). */
+function onDeliveries( e ) {
+	if ( ! plain( e ) ) {
+		return;
+	}
+	e.preventDefault();
+	deliveries.front();
+}
+
+/** The wiki's front page, in the pane, as any wiki page a reader opens: traverse mode lets go, the music plays on. */
+const WIKI_FRONT = 'Main Page';
+function onWiki( e ) {
+	if ( ! plain( e ) ) {
+		return;
+	}
+	e.preventDefault();
+	layout.stopTraversing();
+	pane.open( WIKI_FRONT );
 }
 </script>
 
@@ -130,21 +183,29 @@ function onOracle( e ) {
 			</a>
 			<a v-else-if="account.name === null" class="rh-account signed-out"
 				:href="loginUrl"
-				title="Not signed in to PickiPedia: sign in to save charts and return right here.">Log in</a>
-			<!-- The graph's three: the link to this very graph, the FAQ, and the way home to the wiki. -->
-			<span class="rh-bar-graph">
-				<!-- The deliveries: what delivery-kid carries, to watch and to play here (PaneDeliveries.vue). -->
-				<button id="rh-bar-deliveries" type="button" class="rh-bar-btn" :class="{ on: pane.view.kind === 'deliveries' }"
-					title="Deliveries: the videos, records and songs delivery-kid carries" aria-label="Deliveries"
-					@click="deliveries.front()"><span aria-hidden="true">📼</span></button>
-				<button v-if="graphFront" id="rh-bar-share" type="button" class="rh-bar-btn" title="A link to this graph, to keep or to share"
+				title="Not signed in to PickiPedia: sign in to save charts and return right here."><span class="rh-login-word">Log in</span><svg
+					class="rh-login-mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="5" r="3" /><path d="M2.5 14.5c0-3 2.4-5 5.5-5s5.5 2 5.5 5" /></svg></a>
+			<!-- The graph's two, while the graph is in front: the link to this very graph, and the FAQ. -->
+			<span v-if="graphFront" class="rh-bar-graph">
+				<button id="rh-bar-share" type="button" class="rh-bar-btn" title="A link to this graph, to keep or to share"
 					aria-label="A link to this graph" @click="layout.askBar( 'share' )"><span aria-hidden="true">🔗</span></button>
-				<button v-if="graphFront" id="rh-bar-faq" type="button" class="rh-bar-btn" title="Bacon graphs: questions and answers"
+				<button id="rh-bar-faq" type="button" class="rh-bar-btn" title="Bacon graphs: questions and answers"
 					@click="layout.askBar( 'faq' )">FAQ</button>
-				<!-- A tab of its own, so the music plays on (Justin, #connectome, 21 Nov 2026, 18:01Z: "new tab makes sense") -->
-				<a id="rh-bar-home" class="rh-bar-home" href="/wiki/Main_Page" target="_blank" rel="noopener" title="PickiPedia: the front page, in a new tab"><img
-					:src="MARK" alt="" width="24" height="24" @error="onMarkError"><span>PickiPedia</span></a>
 			</span>
+			<!-- The three ways home, always: delivery-kid's front, the Oracle's, PickiPedia's. Each in the pane; the music plays on. -->
+			<nav class="rh-homes" aria-label="Front pages">
+				<a id="rh-bar-deliveries" class="rh-home rh-home-dk" :class="{ on: pane.view.kind === 'deliveries' }" :href="feedAddress()"
+					title="delivery-kid: the front of the deliveries, its videos, records and songs. The music plays on."
+					aria-label="delivery-kid: the front of the deliveries" :aria-current="pane.view.kind === 'deliveries' ? 'page' : null"
+					@click="onDeliveries"><span class="rh-chef" :style="CHEF" aria-hidden="true"></span></a>
+				<a id="rh-bar-oracle" class="rh-home rh-home-oracle" href="/bacon/"
+					title="The Oracle of Bluegrass Bacon: back to the start. The music plays on."
+					aria-label="The Oracle of Bluegrass Bacon: back to the start"
+					@click="onOracle"><img :src="kevin" alt="" width="24" height="24"></a>
+				<a id="rh-bar-home" class="rh-home rh-bar-home" href="/wiki/Main_Page"
+					title="PickiPedia: the front page, here in the pane. The music plays on." aria-label="PickiPedia: the front page"
+					@click="onWiki"><img :src="MARK" alt="" width="24" height="24" @error="onMarkError"><span>PickiPedia</span></a>
+			</nav>
 		</div>
 	</div>
 </template>
