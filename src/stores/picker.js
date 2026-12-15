@@ -381,6 +381,9 @@ export const usePickerStore = defineStore( 'picker', () => {
 			if ( player.model ) {
 				player.model.dropFromQueue( cid );
 			}
+			if ( walk.forget ) {
+				walk.forget( cid );
+			}
 			return false;
 		}
 		ours.value = cid;
@@ -656,6 +659,9 @@ export const usePickerStore = defineStore( 'picker', () => {
 	function giveWay() {
 		if ( ours.value && player.model ) {
 			player.model.dropFromQueue( ours.value );
+		}
+		if ( ours.value && walk.forget ) {
+			walk.forget( ours.value );                               // what was said of it went with it
 		}
 		if ( next.value && next.value.cid === ours.value ) {
 			next.value = null;

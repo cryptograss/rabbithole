@@ -258,6 +258,23 @@ describe( 'sounding: asked to play, and the audio under way', () => {
 		expect( model.state.sounding ).toBe( true );
 	} );
 
+	// Justin, #connectome, 15 Dec 2026, 23:13Z: "Reuben's never played", and the walk had it as heard
+	it( 'is quiet again from the moment Webamp moves on to the next track, until that one plays', () => {
+		const { model, webamp } = wired();
+		const el = new EventTarget();
+		Object.assign( el, { paused: false, readyState: 4 } );
+		webamp.media = { _source: { _audio: el } };
+		model._watchAudio();
+		el.dispatchEvent( new Event( 'playing' ) );
+		expect( model.state.sounding ).toBe( true );
+		model.enqueue( { ...VICTORY, title: 'Next one', audioFile: 'next.ogg' } );
+		webamp.set( { playlist: { trackOrder: [ 0, 1 ], currentTrack: 1 }, media: { status: 'PLAYING', timeElapsed: 0 } } );
+		expect( model.state.song.title ).toBe( 'Next one' );
+		expect( model.state.sounding ).toBe( false );
+		el.dispatchEvent( new Event( 'playing' ) );
+		expect( model.state.sounding ).toBe( true );
+	} );
+
 	it( 'with no element to ask, sounds once the time moves', () => {
 		const { model, webamp } = wired();
 		webamp.set( { media: { status: 'PLAYING', timeElapsed: 0 } } );

@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { reactive, nextTick } from 'vue';
 
-import { advanced, connected, cutFrom, drawerDoes, followedVia, heard, pushed, revive, stored, trimmed, useWalkStore } from '../../src/stores/walk.js';
+import { advanced, cameBack, COME_BACK, connected, cutFrom, drawerDoes, followedVia, heard, pushed, revive, stored, trimmed, useWalkStore } from '../../src/stores/walk.js';
 import { usePlayerStore } from '../../src/stores/player.js';
 import { viaPicker } from '../../src/stores/picker.js';
 
@@ -387,5 +387,99 @@ describe( 'heard', () => {
 		expect( heard( 'QmA', false ) ).toBe( null );
 		expect( heard( 'QmA', true ) ).toBe( 'QmA' );
 		expect( heard( null, true ) ).toBe( null );
+	} );
+	// Justin, #connectome, 15 Dec 2026, 23:13Z: "Reuben's never played", and the walk had it
+	it( 'is nothing while the player says there is no sound yet, and a player that says nothing is taken at its word', () => {
+		expect( heard( 'QmA', true, false ) ).toBe( null );
+		expect( heard( 'QmA', true, true ) ).toBe( 'QmA' );
+		expect( heard( 'QmA', true, undefined ) ).toBe( 'QmA' );
+		expect( heard( 'QmA', false, true ) ).toBe( null );
+	} );
+} );
+
+describe( 'cameBack', () => {
+	// Justin, #connectome, 15 Dec 2026, 23:13Z: "I didn't start with August; I started with Paint Exchange"
+	const walk = { current: [ { cid: 'Qa', at: 1000 }, { cid: 'Qp', at: 2000 } ], past: [] };
+	const later = 2000 + COME_BACK + 1;
+	it( 'is the song the walk ended on, played cold, first in a visit, half an hour and more after it started', () => {
+		expect( cameBack( walk, { cid: 'Qp', via: null, why: null, at: later }, true ) ).toBe( true );
+	} );
+	it( 'is not a replay or a reload soon after, nor a pause, nor a song reached by a way, nor another song', () => {
+		expect( cameBack( walk, { cid: 'Qp', via: null, why: null, at: 2000 + COME_BACK - 1 }, true ) ).toBe( false );
+		expect( cameBack( walk, { cid: 'Qp', via: null, why: null, at: later }, false ) ).toBe( false );
+		expect( cameBack( walk, { cid: 'Qp', via: null, why: 'next', at: later }, true ) ).toBe( false );
+		expect( cameBack( walk, { cid: 'Qx', via: null, why: null, at: later }, true ) ).toBe( false );
+		expect( cameBack( { current: [], past: [] }, { cid: 'Qp', at: later }, true ) ).toBe( false );
+		expect( cameBack( { current: [ { cid: 'Qp' } ], past: [] }, { cid: 'Qp', at: later }, true ) ).toBe( false );   // a walk kept with no times
+	} );
+} );
+
+describe( 'the walk, as the player sounds and as a visit begins', () => {
+	beforeEach( () => {
+		window.localStorage.clear();
+		setActivePinia( createPinia() );
+	} );
+
+	it( 'takes no hop for a song skipped while it was still coming', async () => {
+		const model = { state: reactive( { song: { _trackCid: 'Qp', title: 'Paint Exchange' }, status: 'PLAYING', sounding: true, upNext: [] } ) };
+		usePlayerStore().model = model;
+		const walk = useWalkStore();
+		await nextTick();
+		walk.mark( 'Qr', { why: 'wander' } );
+		model.state.song = { _trackCid: 'Qr', title: 'Reuben\'s Train' };
+		model.state.sounding = false;                                         // asked to play, nothing to hear yet
+		await nextTick();
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qp' ] );
+		walk.mark( 'Qt', { why: 'next' } );
+		model.state.song = { _trackCid: 'Qt', title: 'Thirsty in the Rain' };   // next pressed before a note of it
+		await nextTick();
+		model.state.sounding = true;
+		await nextTick();
+		expect( walk.hops.map( ( h ) => [ h.cid, h.why ] ) ).toEqual( [ [ 'Qp', null ], [ 'Qt', 'next' ] ] );
+	} );
+
+	it( 'starts a new rabbithole on the song the stored walk ended on, come back to long after; the old one is kept', async () => {
+		const then = Date.now() - COME_BACK - 60000;
+		window.localStorage.setItem( 'rabbithole-walk', JSON.stringify( { current: [
+			{ cid: 'Qa', song: 'August', via: null, why: null, at: then - 300000 },
+			{ cid: 'Qp', song: 'Paint Exchange', via: { name: 'Harry Clark' }, why: 'quest', at: then } ], past: [] } ) );
+		const model = { state: reactive( { song: { _trackCid: 'Qp', title: 'Paint Exchange' }, status: 'PLAYING', sounding: true, upNext: [] } ) };
+		usePlayerStore().model = model;
+		const walk = useWalkStore();
+		await nextTick();
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qp' ] );
+		expect( walk.past.map( ( w ) => w.hops.map( ( h ) => h.cid ) ) ).toEqual( [ [ 'Qa', 'Qp' ] ] );
+		// paused and played again in the same visit: the same rabbithole
+		model.state.status = 'PAUSED';
+		await nextTick();
+		model.state.status = 'PLAYING';
+		await nextTick();
+		expect( walk.hops ).toHaveLength( 1 );
+		expect( walk.past ).toHaveLength( 1 );
+	} );
+
+	it( 'goes on with the stored walk when the song it ended on plays again soon after: a reload', async () => {
+		window.localStorage.setItem( 'rabbithole-walk', JSON.stringify( { current: [
+			{ cid: 'Qa', song: 'August', via: null, why: null, at: Date.now() - 200000 },
+			{ cid: 'Qp', song: 'Paint Exchange', via: { name: 'Harry Clark' }, why: 'quest', at: Date.now() - 60000 } ], past: [] } ) );
+		const model = { state: reactive( { song: { _trackCid: 'Qp', title: 'Paint Exchange' }, status: 'PLAYING', sounding: true, upNext: [] } ) };
+		usePlayerStore().model = model;
+		const walk = useWalkStore();
+		await nextTick();
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qa', 'Qp' ] );
+		expect( walk.past ).toEqual( [] );
+	} );
+
+	it( 'forgets what was said of a song that no longer comes next', async () => {
+		const model = { state: reactive( { song: { _trackCid: 'Qa', title: 'August' }, status: 'PLAYING', upNext: [] } ) };
+		usePlayerStore().model = model;
+		const walk = useWalkStore();
+		await nextTick();
+		walk.mark( 'Qp', { name: 'Samson Grisman', why: 'quest' } );
+		walk.forget( 'Qp' );
+		model.state.song = { _trackCid: 'Qp', title: 'Paint Exchange' };     // came on some other way: played cold
+		await nextTick();
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qp' ] );
+		expect( walk.past ).toHaveLength( 1 );
 	} );
 } );

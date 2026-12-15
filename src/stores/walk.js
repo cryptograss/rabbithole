@@ -169,12 +169,43 @@ export function cutFrom( state ) {
  * Pure. Null while nothing is loaded, or while what is loaded is still
  * waiting for its first note.
  *
+ * Webamp says PLAYING from the moment it is asked, the file or no file,
+ * and a song skipped while it was still coming was counted as heard:
+ * Reuben's Train sat in the walk that nobody heard a note of (Justin,
+ * #connectome, 15 Dec 2026, 23:13Z: "Reuben's never played"). So where the
+ * player says it has no sound yet (`sounding` false: model.js _watchAudio)
+ * it is not heard yet; a player that says nothing of it is taken at its
+ * word.
+ *
  * @param {string|null} cid The recording loaded.
  * @param {boolean} playing Whether the player is playing.
+ * @param {?boolean} [sounding] Whether it can be heard yet, where the player says.
  * @return {string|null} The recording heard, or null.
  */
-export function heard( cid, playing ) {
-	return cid && playing ? cid : null;
+export function heard( cid, playing, sounding = null ) {
+	return cid && playing && sounding !== false ? cid : null;
+}
+
+/** How long after a song started that it is a place you have left, not one you are still at: 30 minutes. */
+export const COME_BACK = 30 * 60 * 1000;
+
+/**
+ * Whether the first song of a visit, played cold, starts a new rabbithole although it is the song the stored walk
+ * ended on. A replay, a seek, a pause, a reload in the middle of it: the same place, as before. Come back to it half
+ * an hour and more after it started, from a link or a pick of your own, and it is somewhere you started again: the
+ * walk you left is kept in `past` (Justin, #connectome, 15 Dec 2026, 23:13Z, of a walk that began with August from
+ * earlier in the day: "I didn't start with August; I started with Paint Exchange"). Pure.
+ *
+ * @param {Object} state The walk: {current, past}.
+ * @param {Object} entry The hop being added: {cid, song, via, why, at}.
+ * @param {boolean} firstOfVisit Whether nothing has been heard since this page was opened.
+ * @return {boolean}
+ */
+export function cameBack( state, entry, firstOfVisit ) {
+	const current = ( state && state.current ) || [];
+	const last = current[ current.length - 1 ];
+	return !! ( firstOfVisit && last && entry && last.cid === entry.cid && ! connected( entry ) &&
+		typeof last.at === 'number' && typeof entry.at === 'number' && entry.at - last.at > COME_BACK );
 }
 
 /**
@@ -402,6 +433,15 @@ export const useWalkStore = defineStore( 'walk', () => {
 	}
 
 	/**
+	 * Take back what was said of a recording that no longer comes next: the rabbithole's own pick, withdrawn
+	 * (stores/picker.js giveWay). Left, the word waited for that recording however it came on later, and gave it
+	 * a way there it was never reached by.
+	 */
+	function forget( cid ) {
+		pending.delete( cid );
+	}
+
+	/**
 	 * Close the walk of now, whatever there is of it, and keep it in
 	 * `past`: a rabbithole walked out is not lost (the Oracle's training
 	 * data). The drawer's "start a new rabbithole" asks for this.
@@ -432,12 +472,17 @@ export const useWalkStore = defineStore( 'walk', () => {
 	// you came in: it has no via. Loading isn't hearing (Justin, 15 Nov 2026:
 	// "32 hops ... I certainly haven't let it play for 32 tracks"): every visit
 	// loads a song, and it counted whether or not a note of it played.
-	watch( () => heard( player.song && player.song._trackCid, player.playing ), ( cid ) => {
+	/** Nothing has been heard since this page was opened (cameBack). */
+	let firstOfVisit = true;
+	watch( () => heard( player.song && player.song._trackCid, player.playing,
+		player.model && player.model.state ? player.model.state.sounding : null ), ( cid ) => {
 		if ( ! cid ) {
 			return;
 		}
 		const marked = pending.get( cid ) || null;
 		pending.delete( cid );
+		const first = firstOfVisit;
+		firstOfVisit = false;
 		// A step along the walk: where you are changes, what you have
 		// walked does not.
 		if ( marked && typeof marked.step === 'number' ) {
@@ -449,16 +494,22 @@ export const useWalkStore = defineStore( 'walk', () => {
 		}
 		// Somewhere new from the middle: the walk ends where you stand, and
 		// what came after it is kept as a walk of its own.
-		const base = trimmed( state.value, at.value, Date.now() );
-		const next = advanced( base, {
+		let base = trimmed( state.value, at.value, Date.now() );
+		const entry = {
 			cid,
 			song: ( songs.current && songs.current.title ) || null,
 			via: marked && marked.name ? { name: marked.name, instrument: marked.instrument || null } : null,
 			why: marked && typeof marked.why === 'string' && marked.why ? marked.why : null,
 			at: Date.now(),
-		} );
+		};
+		// Come back to the song the walk ended on, long after: a new rabbithole, the old one kept (cameBack).
+		const again = cameBack( base, entry, first );
+		if ( again ) {
+			base = { current: [], past: base.past.concat( [ { hops: base.current, closedAt: entry.at } ] ).slice( -PAST_CAP ) };
+		}
+		const next = advanced( base, entry );
 		if ( next.current !== state.value.current || next.past !== state.value.past ) {
-			const fresh = next.past !== base.past;
+			const fresh = again || next.past !== base.past;
 			state.value = next;
 			persist();
 			// A new rabbithole travels with the track: the one thing that
@@ -473,5 +524,5 @@ export const useWalkStore = defineStore( 'walk', () => {
 		at.value = state.value.current.length - 1;
 	}, { immediate: true } );
 
-	return { hops, past, cut, at, mark, close, clear };
+	return { hops, past, cut, at, mark, forget, close, clear };
 } );
