@@ -114,6 +114,11 @@ export class WebampPlayer {
 			currentSolo: null,
 			ready: false,
 			error: null,
+			// The audio asked for is under way: false from a new track, or a wait for the file, until it plays
+			// (_watchAudio). Playing but not sounding is the player still loading it, and PlayerWait.vue says so
+			// (Justin, #connectome, 15 Dec 2026, 21:13Z: "Any time we're loading an audio file but the audio
+			// hasn't begun yet, we need a loading graphic over webamp").
+			sounding: false,
 		} );
 
 		const s = this.state;
@@ -130,6 +135,13 @@ export class WebampPlayer {
 		this._pauseOnNextPlay = false;
 		this._unsubscribe = null;
 		this._wake = null;
+		// Where to start the track Webamp has just moved on to, past the talk at its head: { file, at } (_followTrack).
+		this._startAt = null;
+		// The file a person last asked for (loadSong): Webamp coming to it is their asking, not the rabbithole moving on.
+		this._asked = null;
+		// Whether the audio element itself says when it sounds (_watchAudio), or the time moving has to; and it.
+		this._heard = false;
+		this._audio = null;
 
 		this.showSong( song );
 	}
@@ -233,9 +245,47 @@ export class WebampPlayer {
 		}
 
 		this.webamp.onWillClose( () => this.destroy() );
+		this._watchAudio();
 		this._unsubscribe = this.webamp.store.subscribe( () => this._onStoreChange() );
 		this._onStoreChange();
 		this.state.ready = true;
+	}
+
+	/**
+	 * Whether what is asked to play can be heard yet (state.sounding), as the audio element Webamp plays through
+	 * says it: a new file, or a wait for more of it, and it can't; playing, or its time moving with enough of the
+	 * file to go on, and it can. Webamp's own status is PLAYING from the moment it is asked, the file or no file.
+	 * A Webamp that keeps its element elsewhere leaves the time moving as the only word (_tick).
+	 */
+	_watchAudio() {
+		const media = this.webamp && this.webamp.media;
+		const el = media && media._source && media._source._audio;
+		if ( ! el || typeof el.addEventListener !== 'function' ) {
+			return;
+		}
+		this._heard = true;
+		this._audio = el;
+		// The track moved on to, past its talk, once the element has the file's length (_startPastTalk).
+		for ( const kind of [ 'loadedmetadata', 'canplay', 'playing' ] ) {
+			el.addEventListener( kind, () => this._startPastTalk() );
+		}
+		const quiet = () => {
+			this.state.sounding = false;
+		};
+		const under = () => {
+			if ( ! el.paused && el.readyState >= 3 ) {
+				this.state.sounding = true;
+			}
+		};
+		for ( const kind of [ 'loadstart', 'emptied', 'waiting' ] ) {
+			el.addEventListener( kind, quiet );
+		}
+		el.addEventListener( 'playing', () => {
+			this.state.sounding = true;
+		} );
+		for ( const kind of [ 'timeupdate', 'seeked', 'canplay' ] ) {
+			el.addEventListener( kind, under );
+		}
 	}
 
 	/** Everything the app mirrors from Webamp's store, on every change of it. */
@@ -271,6 +321,29 @@ export class WebampPlayer {
 		const next = this.upNext( wa );
 		if ( next.length !== this.state.upNext.length || next.some( ( s, i ) => s !== toRaw( this.state.upNext[ i ] ) ) ) {
 			this.state.upNext = next;
+		}
+
+		this._startPastTalk();
+	}
+
+	/**
+	 * A track the rabbithole moved on to, past its talk (_followTrack): once it is playing and the audio has the
+	 * file's length. Webamp's seek clamps to the element's own length, which is nothing before the file has said
+	 * it; and Webamp's play, asked for once the next track is chosen, seeks to the top itself. Once, so the bar
+	 * pulled back to the top plays the top.
+	 */
+	_startPastTalk() {
+		const start = this._startAt, el = this._audio;
+		if ( ! start || ! this.webamp || this.state.status !== 'PLAYING' || ! this.state.song || this.state.song.audioFile !== start.file ) {
+			return;
+		}
+		const has = el ? el.readyState >= 1 && el.src === start.file && el.duration > start.at : this.state.duration > start.at;
+		if ( ! has ) {
+			return;
+		}
+		this._startAt = null;
+		if ( this._now( this.webamp.store.getState() ) < start.at ) {
+			this.webamp.seekToTime( start.at );
 		}
 	}
 
@@ -323,6 +396,9 @@ export class WebampPlayer {
 
 	/** The playhead moved: the chart's one input. */
 	_tick( time ) {
+		if ( ! this._heard && time > 0 && time !== this.state.time && this.state.status === 'PLAYING' ) {
+			this.state.sounding = true;                              // no element to ask: the time moving is the sound
+		}
 		this.state.time = time;
 		const arrangement = this.arrangement.value;
 		this.state.currentSolo = timeline.soloistOf( arrangement );
@@ -360,6 +436,14 @@ export class WebampPlayer {
 			return;
 		}
 		this.showSong( song );
+		// Moved on to by the rabbithole, in the middle of one: from where its music starts (api.js musicStartsOf).
+		// The song a person asked for comes this way too, once Webamp has it, and plays from its top.
+		if ( song.audioFile === this._asked ) {
+			this._asked = null;
+			this._startAt = null;
+		} else {
+			this._startAt = song._musicStarts ? { file: song.audioFile, at: song._musicStarts.at } : null;
+		}
 	}
 
 	_durationFrom( wa ) {
@@ -415,6 +499,10 @@ export class WebampPlayer {
 			return;
 		}
 		const wasPlaying = this.webamp.getMediaStatus() === 'PLAYING';
+		// A song a person asked for plays from its top, talk and all; it hasn't begun to sound yet.
+		this._startAt = null;
+		this._asked = toRaw( song ).audioFile;
+		this.state.sounding = false;
 		this.webamp.stop();
 		this.webamp.setTracksToPlay( [ this._webampTrack( toRaw( song ) ) ] );
 		this._pauseOnNextPlay = ! ( play || wasPlaying );

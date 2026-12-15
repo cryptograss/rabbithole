@@ -212,6 +212,61 @@ describe( 'the player model', () => {
 	} );
 } );
 
+describe( 'past the talk at a track\'s head (music_starts)', () => {
+	const TALKY = { ...VICTORY, title: 'Talky', audioFile: 'talky.ogg', _musicStarts: { at: 14, said: '0:14' } };
+
+	it( 'starts a track the rabbithole moves on to where its music starts, once it plays and has a length', () => {
+		const { model, webamp } = wired();
+		model.enqueue( TALKY );
+		webamp.set( { playlist: { trackOrder: [ 0, 1 ], currentTrack: 1 }, media: { status: 'PLAYING', timeElapsed: 0 } } );
+		expect( model.state.song.title ).toBe( 'Talky' );
+		expect( webamp.calls.filter( ( c ) => c[ 0 ] === 'seek' ) ).toEqual( [] );   // no length yet: nothing to seek in
+		webamp.set( { tracks: { ...webamp.store.getState().tracks, 1: { url: 'talky.ogg', duration: 200 } } } );
+		expect( webamp.calls.filter( ( c ) => c[ 0 ] === 'seek' ) ).toEqual( [ [ 'seek', 14 ] ] );
+		// and once only: the bar pulled back to the top plays the top
+		webamp.set( { media: { status: 'PLAYING', timeElapsed: 0.5 } } );
+		expect( webamp.calls.filter( ( c ) => c[ 0 ] === 'seek' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'plays a track a person asked for from its top', () => {
+		const { model, webamp } = wired();
+		model.loadSong( TALKY, { play: true } );
+		webamp.set( { playlist: { trackOrder: [ 1 ], currentTrack: 1 }, tracks: { 1: { url: 'talky.ogg', duration: 200 } }, media: { status: 'PLAYING' } } );
+		expect( webamp.calls.filter( ( c ) => c[ 0 ] === 'seek' ) ).toEqual( [] );
+	} );
+} );
+
+describe( 'sounding: asked to play, and the audio under way', () => {
+	it( 'is quiet from a new track until the audio element plays, and again while it waits for more', () => {
+		const { model, webamp } = wired();
+		const el = new EventTarget();
+		Object.assign( el, { paused: false, readyState: 1 } );
+		webamp.media = { _source: { _audio: el } };
+		model._watchAudio();
+		model.loadSong( VICTORY, { play: true } );
+		el.dispatchEvent( new Event( 'loadstart' ) );
+		webamp.set( { media: { status: 'PLAYING' } } );
+		expect( model.state.sounding ).toBe( false );
+		el.dispatchEvent( new Event( 'timeupdate' ) );                 // not enough of the file yet
+		expect( model.state.sounding ).toBe( false );
+		el.dispatchEvent( new Event( 'playing' ) );
+		expect( model.state.sounding ).toBe( true );
+		el.dispatchEvent( new Event( 'waiting' ) );
+		expect( model.state.sounding ).toBe( false );
+		el.readyState = 4;
+		el.dispatchEvent( new Event( 'timeupdate' ) );
+		expect( model.state.sounding ).toBe( true );
+	} );
+
+	it( 'with no element to ask, sounds once the time moves', () => {
+		const { model, webamp } = wired();
+		webamp.set( { media: { status: 'PLAYING', timeElapsed: 0 } } );
+		expect( model.state.sounding ).toBe( false );
+		webamp.set( { media: { status: 'PLAYING', timeElapsed: 0.4 } } );
+		expect( model.state.sounding ).toBe( true );
+	} );
+} );
+
 describe( 'sameRecording', () => {
 	it( 'is the CID when both have one, whatever the file', () => {
 		expect( sameRecording( { _trackCid: 'Qb', audioFile: 'a.ogg' }, { _trackCid: 'Qb', audioFile: 'a.flac' } ) ).toBe( true );

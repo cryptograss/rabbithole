@@ -8,7 +8,8 @@
  * into it by the model, and Vue must never try to reconcile around a node
  * it did not make. The loading and error lines are siblings of the box.
  */
-import { ref, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
+import PlayerWait from './PlayerWait.vue';
 import { usePlayerStore } from '../stores/player.js';
 import { useSongStore } from '../stores/song.js';
 import { usePickerStore } from '../stores/picker.js';
@@ -46,6 +47,23 @@ async function build() {
 	await model.mount( box.value );
 }
 
+/*
+ * Something asked to play, and nothing to hear yet: the song's pages still being read, Webamp still being built,
+ * or the audio still coming (Justin, #connectome, 15 Dec 2026, 21:13Z). Over Webamp, which stays in reach under it.
+ */
+const waitSays = computed( () => {
+	if ( player.error || ( songs.loadError && ! songs.initial ) ) {
+		return '';
+	}
+	if ( songs.asking > 0 ) {
+		return 'Fetching the song';
+	}
+	if ( ! player.ready ) {
+		return songs.initial || songs.loading ? 'Starting the player' : '';
+	}
+	return player.waiting ? 'Loading the audio' : '';
+} );
+
 onMounted( build );
 watch( () => songs.initial, build );
 </script>
@@ -56,6 +74,6 @@ watch( () => songs.initial, build );
 		<p v-if="player.error" class="player-error">Could not start the player: {{ player.error }}</p>
 		<p v-else-if="songs.loadError && !songs.initial" class="player-error">Could not load the track: {{ songs.loadError }}</p>
 		<!-- No song asked for yet (come by /bacon): there is no player to wait for, and DrawerStart says so. -->
-		<span v-else-if="!player.ready && ( songs.initial || songs.loading )" class="player-loading">Loading player...</span>
+		<PlayerWait v-if="waitSays" :says="waitSays" />
 	</div>
 </template>

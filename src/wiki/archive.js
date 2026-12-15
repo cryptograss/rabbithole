@@ -27,7 +27,7 @@
  * and the band's list says so and offers the editor (Ensemble.vue).
  */
 
-import { extractMetadata, fetchYamlPage, namedState } from './api.js';
+import { extractMetadata, fetchYamlPage, musicStartsOf, namedState } from './api.js';
 
 export const ARCHIVE_PREFIX = 'archive.org/';
 
@@ -283,6 +283,7 @@ export async function loadArchiveTrack( name, { signal } = {} ) {
 		engineer: metadata.engineer,
 		_trackCid: settled,
 		_state: namedState( written || {} ),
+		_musicStarts: musicStartsOf( written || {} ),
 		_alias: null,
 		_metadataTitle: metadataTitle,
 		_releaseTitle: null,

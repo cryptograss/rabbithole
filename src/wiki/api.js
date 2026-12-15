@@ -101,6 +101,29 @@ export function namedState( data ) {
 	return STATES.includes( said ) ? said : null;
 }
 
+/**
+ * Where the music starts, on a recording whose first moments are talk (Justin, #connectome, 15 Dec 2026, 21:13Z:
+ * "some tracks have a little talk or something at the beginning; if the song is being played in the middle of a
+ * rabbithole, we're going to want to start the track other than the beginning. So let's have a place where a cut /
+ * Release can be marked as such"): `music_starts` on its /Metadata page, as seconds (14, 14.5) or as a time on the
+ * clock ("0:14", "1:02:30"). A rabbithole moving on to the track starts it there (model.js _followTrack); a person
+ * who asks for the track itself hears it from the top, and Webamp's bar takes anyone back there.
+ *
+ * @return {?{at: number, said: (number|string)}} The time in seconds, and as the page wrote it (a save writes it
+ *   back so); null where it names none, or none this can read, or 0. Pure.
+ */
+export function musicStartsOf( data ) {
+	const said = data && typeof data === 'object' ? data.music_starts : undefined;
+	let at = NaN;
+	if ( typeof said === 'number' ) {
+		at = said;
+	} else if ( typeof said === 'string' ) {
+		const m = /^\s*(?:(?:(\d+):)?(\d+):)?(\d+(?:\.\d+)?)\s*$/.exec( said );
+		at = m ? ( +( m[ 1 ] || 0 ) * 3600 ) + ( +( m[ 2 ] || 0 ) * 60 ) + +m[ 3 ] : NaN;
+	}
+	return isFinite( at ) && at > 0 ? { at, said } : null;
+}
+
 /** A track's state: what its page names, and alpha when it names none, or one nobody knows. Pure. */
 export function stateOf( data ) {
 	return namedState( data ) || 'alpha';
@@ -355,6 +378,8 @@ export async function loadTrack( cid, { forcedEncoding = null, signal } = {} ) {
 		_trackCid: cid,
 		/** The state its /Metadata page names, or null where it names none: a save writes it back as it was. */
 		_state: namedState( written ),
+		/** Where the music starts, past any talk at its head (musicStartsOf), or null. */
+		_musicStarts: musicStartsOf( written ),
 		/** The readable name ?track= came with, if it did; the address keeps it. */
 		_alias: null,
 		_metadataTitle: 'Release:' + cid + '/Metadata',
@@ -763,6 +788,8 @@ export function metadataYaml( working, song ) {
 		// lose: saving a chart used to write these keys and no others, so a
 		// production track would have gone back to alpha at its next edit.
 		...( song && STATES.includes( song._state ) ? { state: song._state } : {} ),
+		// Nor is where the music starts (musicStartsOf): written back as the page had it.
+		...( song && song._musicStarts ? { music_starts: song._musicStarts.said } : {} ),
 		// noRefs: never an anchor (&ref_1 / *ref_1). Two markers that happen
 		// to hold the same object are still two markers to everyone who
 		// reads this page -- people, the Lua modules, every other parser.
