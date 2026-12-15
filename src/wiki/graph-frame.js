@@ -179,19 +179,23 @@ export function fxMessage( { cards = [], effects = [], playing = false, track = 
 }
 
 /**
- * What the one bar asks of the graph in the shell's frame: the graph's link
- * button and its FAQ are in Rabbithole's bar now (Justin, #connectome, 21
- * Nov 2026, 01:56Z: "integrate the top bar of rabbithole with the top bar
- * of /bacon/ ... Let's get all that stuff on one unified top bar"), and the
- * graph, told `bar=1` in its address (shell.js frameSrc), puts its own bar
- * away. `share`: the link to this graph, to keep or to share; `faq`: the
- * questions and answers. The graph shows either inside itself.
+ * What the one bar asks of the graph in the shell's frame: the graph's FAQ
+ * is in Rabbithole's bar (Justin, #connectome, 21 Nov 2026, 01:56Z:
+ * "integrate the top bar of rabbithole with the top bar of /bacon/ ... Let's
+ * get all that stuff on one unified top bar"), and the graph, told `bar=1`
+ * in its address (shell.js frameSrc), puts its own bar away. `faq`: the
+ * questions and answers, which the graph shows inside itself.
+ *
+ * The link to a graph was asked for here too (`share`) until Justin,
+ * #rabbithole, 15 Dec 2026, 20:07Z: "Move the link to the QR code area". It
+ * is the graph's own button now, beside its QR code, and the bar has none to
+ * ask with.
  *
  * Pure. An ask it does not know is no ask.
  *
- * @param {string} act 'share' or 'faq'.
+ * @param {string} act 'faq'.
  * @return {?Object} The message, or null.
  */
 export function barMessage( act ) {
-	return act === 'share' || act === 'faq' ? { rabbithole: 'bar', act } : null;
+	return act === 'faq' ? { rabbithole: 'bar', act } : null;
 }

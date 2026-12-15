@@ -13,3 +13,16 @@ Kevin Bacon, grinning, at the 2014 San Diego Comic-Con International.
 It is the picture for "bacon graphs" on the traverse rocker where the bar has
 no room for words (`src/components/TraverseSwitch.vue`). Bacon is Kevin Bacon
 here, and never the food (Justin, #ramp, 11 Dec 2026).
+
+# Pictures here that are ours
+
+## chef.png
+
+delivery-kid's chef: the banner delivery-kid greets a login with
+(maybelle-config, `ascii-art/delivery-kid.txt`, its first 42 lines, kept here as
+`src/deliveries/chef.txt`), drawn small by `draw-chef.py`.
+
+It is the button for the front of the deliveries in the bar
+(`src/components/RabbitholeHeader.vue`; Justin, #rabbithole, 15 Dec 2026: "the
+chef ascii art"). Beside the deliveries' own name the art is drawn as its
+characters (`src/components/ChefArt.vue`).

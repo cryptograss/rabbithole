@@ -9,6 +9,7 @@ import { computed, onMounted } from 'vue';
 
 import { SHELVES } from '../../deliveries/catalog.js';
 import { useDeliveriesStore } from '../../stores/deliveries.js';
+import ChefArt from '../ChefArt.vue';
 import DeliveryTile from './DeliveryTile.vue';
 
 const deliveries = useDeliveriesStore();
@@ -23,7 +24,9 @@ const rest = computed( () => deliveries.items.filter( ( i ) => i !== hero.value 
 <template>
 	<div class="dk">
 		<header class="dk-head">
-			<div>
+			<!-- delivery-kid's own picture, the one on its button in the bar: this is where that button comes. -->
+			<ChefArt class="dk-chef" />
+			<div class="dk-head-words">
 				<h1 class="dk-h1">Deliveries</h1>
 				<p class="dk-sub">Everything <a href="/wiki/Cryptograss:Delivery-kid">delivery-kid</a> carries: videos, records and songs, newest first.</p>
 			</div>

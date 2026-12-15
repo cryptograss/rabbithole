@@ -93,7 +93,7 @@ for ( const reader of READERS ) {
 	await page.waitForSelector( '.rabbithole-header .traverse-pos', { timeout: 30000 } );
 	// The far end is at its widest once the graph is in front and the wiki has said who this is.
 	await page.waitForSelector( reader ? '.rh-account-name' : '.rh-account.signed-out', { timeout: 30000 } );
-	await page.waitForSelector( '#rh-bar-share', { timeout: 30000 } ).catch( () => {} );
+	await page.waitForSelector( '#rh-bar-faq', { timeout: 30000 } ).catch( () => {} );
 	await page.evaluate( () => document.fonts.ready );
 
 	const who = reader || 'signed out';

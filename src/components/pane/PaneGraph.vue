@@ -17,7 +17,7 @@
  * 14:16Z: one bar less over the graph and no band under it). It was a band
  * under the frame here, and before that a card over the frame's corner.
  *
- * The one bar's link button and FAQ are the graph's (Justin, #connectome, 21
+ * The one bar's FAQ is the graph's (Justin, #connectome, 21
  * Nov 2026, 01:56Z: "Let's get all that stuff on one unified top bar"): asked
  * for there (layout.askBar), said to this frame here, while it is in front.
  */

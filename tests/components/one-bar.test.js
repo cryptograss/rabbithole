@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 /**
  * One bar, and a grip on the drawer (Justin, #connectome, 21 Nov 2026,
- * 01:56Z): the graph's link button, its FAQ and the way to PickiPedia are in
- * Rabbithole's bar ("Let's get all that stuff on one unified top bar"), the
- * album's name, cover and dropdown are out of it, the chip says BETA 2, and
+ * 01:56Z): the graph's FAQ and the way to PickiPedia are in Rabbithole's bar
+ * ("Let's get all that stuff on one unified top bar"; the link button was
+ * too, until it went to the graph's QR code, 15 Dec 2026), the album's
+ * name, cover and dropdown are out of it, the chip says BETA 3, and
  * the drawer folds by a grip on its own edge, not by an arrow at the bar's
  * far end ("Give it a nice grip in the middle of the drawer").
  */
@@ -19,6 +20,7 @@ import { usePaneStore } from '../../src/stores/pane.js';
 import { useLayoutStore } from '../../src/stores/layout.js';
 import { barMessage } from '../../src/wiki/graph-frame.js';
 import RabbitholeHeader from '../../src/components/RabbitholeHeader.vue';
+import ChefArt from '../../src/components/ChefArt.vue';
 import DrawerGrip from '../../src/components/DrawerGrip.vue';
 import DrawerBrand from '../../src/components/DrawerBrand.vue';
 import PaneGraph from '../../src/components/pane/PaneGraph.vue';
@@ -36,9 +38,10 @@ describe( 'the one bar', () => {
 		const w = mount( RabbitholeHeader );
 		expect( w.find( '.rh-oracle h1' ).text() ).toBe( 'The Oracle of Bluegrass Bacon' );
 		expect( w.find( '.rh-oracle' ).attributes( 'href' ) ).toBe( '/bacon/' );
-		expect( w.find( '.rh-brand .alpha' ).text() ).toBe( 'BETA 2' );
+		// Justin, #rabbithole, 15 Dec 2026, 20:07Z: "Tick both beta badges to beta 3."
+		expect( w.find( '.rh-brand .alpha' ).text() ).toBe( 'BETA 3' );
 		expect( w.find( '.rh-oracle .alpha' ).exists() ).toBe( false );                      // after the name, not part of the link
-		expect( mount( DrawerBrand ).find( '.alpha' ).text() ).toBe( 'BETA 2' );
+		expect( mount( DrawerBrand ).find( '.alpha' ).text() ).toBe( 'BETA 3' );
 		// The song's line is gone from the bar too (Justin, 22 Nov 2026, 00:55Z): Webamp's own title says which
 		// song it is, and is the way back to it (WebampDock.vue).
 		for ( const gone of [ '.minimize-btn', '#song-info-header', '#song-title-display', '#up-next', '#recording-metadata',
@@ -56,21 +59,100 @@ describe( 'the one bar', () => {
 		expect( zones[ 1 ].querySelector( '.rh-oracle h1' ) ).not.toBeNull();
 	} );
 
-	it( 'always has the way to PickiPedia, and the graph\'s link and FAQ only while the graph is in front', async () => {
+	it( 'has three ways home at its far end, always: delivery-kid\'s chef, Kevin Bacon\'s face, PickiPedia\'s mark', async () => {
+		// Justin, #rabbithole, 15 Dec 2026, 19:34Z: "at all times in this rabbithole state, we want three home
+		// buttons ... the pickipedia button ... to the left of that, a button to go back to the front page of the
+		// oracle - this will be Kevin's face; to the left of that, a button to get to the front page of DK (this
+		// will be the chef ascii art)".
 		const pane = usePaneStore();
 		const w = mount( RabbitholeHeader );
+		const homes = () => w.findAll( '.rh-bar-end .rh-homes > a' ).map( ( a ) => a.attributes( 'id' ) );
+		expect( homes() ).toEqual( [ 'rh-bar-deliveries', 'rh-bar-oracle', 'rh-bar-home' ] );
+		expect( w.find( '.rh-bar-end' ).element.lastElementChild.className ).toBe( 'rh-homes' );     // the bar's very end
+		// The chef is delivery-kid's ASCII art, drawn small to a picture the stylesheet colours through a mask.
+		expect( w.find( '#rh-bar-deliveries .rh-chef' ).attributes( 'style' ) ).toMatch( /mask-image: url\([^)]*chef[^)]*\)/ );
+		// And the art itself, in its own characters, is beside the deliveries' name: its 42 lines, the hat's first.
+		const art = mount( ChefArt ).findAll( 'svg.chef-art text' );
+		expect( art.length ).toBe( 42 );
+		expect( art[ 0 ].element.textContent ).toBe( '.                          .       .  :=@%%@*.           .' );
+		expect( w.find( '#rh-bar-oracle img' ).attributes( 'src' ) ).toMatch( /kevin-bacon/ );
+		expect( w.find( '#rh-bar-home' ).text() ).toBe( 'PickiPedia' );
+		// Each is a link to that front page, so a ctrl-click or a middle click opens it in a tab of its own.
+		expect( w.find( '#rh-bar-deliveries' ).attributes( 'href' ) ).toMatch( /[?&]feed=all/ );
+		expect( w.find( '#rh-bar-oracle' ).attributes( 'href' ) ).toBe( '/bacon/' );
 		expect( w.find( '#rh-bar-home' ).attributes( 'href' ) ).toBe( '/wiki/Main_Page' );
-		expect( w.find( '#rh-bar-home' ).attributes( 'target' ) ).toBe( '_blank' );          // the music plays on
-		expect( w.find( '#rh-bar-share' ).exists() ).toBe( false );
+		// And they are there whatever the pane shows: a graph, a wiki page, the deliveries, a video's own page.
+		for ( const view of [ { kind: 'graph', src: '/bacon', to: null }, { kind: 'article', title: 'August', text: '' },
+			{ kind: 'deliveries' }, { kind: 'release', cid: 'bafyvideo' } ] ) {
+			pane.view = view;
+			await nextTick();
+			expect( homes(), view.kind ).toEqual( [ 'rh-bar-deliveries', 'rh-bar-oracle', 'rh-bar-home' ] );
+		}
+	} );
+
+	it( 'takes the pane to each front page on a plain press, and leaves the music alone', async () => {
+		// The same message: "If you click the pickipedia button, can the content keep playing?" It opened a tab of
+		// its own; now it opens the wiki's front page in the pane, as any wiki page a reader opens.
+		const pane = usePaneStore();
+		const layout = useLayoutStore();
+		const player = usePlayerStore();
+		const w = mount( RabbitholeHeader );
+		const open = vi.spyOn( pane, 'open' ).mockResolvedValue();
+		const openDeliveries = vi.spyOn( pane, 'openDeliveries' ).mockImplementation( () => {} );
+		const openGraph = vi.spyOn( pane, 'openGraph' ).mockImplementation( () => {} );
+		const pause = vi.spyOn( player, 'togglePlay' );
+		expect( w.find( '#rh-bar-home' ).attributes( 'target' ) ).toBeUndefined();
+
+		layout.setTraverse( 'bacon' );
+		await w.find( '#rh-bar-home' ).trigger( 'click', { button: 0 } );
+		expect( open ).toHaveBeenCalledWith( 'Main Page' );
+		expect( layout.traverse ).toBe( 'off' );             // a step of the reader's: the pane stays where they put it
+		expect( layout.resume ).toBe( 'bacon' );             // and the next song takes it back
+
+		await w.find( '#rh-bar-deliveries' ).trigger( 'click', { button: 0 } );
+		expect( openDeliveries ).toHaveBeenCalledTimes( 1 );
+
+		await w.find( '#rh-bar-oracle' ).trigger( 'click', { button: 0 } );
+		expect( openGraph ).toHaveBeenCalledWith( '/bacon', {}, { step: true, reload: true } );
+		expect( pause ).not.toHaveBeenCalled();
+
+		// A press that asks for a tab of its own is the browser's: nothing here moves.
+		for ( const id of [ '#rh-bar-home', '#rh-bar-deliveries', '#rh-bar-oracle' ] ) {
+			await w.find( id ).trigger( 'click', { button: 0, ctrlKey: true } );
+			await w.find( id ).trigger( 'click', { button: 1 } );
+		}
+		expect( open ).toHaveBeenCalledTimes( 1 );
+		expect( openDeliveries ).toHaveBeenCalledTimes( 1 );
+		expect( openGraph ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'has the graph\'s FAQ only while the graph is in front, just after the badge, and no link button', async () => {
+		// Justin, #rabbithole, 15 Dec 2026, 20:07Z: "Move the link to the QR code area ... Move the FAQ so that it's
+		// just to the right of the beta badge."
+		const pane = usePaneStore();
+		const w = mount( RabbitholeHeader );
 		expect( w.find( '#rh-bar-faq' ).exists() ).toBe( false );
 		pane.graphSrc = '/bacon?host=rabbithole&shell=1&bar=1';
 		pane.view = { kind: 'graph', src: pane.graphSrc, to: null };
 		await nextTick();
-		expect( w.find( '#rh-bar-share' ).exists() ).toBe( true );
 		expect( w.find( '#rh-bar-faq' ).exists() ).toBe( true );
+		expect( w.find( '.rh-brand .alpha + #rh-bar-faq' ).exists() ).toBe( true );
+		expect( w.find( '#rh-bar-share' ).exists() ).toBe( false );                          // the graph's own, beside its QR code
 		pane.view = { kind: 'article', title: 'Cory Walker' };
 		await nextTick();
-		expect( w.find( '#rh-bar-share' ).exists() ).toBe( false );
+		expect( w.find( '#rh-bar-faq' ).exists() ).toBe( false );
+	} );
+
+	it( 'ends with who is signed in, or the way to: after the three ways home', async () => {
+		// The same message: "Move "login" all the way to the right."
+		const w = mount( RabbitholeHeader );
+		await vi.waitFor( () => expect( w.find( '.rh-account.signed-out' ).exists() ).toBe( true ) );
+		expect( w.find( '.rh-bar-end > :last-child' ).classes() ).toContain( 'rh-account' );
+		expect( w.find( '.rh-homes + .rh-account' ).exists() ).toBe( true );
+		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { userinfo: { id: 5, name: 'JMyles' } } } ) } ) );
+		const signed = mount( RabbitholeHeader );
+		await vi.waitFor( () => expect( signed.find( '.rh-account-name' ).exists() ).toBe( true ) );
+		expect( signed.find( '.rh-bar-end > :last-child' ).text() ).toBe( 'JMyles' );
 	} );
 
 	it( 'asks the graph by the layout store, each press a new ask', async () => {
@@ -80,16 +162,15 @@ describe( 'the one bar', () => {
 		const w = mount( RabbitholeHeader );
 		await w.find( '#rh-bar-faq' ).trigger( 'click' );
 		expect( layout.barAsk ).toEqual( { act: 'faq', n: 1 } );
-		await w.find( '#rh-bar-share' ).trigger( 'click' );
-		await w.find( '#rh-bar-share' ).trigger( 'click' );
-		expect( layout.barAsk ).toEqual( { act: 'share', n: 3 } );
+		await w.find( '#rh-bar-faq' ).trigger( 'click' );
+		expect( layout.barAsk ).toEqual( { act: 'faq', n: 2 } );
 	} );
 } );
 
 describe( 'barMessage', () => {
 	it( 'is the word both sides agreed, and nothing for an ask it does not know', () => {
-		expect( barMessage( 'share' ) ).toEqual( { rabbithole: 'bar', act: 'share' } );
 		expect( barMessage( 'faq' ) ).toEqual( { rabbithole: 'bar', act: 'faq' } );
+		expect( barMessage( 'share' ) ).toBe( null );                                        // the link is the graph's own button now
 		expect( barMessage( 'fold' ) ).toBe( null );
 		expect( barMessage() ).toBe( null );
 	} );
@@ -107,11 +188,11 @@ describe( 'the graph\'s frame hears the bar', () => {
 	it( 'says each ask to the frame, to this origin only', async () => {
 		const layout = useLayoutStore();
 		const { said } = framed();
-		layout.askBar( 'share' );
+		layout.askBar( 'faq' );
 		await nextTick();
 		layout.askBar( 'faq' );
 		await nextTick();
-		expect( said ).toEqual( [ [ { rabbithole: 'bar', act: 'share' }, window.location.origin ], [ { rabbithole: 'bar', act: 'faq' }, window.location.origin ] ] );
+		expect( said ).toEqual( [ [ { rabbithole: 'bar', act: 'faq' }, window.location.origin ], [ { rabbithole: 'bar', act: 'faq' }, window.location.origin ] ] );
 	} );
 	it( 'says nothing to a frame that is behind an article', async () => {
 		const layout = useLayoutStore();
