@@ -53,7 +53,7 @@
 .dk-home-chef:hover .dk-chef { color: var(--dk-green-deep); }
 .dk .dk-home:focus-visible { outline: 2px solid var(--dk-green); outline-offset: 3px; }
 /* Kevin Bacon's face, where a bacon graph is meant: the word means him and nothing else (Justin, #ramp, 11 Dec 2026). */
-.dk-kevin { width: 1.15em; height: 1.15em; border-radius: 50%; object-fit: cover; vertical-align: -0.2em; }
+.dk-kevin { width: 1.25em; height: 1.25em; border-radius: 50%; object-fit: cover; vertical-align: -0.28em; }
 .dk-search {
 	flex: 1 1 220px; max-width: 360px; font: inherit; padding: 9px 14px; border-radius: 999px;
 	border: 1px solid var(--dk-line); background: var(--dk-card); color: var(--dk-ink);
@@ -85,8 +85,8 @@
 	background: linear-gradient(135deg, #2f4a3a, #16241c); box-shadow: var(--dk-shadow);
 }
 .dk-tile.kind-record .dk-pic, .dk-tile.kind-track .dk-pic, .dk-tile.kind-audio .dk-pic { background: linear-gradient(135deg, #6b4f3a, #2c1f16); }
-.dk-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.25s ease; }
-.dk-tile:hover .dk-pic img { transform: scale(1.035); }
+.dk-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.25s ease; }
+.dk-tile:hover .dk-pic > img { transform: scale(1.035); }
 .dk-pic.bare::after {
 	content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 255, 255, 0.35); font-size: 34px;
 }
@@ -110,7 +110,7 @@
 .dk-now i { transform-origin: bottom; }
 @media (prefers-reduced-motion: reduce) {
 	.dk-now i { animation: none; }
-	.dk-pic img { transition: none; }
+	.dk-pic > img { transition: none; }
 }
 .dk-tile.on .dk-pic { outline: 3px solid var(--dk-carrot); outline-offset: 2px; }
 

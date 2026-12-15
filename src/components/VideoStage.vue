@@ -168,18 +168,29 @@ function stop() {
 
 /*
  * The corner picture, dragged (player/corner.js). The press may land anywhere on it that is not a button or
- * the line that seeks; past a few pixels it is a drag, and the press that ends it is not a click on the
- * picture (which would pause it).
+ * the line that seeks. From the press on, the pointer is this picture's: a bacon graph is a frame, and a
+ * pointer that got onto it mid-drag would be the frame's, and the picture left hanging. That also means the
+ * press that ends here is no click on the <video> (a browser gives the click to whoever held the pointer),
+ * so in the corner a press is told from a drag here: lifted within a few pixels of where it landed, on the
+ * picture, it plays or pauses; twice quickly, full screen, as on its page.
  */
 const corner = ref( null );
 const dragging = ref( false );
 let drag = null;
-let dragged = false;
+let lastPress = 0;
 
-/** What the picture must stay inside: the pane it floats over, or on a phone (where it is fixed) the window. */
-function room() {
+/**
+ * What the picture must stay inside: the pane it floats over. On a phone the pane is the window and the
+ * picture is fixed over it, so there it is what is left of the window between the bar along the top and
+ * where the picture stands by itself, just above the player along the bottom: it covers neither.
+ */
+function room( box, from ) {
 	const over = corner.value && corner.value.offsetParent;
-	return over ? over.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+	if ( over ) {
+		return over.getBoundingClientRect();
+	}
+	const bar = document.getElementById( 'rabbithole-header' );
+	return { left: 0, top: bar ? bar.getBoundingClientRect().bottom : 0, right: window.innerWidth, bottom: box.bottom - from.y };
 }
 
 function place( by ) {
@@ -192,15 +203,17 @@ function place( by ) {
 	// The box as it stood when the drag began: where it is now, less what this drag has moved it so far.
 	const moving = { x: stage.at.x - from.x, y: stage.at.y - from.y };
 	const then = { left: rect.left - moving.x, top: rect.top - moving.y, right: rect.right - moving.x, bottom: rect.bottom - moving.y };
-	stage.at = moved( { box: then, within: room(), from, by } );
+	stage.at = moved( { box: then, within: room( then, from ), from, by } );
 }
 
 function onDown( e ) {
 	if ( home.value || ( e.pointerType === 'mouse' && e.button !== 0 ) || e.target.closest( 'button, [role="slider"]' ) ) {
 		return;
 	}
-	dragged = false;
-	drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...stage.at } };
+	drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...stage.at }, onPicture: !! e.target.closest( 'video' ), moved: false };
+	if ( e.currentTarget.setPointerCapture ) {
+		e.currentTarget.setPointerCapture( e.pointerId );
+	}
 }
 
 function onMove( e ) {
@@ -208,32 +221,36 @@ function onMove( e ) {
 		return;
 	}
 	const by = { x: e.clientX - drag.x, y: e.clientY - drag.y };
-	if ( ! dragging.value ) {
-		if ( Math.hypot( by.x, by.y ) < SLOP ) {
-			return;
-		}
-		dragging.value = true;
-		dragged = true;
-		// From here every move is this picture's, wherever the pointer gets to.
-		e.currentTarget.setPointerCapture( drag.id );
+	if ( ! drag.moved && Math.hypot( by.x, by.y ) < SLOP ) {
+		return;
 	}
+	drag.moved = true;
+	dragging.value = true;
 	place( by );
 }
 
 function onUp( e ) {
-	if ( drag && e.pointerId === drag.id ) {
-		drag = null;
-		dragging.value = false;
+	if ( ! drag || e.pointerId !== drag.id ) {
+		return;
 	}
-}
-
-/** A press on the picture plays or pauses; the press that ends a drag does neither. */
-function onPicture() {
-	if ( dragged ) {
-		dragged = false;
+	const was = drag;
+	drag = null;
+	dragging.value = false;
+	if ( e.type !== 'pointerup' || was.moved || ! was.onPicture ) {
 		return;
 	}
 	player.togglePlay();
+	if ( e.timeStamp - lastPress < 350 ) {
+		full();
+	}
+	lastPress = e.timeStamp;
+}
+
+/** On its page a press on the picture plays or pauses it; in the corner that is onUp's, which knows a press from a drag. */
+function onPicture() {
+	if ( home.value ) {
+		player.togglePlay();
+	}
 }
 
 /** The window changed size, or the picture came back to the corner: it is still all in sight. */
@@ -290,7 +307,7 @@ const S = {
 <template>
 	<!-- The corner: where the picture stands when its own page is not in the pane. -->
 	<div v-if="video" ref="corner" class="video-corner" :class="{ away: stage.away, upright: video.upright, home: !!home, dragging }"
-		:style="home ? null : { transform: 'translate(' + stage.at.x + 'px,' + stage.at.y + 'px)' }">
+		:style="home || stage.away ? null : { transform: 'translate(' + stage.at.x + 'px,' + stage.at.y + 'px)' }">
 		<button v-if="stage.away && !home" type="button" class="video-back" title="Show the picture again"
 			@click="stage.away = false"><span aria-hidden="true">📺</span><span class="video-back-word">picture</span></button>
 		<div v-show="!stage.away || home" class="video-corner-box" :title="home ? null : 'Drag to move it'"
@@ -299,7 +316,7 @@ const S = {
 				<div ref="frame" class="rh-video" :class="{ playing: player.playing }" :style="S.frame">
 					<video ref="el" :style="S.video + ( home ? '' : 'cursor:' + ( dragging ? 'grabbing' : 'grab' ) + ';' )" muted playsinline preload="auto" :poster="video.poster || undefined"
 						crossorigin="anonymous" draggable="false"
-						@click="onPicture" @dblclick="full" @waiting="stalled = true" @playing="stalled = false"
+						@click="onPicture" @dblclick="home && full()" @waiting="stalled = true" @playing="stalled = false"
 						@canplay="stalled = false; keep()" @loadedmetadata="keep">
 						<track v-if="captions" kind="subtitles" srclang="en" label="Captions" :src="captions" default>
 					</video>

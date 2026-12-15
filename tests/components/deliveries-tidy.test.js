@@ -88,13 +88,32 @@ describe( 'the corner picture\'s ✕', () => {
 		w.unmount();
 	} );
 
-	it( 'a press on the picture plays or pauses it, as before', async () => {
+	it( 'a press on the picture plays or pauses it, as before; a drag of it does neither, and moves it', async () => {
 		const player = usePlayerStore();
+		const stage = useStageStore();
 		player.model = model( 'PLAYING' );
 		const w = mount( VideoStage, { attachTo: document.body } );
 		await flushPromises();
-		await w.find( 'video' ).trigger( 'click' );
+		const picture = w.find( 'video' );
+		const pointer = { pointerId: 1, pointerType: 'mouse', button: 0 };
+
+		await picture.trigger( 'pointerdown', { ...pointer, clientX: 100, clientY: 100 } );
+		await picture.trigger( 'pointermove', { ...pointer, clientX: 102, clientY: 101 } );   // a hand is never quite still
+		await picture.trigger( 'pointerup', { ...pointer, clientX: 102, clientY: 101 } );
 		expect( player.model.togglePlay ).toHaveBeenCalledTimes( 1 );
+		expect( stage.at ).toEqual( { x: 0, y: 0 } );
+
+		await picture.trigger( 'pointerdown', { ...pointer, clientX: 100, clientY: 100 } );
+		await picture.trigger( 'pointermove', { ...pointer, clientX: 60, clientY: 70 } );
+		expect( w.find( '.video-corner' ).classes() ).toContain( 'dragging' );
+		await picture.trigger( 'pointerup', { ...pointer, clientX: 60, clientY: 70 } );
+		expect( player.model.togglePlay ).toHaveBeenCalledTimes( 1 );      // still once
+		expect( w.find( '.video-corner' ).classes() ).not.toContain( 'dragging' );
+
+		// The buttons on it are buttons: a press that lands on one starts no drag.
+		await w.find( '.rh-video-home' ).trigger( 'pointerdown', { ...pointer, clientX: 100, clientY: 100 } );
+		await w.find( '.rh-video-home' ).trigger( 'pointermove', { ...pointer, clientX: 0, clientY: 0 } );
+		expect( w.find( '.video-corner' ).classes() ).not.toContain( 'dragging' );
 		w.unmount();
 	} );
 } );
