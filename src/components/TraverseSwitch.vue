@@ -37,6 +37,13 @@
  * moment, under the bar, the other two as well as the face. The photograph
  * is Gage Skidmore's, CC BY-SA 2.0 (src/images/CREDITS.md).
  *
+ * And the face is how bacon graphs say they have come on, however they did
+ * and whatever the bar has room for (Justin, #rabbithole, 15 Dec 2026,
+ * 19:14Z: "Let's have it appear any time you go into bacon graph mode,
+ * regardless of whether it was manual or automatic, and regardless of
+ * zoom"; and of the picture itself: "more transparent, faster, and zoom
+ * more").
+ *
  * Pages is a sheet of paper, not Wikipedia's logo, which promises Wikipedia,
  * and not PickiPedia's own mark, which is already at this bar's far end,
  * where it goes home to the wiki: twice in one bar, a thumb's width apart,
@@ -45,7 +52,7 @@
  * Which of the three the bar shows is the stylesheet's to say (app.css);
  * what a screen reader hears is the whole name, whichever it is.
  */
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useLayoutStore } from '../stores/layout.js';
 import kevin from '../images/kevin-bacon.jpg';
 
@@ -63,15 +70,32 @@ function nameOf( p ) {
 }
 
 /*
- * The picture just pressed, large, for a moment: which one, and a count, so
- * a second press on the same one shows it again from the start. It goes when
- * its own fade has run. Where the bar shows words there is nothing to show
- * large, and the stylesheet keeps it out of sight.
+ * The picture shown large, for a moment: which one, and a count, so a second
+ * showing of the same one starts again from the start. It goes when its own
+ * fade has run.
+ *
+ * Two things show one. Bacon graphs coming on shows the face, at any width
+ * (`arrived`): a press here, a new song, Webamp's title, Back onto the
+ * music -- whatever set the mode, since it is the mode that is watched. And
+ * a press on a picture shows that picture, where the rocker is pictures:
+ * where it is words the word said it, and the stylesheet keeps it out of
+ * sight.
  */
 const pressed = ref( null );
-let presses = 0;
+let shown = 0;
+function show( mode, arrived = false ) {
+	pressed.value = { mode, arrived, n: ++shown };
+}
+watch( () => layout.traverse, ( mode ) => {
+	if ( mode === 'bacon' ) {
+		show( 'bacon', true );
+	}
+} );
 function onPress( mode ) {
-	pressed.value = { mode, n: ++presses };
+	// The press that turns bacon graphs on is shown by their coming on, above: a press comes before its change.
+	if ( mode !== 'bacon' || layout.traverse === 'bacon' ) {
+		show( mode );
+	}
 }
 </script>
 
@@ -107,9 +131,9 @@ function onPress( mode ) {
 				</svg>
 			</label>
 		</span>
-		<!-- The picture just pressed, large and see-through, so a thumb can tell what it pressed. -->
+		<!-- The picture just pressed, or the face as bacon graphs come on: large and see-through, and gone. -->
 		<span
-			v-if="pressed" :key="pressed.n" class="traverse-pressed" :class="'traverse-pressed-' + pressed.mode"
+			v-if="pressed" :key="pressed.n" class="traverse-pressed" :class="[ 'traverse-pressed-' + pressed.mode, { 'traverse-arrived': pressed.arrived } ]"
 			aria-hidden="true" @animationend="pressed = null"
 		>
 			<img v-if="pressed.mode === 'bacon'" :src="kevin" alt="">

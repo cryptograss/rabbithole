@@ -198,6 +198,58 @@ describe( 'the rocker\'s pictures', () => {
 		await w.find( '.traverse-pressed' ).trigger( 'animationend' );
 		expect( w.find( '.traverse-pressed' ).exists() ).toBe( false );
 	} );
+
+	it( 'shows the face as bacon graphs come on, by a press or by themselves, at any width', async () => {
+		// Justin, #rabbithole, 15 Dec 2026, 19:14Z: "Let's have it appear any time you go into bacon graph mode,
+		// regardless of whether it was manual or automatic, and regardless of zoom". The stylesheet shows
+		// .traverse-arrived at every width; the other pictures only where the rocker is pictures.
+		const w = mount( RabbitholeHeader );
+		const layout = useLayoutStore();
+		// Already on as the page opens: nothing came on.
+		expect( layout.traverse ).toBe( 'bacon' );
+		expect( w.find( '.traverse-pressed' ).exists() ).toBe( false );
+
+		// Automatic: the reader went somewhere, and the next song takes the pane back.
+		layout.stopTraversing();
+		await nextTick();
+		expect( w.find( '.traverse-pressed' ).exists() ).toBe( false );
+		layout.startTraversing();
+		await nextTick();
+		expect( w.find( '.traverse-pressed.traverse-arrived img' ).attributes( 'src' ) ).toMatch( /kevin-bacon/ );
+		await w.find( '.traverse-pressed' ).trigger( 'animationend' );
+
+		// Webamp's title, pressed, from pages.
+		layout.setTraverse( 'pages' );
+		await nextTick();
+		expect( w.find( '.traverse-pressed' ).exists() ).toBe( false );
+		layout.toTheTrack();
+		await nextTick();
+		expect( w.find( '.traverse-pressed' ).classes() ).toContain( 'traverse-arrived' );
+		await w.find( '.traverse-pressed' ).trigger( 'animationend' );
+
+		// Manual: a press on the rocker, which is a click and then a change. One face, the one that arrives.
+		layout.setTraverse( 'off' );
+		await nextTick();
+		const bacon = w.find( '.traverse-bacon input' );
+		await bacon.trigger( 'click' );
+		expect( w.find( '.traverse-pressed' ).exists() ).toBe( false );
+		await bacon.trigger( 'change' );
+		expect( w.findAll( '.traverse-pressed' ).length ).toBe( 1 );
+		expect( w.find( '.traverse-pressed' ).classes() ).toEqual( expect.arrayContaining( [ 'traverse-pressed-bacon', 'traverse-arrived' ] ) );
+	} );
+
+	it( 'keeps the other two pictures, and a press on the face already on, to where the rocker is pictures', async () => {
+		const w = mount( RabbitholeHeader );
+		await w.find( '.traverse-bacon input' ).trigger( 'click' );
+		expect( w.find( '.traverse-pressed' ).classes() ).not.toContain( 'traverse-arrived' );
+		for ( const mode of [ 'off', 'pages' ] ) {
+			const input = w.find( '.traverse-' + mode + ' input' );
+			await input.trigger( 'click' );
+			await input.trigger( 'change' );
+			expect( w.find( '.traverse-pressed' ).classes() ).toContain( 'traverse-pressed-' + mode );
+			expect( w.find( '.traverse-pressed' ).classes() ).not.toContain( 'traverse-arrived' );
+		}
+	} );
 } );
 
 describe( 'the Oracle\'s name where the bar is short', () => {
