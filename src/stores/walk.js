@@ -216,11 +216,19 @@ export function followedVia( via ) {
  * 2026, 22:01Z: "in the upper-right of a picker's card on the bacon graphs, let's have a rabbit that you can click
  * to move the rabbit to that picker"): `{ rabbit: name }`, with `auto` where the white rabbit was pressed.
  *
- * @return {Object|null} What to do: {open}, {close}, {play, via, song, step}, {way}, {rabbit, auto}, {page, close}
+ * @return {Object|null} What to do: {open}, {close}, {play, via, song, step}, {way, why}, {rabbit, auto, now}, {page, close}
  *   or {clear, close}; null for anything else.
  */
 /** How many songs one "Play this rabbithole" may line up: a frame's word is not to be trusted with the whole queue. */
-const WAY_CAP = 24;
+const WAY_CAP = 40;
+/**
+ * What may join one song of a whole thing played to the next, whoever is on them: the record they are both on
+ * ("next on the record"), or the night ("next that night"). An anthology's tracks may share no picker at all, and
+ * still they go together (Justin, #connectome, 15 Dec 2026, 23:12Z: "We want for people to be able to play full
+ * records that are anthologies and might not have a common picker from one track to the next. That needs to be
+ * in the model somehow").
+ */
+export const WHOLE_WHY = [ 'record', 'show' ];
 
 export function drawerDoes( d ) {
 	if ( d && d.connectome === 'close' ) {
@@ -233,13 +241,19 @@ export function drawerDoes( d ) {
 		return { open: true };
 	}
 	if ( Array.isArray( d.way ) ) {
-		// "Play this rabbithole": the songs along the way the reader clicked, in order (queue.js playWay).
+		// "Play this rabbithole": the songs along the way the reader clicked, in order (queue.js playWay). Or a
+		// show or a record played whole, from the top (Justin, #connectome, 15 Dec 2026, 23:12Z): its tracks, a
+		// tape named `whole` being every song of it, and `why` what joins each to the one before it -- the record
+		// or the night, whoever is on them (WHOLE_WHY).
 		const way = d.way.filter( ( p ) => p && typeof p.play === 'string' && p.play ).slice( 0, WAY_CAP )
-			.map( ( p ) => ( { play: p.play, song: typeof p.song === 'string' && p.song ? p.song.slice( 0, 300 ) : null, via: followedVia( p.via ) } ) );
-		return way.length ? { way } : null;
+			.map( ( p ) => ( { play: p.play, song: typeof p.song === 'string' && p.song ? p.song.slice( 0, 300 ) : null, via: followedVia( p.via ),
+				...( p.whole === true ? { whole: true } : {} ) } ) );
+		return way.length ? { way, ...( WHOLE_WHY.includes( d.why ) ? { why: d.why } : {} ) } : null;
 	}
 	if ( typeof d.rabbit === 'string' && d.rabbit.trim() ) {
-		return { rabbit: d.rabbit.trim().slice( 0, 200 ), auto: d.auto === true };
+		// `now`: the play button on a picker's own graph, their music at once, the rabbit on them (Justin,
+		// #connectome, 15 Dec 2026, 23:12Z: "I see a bunch of green lines! ... OK, but there's no play button").
+		return { rabbit: d.rabbit.trim().slice( 0, 200 ), auto: d.auto === true, ...( d.now === true ? { now: true } : {} ) };
 	}
 	if ( d.play ) {
 		return { play: String( d.play ), via: followedVia( d.via ),

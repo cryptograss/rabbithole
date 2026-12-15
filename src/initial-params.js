@@ -42,7 +42,7 @@ export function cameToListen( params ) {
 	if ( asked !== null ) {
 		return asked !== '0' && asked !== 'no';
 	}
-	return ( params.has( 'track' ) || params.has( 'record' ) || params.has( 'tracks' ) ) && ! params.has( 'page' );
+	return ( params.has( 'track' ) || params.has( 'record' ) || params.has( 'tracks' ) || params.has( 'rabbit' ) ) && ! params.has( 'page' );
 }
 
 /**

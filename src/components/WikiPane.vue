@@ -217,12 +217,12 @@ function onGraphMessage( e ) {
 		if ( does.auto ) {
 			picker.toAuto();
 		} else {
-			picker.chase( does.rabbit ).catch( ( err ) => console.warn( 'Could not send the rabbit there:', err ) );
+			picker.chase( does.rabbit, null, { now: !! does.now } ).catch( ( err ) => console.warn( 'Could not send the rabbit there:', err ) );
 		}
 	}
 	if ( does.way ) {
 		// "Play this rabbithole": the songs along the way clicked through the graph (queue.js playWay).
-		playWay( does.way ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
+		playWay( does.way, { why: does.why || null } ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
 	}
 	if ( does.page ) {
 		if ( ! songs.current ) {

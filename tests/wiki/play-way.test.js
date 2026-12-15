@@ -24,6 +24,17 @@ vi.mock( '../../src/wiki/archive.js', () => ( {
 		return name.split( '/' ).length > 2 ? name : name + '/' + ( song || 'a song' );
 	},
 	archiveTitle: async () => 'a song',
+	archiveParts: ( name ) => {
+		const [ , item, file ] = String( name ).match( /^archive\.org\/([^/]+)(?:\/(.+))?$/ ) || [];
+		return { item, file: file || null };
+	},
+	// a tape played whole: its songs in running order
+	wholeTape: async ( name ) => {
+		if ( name.includes( 'gone' ) ) {
+			throw new Error( 'archive.org has no such tape' );
+		}
+		return [ 'one', 'two', 'three' ].map( ( f ) => name + '/' + f );
+	},
 } ) );
 
 import { playWay } from '../../src/wiki/queue.js';
@@ -81,5 +92,27 @@ describe( 'play this rabbithole', () => {
 		expect( await playWay( [ { play: 'archive.org/gone', song: null, via: null } ] ) ).toBe( null );
 		expect( await playWay( [] ) ).toBe( null );
 		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+	} );
+
+	// Justin, #connectome, 15 Dec 2026, 23:12Z: a show's bacon graph needs a play button; full records "that are
+	// anthologies and might not have a common picker from one track to the next. That needs to be in the model"
+	it( 'plays a show whole: the tape\'s songs in running order, each the next that night', async () => {
+		const done = await playWay( [ { play: 'archive.org/sgp2025', song: null, via: null, whole: true } ], { why: 'show' } );
+		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( 'archive.org/sgp2025/one', { play: true } );
+		expect( globalThis.__walk.mark.mock.calls ).toEqual( [
+			[ 'archive.org/sgp2025/two', { why: 'show' } ],
+			[ 'archive.org/sgp2025/three', { why: 'show' } ],
+		] );
+		expect( done ).toEqual( { played: 'archive.org/sgp2025/one', queued: 2 } );
+	} );
+
+	it( 'plays a record whole, each track joined to the one before by the record, whoever is on it', async () => {
+		await playWay( [ { play: 'QmOne', song: null, via: null }, { play: 'QmTwo', song: null, via: null } ], { why: 'record' } );
+		expect( globalThis.__walk.mark.mock.calls ).toEqual( [ [ 'QmTwo', { why: 'record' } ] ] );
+	} );
+
+	it( 'passes over a tape archive.org will not list, and plays what else there is', async () => {
+		const done = await playWay( [ { play: 'archive.org/gone', song: null, via: null, whole: true }, { play: 'QmAugust', song: null, via: null } ], { why: 'show' } );
+		expect( done ).toEqual( { played: 'QmAugust', queued: 0 } );
 	} );
 } );

@@ -17,6 +17,7 @@ import { useLayoutStore } from './stores/layout.js';
 import { useSongStore } from './stores/song.js';
 import { usePaneStore } from './stores/pane.js';
 import { usePlayerStore } from './stores/player.js';
+import { usePickerStore } from './stores/picker.js';
 import { useDeliveriesStore } from './stores/deliveries.js';
 import { SHELVES } from './deliveries/catalog.js';
 import * as wiki from './wiki/api.js';
@@ -287,6 +288,9 @@ function openPaneForStart() {
 		pane.openDeliveries( { push: false, shelf: deliveries.shelf } );
 	} else if ( page ) {
 		pane.open( page, { push: false } );
+	} else if ( ! song && INITIAL_PARAMS.get( 'rabbit' ) ) {
+		// Their music is on its way (onMounted, below): their page meanwhile.
+		pane.open( INITIAL_PARAMS.get( 'rabbit' ), { push: false } );
 	} else if ( song && song._video ) {
 		// A video starts on its own page, where its picture stands (traverse, above).
 		pane.openRelease( song._trackCid, { push: false, music: true } );
@@ -325,6 +329,13 @@ onMounted( async () => {
 	window.addEventListener( 'popstate', onPopState );
 	await songs.boot();
 	openPaneForStart();
+	// ?rabbit=<picker>: the play button on a picker's bacon graph, from outside Rabbithole -- their music, the
+	// rabbit on them (Justin, #connectome, 15 Dec 2026, 23:12Z). With nothing standing, the chase plays it.
+	const rabbit = INITIAL_PARAMS.get( 'rabbit' );
+	if ( rabbit && ! songs.initial ) {
+		usePickerStore().chase( rabbit.trim().slice( 0, 200 ), null, { now: true } )
+			.catch( ( err ) => console.warn( 'Could not send the rabbit there:', err ) );
+	}
 } );
 
 onBeforeUnmount( () => {
