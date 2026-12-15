@@ -10,6 +10,7 @@ import { castOfVideo, isVideo, nightId, nightsIn, noteVideo, soundAddress, sound
 import { clockFace, follow, hlsPath, FAR, NEAR } from '../src/player/picture.js';
 import { baconAddress } from '../src/traverse.js';
 import { feedAddress, paneAddress, releaseAddress } from '../src/wiki/urls.js';
+import { shortCid } from '../src/cid.js';
 
 const kept = JSON.parse( readFileSync( new URL( './fixtures/release-pages.json', import.meta.url ), 'utf8' ) );
 const yamlOf = ( cid ) => jsyaml.load( kept.pages.find( ( p ) => p.title === 'Release:' + cid ).text );
@@ -123,14 +124,17 @@ describe( 'the pane\'s places in the address', () => {
 	// The app's own path: /rabbithole/ as it is built, / under the tests.
 	const BASE = import.meta.env.BASE_URL || '/';
 	const from = 'https://pickipedia.xyz/rabbithole/?track=QmSong&page=Kyle+Tuttle';
+	// A CID is said short in an address (src/cid.js; tests/short-addresses.test.js).
+	const SHORT = shortCid( JAM );
 	test( 'one release, and the track stays', () => {
-		expect( releaseAddress( JAM, from ) ).toBe( BASE + '?track=QmSong&v=' + JAM );
+		expect( releaseAddress( JAM, from ) ).toBe( BASE + '?track=QmSong&v=' + SHORT );
 	} );
-	test( 'the deliveries, on a shelf; a page takes them out again', () => {
-		expect( feedAddress( 'video', 'https://pickipedia.xyz/rabbithole/?v=' + JAM ) ).toBe( BASE + '?feed=video' );
+	test( 'the deliveries, at their own address, on a shelf; a page takes them out again', () => {
+		expect( feedAddress( 'video', 'https://pickipedia.xyz/rabbithole/?v=' + JAM ) ).toBe( '/delivery-kid?feed=video' );
 		expect( paneAddress( 'page', 'Lindsay Lou', 'https://pickipedia.xyz/rabbithole/?feed=all&track=QmSong' ) ).toBe( BASE + '?track=QmSong&page=Lindsay+Lou' );
+		expect( paneAddress( 'page', 'Lindsay Lou', 'https://pickipedia.xyz/delivery-kid?feed=video&track=QmSong' ) ).toBe( BASE + '?track=QmSong&page=Lindsay+Lou' );
 	} );
 	test( 'from the graph\'s address, what said where the graph was stays behind', () => {
-		expect( releaseAddress( JAM, 'https://pickipedia.xyz/bacon?p=Kyle+Tuttle&track=QmSong&play=1' ) ).toBe( BASE + '?track=QmSong&v=' + JAM );
+		expect( releaseAddress( JAM, 'https://pickipedia.xyz/bacon?p=Kyle+Tuttle&track=QmSong&play=1' ) ).toBe( BASE + '?track=QmSong&v=' + SHORT );
 	} );
 } );

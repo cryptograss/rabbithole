@@ -60,6 +60,12 @@ export const usePlayerStore = defineStore( 'player', () => {
 		}
 	}
 
+	function pause() {
+		if ( model.value ) {
+			model.value.pause();
+		}
+	}
+
 	function seekToPart( index ) {
 		if ( model.value ) {
 			model.value.seekToPart( index );
@@ -76,6 +82,6 @@ export const usePlayerStore = defineStore( 'player', () => {
 		model, create,
 		song, status, playing, time, duration, upNext, currentSolo, effects, ready, error, shaded, waiting,
 		cards, parts, partIndex, eaten,
-		togglePlay, seekToPart, seekToFraction,
+		togglePlay, pause, seekToPart, seekToFraction,
 	};
 } );

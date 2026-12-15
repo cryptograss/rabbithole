@@ -8,6 +8,7 @@
 import { computed, ref, watchEffect } from 'vue';
 
 import { ago, clock, playsInRabbithole } from '../../deliveries/catalog.js';
+import kevin from '../../images/kevin-bacon.jpg';
 import { recordFace } from '../../deliveries/wiki.js';
 import { releaseAddress } from '../../wiki/urls.js';
 import { useDeliveriesStore } from '../../stores/deliveries.js';
@@ -87,7 +88,7 @@ async function act( how ) {
 				@load="bare = false" @error="cover = null">
 			<span v-if="item.warning" class="dk-warned">⚠ {{ item.warning }}</span>
 			<span v-if="item.kind !== 'video'" class="dk-badge dk-kind">{{ KIND[ item.kind ] || 'File' }}</span>
-			<span v-if="pickers" class="dk-badge dk-bacon" :title="pickers + ' pickers: this video is in the bacon graph'">🥓 {{ pickers }}</span>
+			<span v-if="pickers" class="dk-badge dk-bacon" :title="pickers + ' pickers: this video is in the bacon graph'"><img class="dk-kevin" :src="kevin" alt="" width="14" height="14"> {{ pickers }}</span>
 			<span v-if="item.kind === 'video' && item.duration" class="dk-badge dk-time">{{ clock( item.duration ) }}</span>
 			<span v-if="on" class="dk-now" aria-label="Playing now"><i></i><i></i><i></i></span>
 		</a>

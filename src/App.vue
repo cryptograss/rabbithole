@@ -12,7 +12,7 @@ import { computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 
 import { INITIAL_PARAMS, cameToListen } from './initial-params.js';
 import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts } from './traverse.js';
-import { GRAPH_START, QUIET_START, startAt, startsOnSong, graphStartPlays, startsFolded } from './shell.js';
+import { GRAPH_START, FEED_DOOR, QUIET_START, startAt, startsOnSong, isSongsOwnGraph, graphStartPlays, startsFolded } from './shell.js';
 import { useLayoutStore } from './stores/layout.js';
 import { useSongStore } from './stores/song.js';
 import { usePaneStore } from './stores/pane.js';
@@ -234,10 +234,9 @@ function onPopState( e ) {
 	if ( e.state && e.state.graph ) {
 		// An entry of the graph's (shell.js): the pane holds the graph again, at that step as it was drawn.
 		// Going there is the reader steering, unless it is the song on now's own graph, or the music's entry.
-		const cut = new URLSearchParams( String( e.state.graph ).split( '?' )[ 1 ] || '' );
 		if ( back ) {
 			layout.resumeTraversing( musicKind( e.state ) );           // as the kind that wrote the entry
-		} else if ( player.song && cut.get( 'cut' ) === player.song._trackCid && ! cut.get( 'p' ) ) {
+		} else if ( player.song && isSongsOwnGraph( e.state.graph, player.song._trackCid ) ) {
 			layout.resumeTraversing();
 		} else {
 			layout.stopTraversing();
@@ -277,12 +276,15 @@ function openPaneForStart() {
 	if ( GRAPH_START ) {
 		// Come by /bacon: the graph the address names, whatever else it names (shell.js).
 		// At the song's own graph, traverse mode's from the start: the soloists' graphs move this frame by word.
-		pane.openGraph( startAt(), startsOnSong() && layout.traverse === 'bacon'
-			? { traverse: true, to: null, card: null, cid: INITIAL_PARAMS.get( 'track' ) } : {} );
-	} else if ( INITIAL_PARAMS.get( 'v' ) ) {
+		// The address says a CID short, or not at all where it is the track's own (cid.js): the frame is asked
+		// for the whole of it, now the track is known.
+		const track = INITIAL_PARAMS.get( 'track' ) && song ? song._trackCid : null;
+		pane.openGraph( startAt( track ), startsOnSong() && layout.traverse === 'bacon'
+			? { traverse: true, to: null, card: null, cid: track || INITIAL_PARAMS.get( 'track' ) } : {} );
+	} else if ( songs.startRelease ) {
 		// One release's own page, by the address delivery-kid's front end gave it.
-		pane.openRelease( INITIAL_PARAMS.get( 'v' ), { push: false } );
-	} else if ( INITIAL_PARAMS.has( 'feed' ) ) {
+		pane.openRelease( songs.startRelease, { push: false } );
+	} else if ( INITIAL_PARAMS.has( 'feed' ) || FEED_DOOR ) {
 		deliveries.shelf = SHELVES.some( ( s ) => s.key === INITIAL_PARAMS.get( 'feed' ) ) ? INITIAL_PARAMS.get( 'feed' ) : 'all';
 		pane.openDeliveries( { push: false, shelf: deliveries.shelf } );
 	} else if ( page ) {

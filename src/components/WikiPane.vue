@@ -43,6 +43,7 @@ import PaneGraph from './pane/PaneGraph.vue';
 import PaneNotice from './pane/PaneNotice.vue';
 import PaneSearch from './pane/PaneSearch.vue';
 import PaneTrail from './pane/PaneTrail.vue';
+import { keepTypingIn } from '../typing.js';
 
 const pane = usePaneStore();
 const layout = useLayoutStore();
@@ -317,6 +318,8 @@ onMounted( () => {
 	root.className = 'pane-root';
 	shadow.append( root );
 	shadow.addEventListener( 'click', onClick );
+	// A key typed into a field in the pane is that field's: Webamp's keys and the editor's never hear it (typing.js).
+	keepTypingIn( shadow );
 	window.addEventListener( 'message', onGraphMessage );
 	inside.value = root;
 } );

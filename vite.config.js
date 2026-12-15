@@ -15,10 +15,31 @@ const proxied = ( paths, extra = {} ) => Object.fromEntries(
 	paths.map( ( p ) => [ p, { target: WIKI, changeOrigin: true, secure: true, ...extra } ] )
 );
 
+/*
+ * The app's other addresses, in development, as the wiki's Caddy serves them (maybelle-config, pickipedia-vps):
+ * /delivery-kid (the deliveries; src/shell.js FEED_PATH) and /bacon (the graph's; src/shell.js) are the app
+ * itself. A frame asks for the graph's own page by naming its host (?host=), and that goes on to the wiki through
+ * the proxy below. Without this a reload at /bacon here was answered by the deployed app, not the one being built.
+ */
+const otherDoors = {
+	name: 'rabbithole-other-doors',
+	configureServer( server ) {
+		server.middlewares.use( ( req, res, next ) => {
+			const url = new URL( req.url || '/', 'http://dev' );
+			const graph = /^\/bacon(\/|$)/.test( url.pathname ) && ! url.searchParams.has( 'host' );
+			if ( graph || /^\/delivery-kid\/?$/.test( url.pathname ) ) {
+				req.url = '/rabbithole/' + url.search;
+			}
+			next();
+		} );
+	},
+};
+
 export default defineConfig( {
 	base: '/rabbithole/',
 
 	plugins: [
+		otherDoors,
 		vue(),
 		VitePWA( {
 			registerType: 'autoUpdate',

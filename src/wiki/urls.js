@@ -6,7 +6,8 @@
  * nature; HTML is not.
  */
 
-import { isGraphAddress, PANE_KEYS, SHELL_KEYS } from '../shell.js';
+import { isGraphAddress, FEED_PATH, PANE_KEYS, SHELL_KEYS } from '../shell.js';
+import { shortAddress, shortCid, wholeAddress } from '../cid.js';
 
 /** A page's address on PickiPedia itself. */
 export function wikiPath( title ) {
@@ -28,13 +29,16 @@ export function appAddress( title, from = window.location.href ) {
  * The app's own address with the pane on one thing: a wiki page (`page`), the deliveries (`feed`, with the
  * shelf), or one release (`v`, its CID). One at a time: saying one takes the others out. Pure.
  *
+ * The deliveries have an address of their own, /delivery-kid (shell.js FEED_PATH), and the first shelf is not
+ * said there. Every CID is said short, and a release that is the track playing is `&v` alone (cid.js).
+ *
  * @param {string} key One of PANE_KEYS.
  * @param {string} value
  * @param {string} [from] The address it is made from.
  * @return {string}
  */
 export function paneAddress( key, value, from = window.location.href ) {
-	const url = new URL( from );
+	const url = wholeAddress( from );
 	if ( isGraphAddress( url.pathname ) ) {
 		// From the graph's address (shell.js): what said where the graph was stays behind.
 		for ( const k of [ ...url.searchParams.keys() ] ) {
@@ -43,13 +47,25 @@ export function paneAddress( key, value, from = window.location.href ) {
 			}
 		}
 	}
-	url.pathname = new URL( import.meta.env.BASE_URL || '/', url.origin ).pathname;
 	for ( const k of PANE_KEYS ) {
 		url.searchParams.delete( k );
 	}
-	url.searchParams.set( key, value );
+	if ( key === 'feed' ) {
+		url.pathname = FEED_PATH;
+		if ( value && value !== 'all' ) {
+			url.searchParams.set( key, value );
+		}
+	} else {
+		url.pathname = new URL( import.meta.env.BASE_URL || '/', url.origin ).pathname;
+		url.searchParams.set( key, value );
+	}
 	url.hash = '';
-	return url.pathname + url.search;
+	return shortAddress( url.pathname + url.search );
+}
+
+/** A link to one release's page, to hand to somebody: on the wiki whatever host this is, and its CID said short. */
+export function releaseLink( cid, wiki = 'https://pickipedia.xyz' ) {
+	return wiki + '/rabbithole/?v=' + shortCid( cid );
 }
 
 /** The deliveries, on a shelf. */

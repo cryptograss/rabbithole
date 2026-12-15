@@ -147,13 +147,13 @@ function onOracle( e ) {
 	pane.openGraph( '/bacon', {}, { step: true, reload: true } );
 }
 
-/** The front of the deliveries, in the pane (stores/deliveries.js: a step of the reader's). */
+/** Home to the deliveries, in the pane: their front, every shelf, no search standing (stores/deliveries.js: a step of the reader's). */
 function onDeliveries( e ) {
 	if ( ! plain( e ) ) {
 		return;
 	}
 	e.preventDefault();
-	deliveries.front();
+	deliveries.home();
 }
 
 /** The wiki's front page, in the pane, as any wiki page a reader opens: traverse mode lets go, the music plays on. */

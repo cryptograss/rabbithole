@@ -2490,6 +2490,13 @@ body:not(.bottom-bar) .pane-column {
     pointer-events: none;
 }
 .video-corner > * { pointer-events: auto; }
+/* It is picked up and put somewhere else (player/corner.js): a touch on it moves it, and scrolls nothing. */
+.video-corner-box { touch-action: none; user-select: none; -webkit-user-select: none; }
+.video-corner.dragging .video-corner-box { box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 2px var(--rh-carrot, #e8730c); }
+/* "its page" beside the arrow, where the picture is wide enough to say so (the frame is its own container). */
+@container (max-width: 250px) {
+    .rh-video-word { display: none; }
+}
 .video-corner.home { width: 0; height: 0; right: 0; bottom: 0; }
 .video-corner.home .video-corner-box { display: none; }
 body.bottom-bar .video-corner { position: fixed; z-index: 9000; width: min(300px, 46vw); bottom: calc(var(--rh-dock) + 54px); right: 8px; }

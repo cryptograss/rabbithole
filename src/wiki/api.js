@@ -12,6 +12,7 @@ import jsYaml from 'js-yaml';
 import { normalizeTimeline } from '../player/timeline.js';
 // archive.js imports this module in turn; each reaches for the other only inside a function.
 import { baconGraph, isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
+import { CID_SHAPE, cidFrom, isCidStart } from '../cid.js';
 import { castOfVideo, nightsIn, noteVideo, soundOf, videoOf } from './video.js';
 
 export const IPFS_GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz';
@@ -263,8 +264,29 @@ async function lonePlayable( release, cid, { signal } = {} ) {
 	return r.ok ? audioInFolder( await r.text(), cid ) : null;
 }
 
-/** The shape of an IPFS CID: base58 Qm…, or base32 bafy…. */
-const CID_SHAPE = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/;
+/** The Release namespace, by its number, which is what the wiki's lists ask for. */
+const RELEASE_NAMESPACE = 3004;
+
+/** What has been asked of the wiki about a CID's beginning, by the beginning: a CID names one thing for good. */
+const startsAsked = new Map();
+
+/**
+ * The whole CID an address's short one names (cid.js): the one Release page whose name begins so, or null where
+ * none does, or two do. The wiki holds every release, a song's, a record's or a video's, so it is the one place
+ * to ask. Its titles begin with a capital, which a bafy… CID does not: the answer is put back as it was asked.
+ */
+export function cidFromStart( start, { signal } = {} ) {
+	if ( ! startsAsked.has( start ) ) {
+		const asked = api( {
+			action: 'query', list: 'allpages', apnamespace: RELEASE_NAMESPACE, apprefix: start, aplimit: '50',
+		}, { signal } ).then( ( j ) => cidFrom( start, ( j.query?.allpages || [] )
+			.map( ( p ) => start[ 0 ] + String( p.title ).slice( 'Release:'.length + 1 ).split( '/' )[ 0 ] )
+			.filter( ( name ) => CID_SHAPE.test( name ) ) ) );
+		asked.catch( () => startsAsked.delete( start ) );                // not an answer: ask again next time
+		startsAsked.set( start, asked );
+	}
+	return startsAsked.get( start );
+}
 
 /**
  * The CID a ?track= names, from the wiki's answer to a redirect-following
@@ -289,8 +311,8 @@ export function cidFromRedirect( answer ) {
 }
 
 /**
- * What ?track= holds, resolved: a CID as it is, or a readable alias to the
- * CID its redirect points at. Unknown names come back as given, so
+ * What ?track= holds, resolved: a CID as it is, the beginning of one to the
+ * whole of it, or a readable alias to the CID its redirect points at. Unknown names come back as given, so
  * loadTrack says "not found" about the name the person typed.
  */
 export async function resolveTrack( name, { signal, song = null } = {} ) {
@@ -301,6 +323,14 @@ export async function resolveTrack( name, { signal, song = null } = {} ) {
 	}
 	if ( ! name || CID_SHAPE.test( name ) ) {
 		return { cid: name, alias: null };
+	}
+	if ( isCidStart( name ) ) {
+		// A CID said short, as the app's own addresses say it (cid.js). One that is no release's beginning may
+		// still be somebody's readable name, so it goes on to be asked as one.
+		const cid = await cidFromStart( name, { signal } );
+		if ( cid ) {
+			return { cid, alias: null };
+		}
 	}
 	const j = await api( { action: 'query', titles: name + '|Release:' + name, redirects: '1' }, { signal } );
 	const cid = cidFromRedirect( j );
