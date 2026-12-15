@@ -54,6 +54,7 @@ import { useLayoutStore } from '../stores/layout.js';
 import { useAccountStore } from '../stores/account.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
+import { useDeliveriesStore } from '../stores/deliveries.js';
 import { loginHref } from '../wiki/urls.js';
 import TraverseSwitch from './TraverseSwitch.vue';
 
@@ -61,6 +62,7 @@ const layout = useLayoutStore();
 const account = useAccountStore();
 const songs = useSongStore();
 const pane = usePaneStore();
+const deliveries = useDeliveriesStore();
 
 onMounted( () => account.refresh() );
 
@@ -131,6 +133,10 @@ function onOracle( e ) {
 				title="Not signed in to PickiPedia: sign in to save charts and return right here.">Log in</a>
 			<!-- The graph's three: the link to this very graph, the FAQ, and the way home to the wiki. -->
 			<span class="rh-bar-graph">
+				<!-- The deliveries: what delivery-kid carries, to watch and to play here (PaneDeliveries.vue). -->
+				<button id="rh-bar-deliveries" type="button" class="rh-bar-btn" :class="{ on: pane.view.kind === 'deliveries' }"
+					title="Deliveries: the videos, records and songs delivery-kid carries" aria-label="Deliveries"
+					@click="deliveries.front()"><span aria-hidden="true">📼</span></button>
 				<button v-if="graphFront" id="rh-bar-share" type="button" class="rh-bar-btn" title="A link to this graph, to keep or to share"
 					aria-label="A link to this graph" @click="layout.askBar( 'share' )"><span aria-hidden="true">🔗</span></button>
 				<button v-if="graphFront" id="rh-bar-faq" type="button" class="rh-bar-btn" title="Bacon graphs: questions and answers"

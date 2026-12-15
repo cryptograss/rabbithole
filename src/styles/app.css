@@ -2360,3 +2360,50 @@ body:not(.bottom-bar) .pane-column {
 
 /* Filters only: nothing of it is drawn, and it takes no room (App.vue). */
 .rh-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+/*
+ * The picture of a video, in the corner (VideoStage.vue): it follows the
+ * reader wherever the pane goes that is not the video's own page, over the
+ * pane's bottom right, clear of the drawer and above the bar a phone has
+ * along the bottom. On its own page the box here is empty and takes no
+ * room: the picture stands in the page.
+ */
+.video-corner {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 9000;
+    width: min(340px, 44vw);
+    pointer-events: none;
+}
+.video-corner > * { pointer-events: auto; }
+.video-corner.home { width: 0; height: 0; right: 0; bottom: 0; }
+.video-corner.home .video-corner-box { display: none; }
+body.bottom-bar .video-corner { bottom: calc(var(--rh-dock) + 10px); right: 8px; }
+.video-corner-box {
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    background: #000;
+}
+.video-corner.upright { width: min(190px, 30vw); }
+.video-corner.upright .video-corner-box { aspect-ratio: 9 / 16; }
+.video-back {
+    float: right;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 999px;
+    padding: 7px 12px;
+    background: var(--rh-green-deep);
+    color: #fff;
+    font: 600 12px/1 system-ui, sans-serif;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.video-back:hover { background: var(--rh-green); }
+@media (max-width: 420px) {
+    .video-back-word { display: none; }
+}

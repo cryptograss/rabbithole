@@ -1,4 +1,5 @@
 import { archiveParts, isArchiveTrack } from './wiki/archive.js';
+import { isVideo, nightId, videoHeld } from './wiki/video.js';
 
 /**
  * Traverse mode: where the information pane belongs, moment by moment.
@@ -85,6 +86,14 @@ export function baconAddress( cid, solo = null ) {
 	if ( isArchiveTrack( cid ) ) {
 		// A song of a tape on archive.org is no cut the graph holds; the graph has the tape, as the show it is of.
 		return '?' + new URLSearchParams( { m: 'lma:' + archiveParts( cid ).item } );
+	}
+	if ( isVideo( cid ) ) {
+		// A video is no cut of a record: the graph has it as a night, where it has two pickers or more
+		// (video.js). Somebody taking a solo in it is in their own graph; with nobody, and no night, no graph.
+		if ( solo ) {
+			return '?' + new URLSearchParams( { p: solo } );
+		}
+		return videoHeld( cid ) ? '?' + new URLSearchParams( { m: nightId( cid ) } ) : null;
 	}
 	return '?' + new URLSearchParams( solo ? { p: solo, playing: cid } : { cut: cid } );
 }

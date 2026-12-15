@@ -109,15 +109,15 @@ describe( 'the pane\'s styles', () => {
 	} );
 
 	/*
-	 * Three sheets go into the shadow root, and nothing else can: a <link>
+	 * Four sheets and night's go into the shadow root, and nothing else can: a <link>
 	 * in the page does not reach inside one. (Their text is empty here --
 	 * vitest does not process CSS imports -- so the rules themselves are
 	 * read from the files above.)
 	 */
-	it( 'are the sheets the shadow root adopts: the three of day, and night', () => {
-		expect( PANE_CSS ).toHaveLength( 4 );
+	it( 'are the sheets the shadow root adopts: the four of day, and night', () => {
+		expect( PANE_CSS ).toHaveLength( 5 );
 		const adopts = readFileSync( resolve( __dirname, '../../../src/wiki/pane-styles.js' ), 'utf8' );
-		for ( const sheet of [ 'pane.css', 'pane-chase.css', 'pane-trail.css', 'pane-night.css' ] ) {
+		for ( const sheet of [ 'pane.css', 'pane-chase.css', 'pane-trail.css', 'pane-deliveries.css', 'pane-night.css' ] ) {
 			expect( adopts ).toContain( `../styles/${ sheet }?inline` );
 		}
 		expect( css( 'pane-chase.css' ) ).toContain( '.pp-chasing' );

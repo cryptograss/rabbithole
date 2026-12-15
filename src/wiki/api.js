@@ -11,7 +11,8 @@ import jsYaml from 'js-yaml';
 
 import { normalizeTimeline } from '../player/timeline.js';
 // archive.js imports this module in turn; each reaches for the other only inside a function.
-import { isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
+import { baconGraph, isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
+import { castOfVideo, nightsIn, noteVideo, soundOf, videoOf } from './video.js';
 
 export const IPFS_GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz';
 
@@ -284,6 +285,41 @@ export async function resolveTrack( name, { signal, song = null } = {} ) {
 }
 
 /**
+ * A video as a track (video.js): Webamp has its sound, VideoStage its picture, and the rest of the app a song.
+ * Its ensemble is its chart's, once somebody has charted it; until then its performers, with no instruments
+ * said and nobody behind them (`_unverified`, as a tape's cast is: the drawer offers the editor).
+ */
+async function videoTrack( cid, video, written, metadata ) {
+	const told = metadata.ensemble && Object.keys( metadata.ensemble ).length > 0;
+	const [ audioFile, graph ] = await Promise.all( [ soundOf( cid, video ), baconGraph() ] );
+	const held = cid in nightsIn( graph );
+	noteVideo( cid, held );
+	return {
+		title: video.item.title || metadata.title || cid,
+		artist: video.item.performers.join( ', ' ),
+		album: '',
+		duration: video.duration || 180,
+		audioFile,
+		ensemble: told ? metadata.ensemble : castOfVideo( video.item.performers ),
+		timeline: metadata.timeline || {},
+		standardSectionLength: metadata.standardSectionLength,
+		engineer: metadata.engineer,
+		_trackCid: cid,
+		_state: namedState( written ),
+		_alias: null,
+		_metadataTitle: 'Release:' + cid + '/Metadata',
+		_releaseTitle: 'Release:' + cid,
+		/** The picture: where it streams from, its still, its shape (VideoStage.vue). */
+		_video: { hls: video.hls, file: video.file, poster: video.poster, upright: video.upright, held },
+		_unverified: ! told && video.item.performers.length > 0,
+		_record: metadata.record,
+		_studio: metadata.studio,
+		_sessionType: metadata.sessionType,
+		_engineer: metadata.engineer,
+	};
+}
+
+/**
  * A track, ready to play: its Release page and its /Metadata page, folded
  * into the one object the player and the editor work on. A song of a tape
  * on archive.org has no Release page, and comes from there (archive.js).
@@ -298,6 +334,10 @@ export async function loadTrack( cid, { forcedEncoding = null, signal } = {} ) {
 	}
 	const written = await fetchYamlPage( 'Release:' + cid + '/Metadata', { signal } ) || {};
 	const metadata = extractMetadata( written );
+	const video = videoOf( cid, release );
+	if ( video ) {
+		return videoTrack( cid, video, written, metadata );
+	}
 	const encoding = pickEncoding( release.encodings, { forced: forcedEncoding } )
 		|| await lonePlayable( release, cid, { signal } ).then( ( path ) => path && { cid: path, format: 'file' } );
 	if ( ! encoding ) {

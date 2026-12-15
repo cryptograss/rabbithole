@@ -36,6 +36,20 @@ export function isGraphAddress( pathname ) {
 /** Came by /bacon: the pane starts on the graph, and nothing plays until asked. */
 export const GRAPH_START = typeof window !== 'undefined' && isGraphAddress( window.location.pathname );
 
+/*
+ * Came to the deliveries (?feed, the front of them) or to one release's own page (?v=<cid>, the address
+ * delivery-kid's own front end gave each thing), with no track named. Like /bacon with nothing asked for:
+ * nothing stands until something is played, and the drawer waits folded (startsFolded).
+ */
+const startQuery = typeof window !== 'undefined' ? new URLSearchParams( window.location.search ) : new URLSearchParams();
+export const FEED_START = ! GRAPH_START && ( startQuery.has( 'feed' ) || startQuery.has( 'v' ) );
+
+/** Arrived somewhere that is not a song: the graph, or the deliveries. */
+export const QUIET_START = GRAPH_START || FEED_START;
+
+/** The pane's own words in the address, one at a time: a wiki page, the deliveries, one release. */
+export const PANE_KEYS = [ 'page', 'feed', 'v' ];
+
 /** What in an address is the shell's own, and not the graph's. `page` is the graph's at /bacon: a page's own graph. */
 export const SHELL_KEYS = [ 'track', 'tracks', 'record', 'play', 'layout', 'enc', 'action', 'webaudio', 'rhdiag', 'soundcheck' ];
 /** What the frame's own address carries to say it is hosted: never part of the shell's. */

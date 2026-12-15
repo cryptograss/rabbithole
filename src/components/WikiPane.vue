@@ -36,6 +36,8 @@ import { fxColor } from '../player/glow.js';
 import * as wikiApi from '../wiki/api.js';
 import PaneArticle from './pane/PaneArticle.vue';
 import PaneChaseOffer from './pane/PaneChaseOffer.vue';
+import PaneDeliveries from './pane/PaneDeliveries.vue';
+import PaneRelease from './pane/PaneRelease.vue';
 import PaneChasePill from './pane/PaneChasePill.vue';
 import PaneGraph from './pane/PaneGraph.vue';
 import PaneNotice from './pane/PaneNotice.vue';
@@ -106,7 +108,8 @@ async function asked( request, el ) {
  */
 function graphFrames() {
 	const shadow = host.value && host.value.shadowRoot;
-	return shadow ? [ ...shadow.querySelectorAll( 'iframe' ) ].filter( isGraphFrame ) : [];
+	// A release's page draws its graph small, to be looked at (PaneRelease.vue): no frame of the pane's to tell or to hear.
+	return shadow ? [ ...shadow.querySelectorAll( 'iframe' ) ].filter( ( frame ) => isGraphFrame( frame ) && ! frame.dataset.preview ) : [];
 }
 
 function tellGraphs() {
@@ -408,6 +411,8 @@ watch( () => pane.shown, ( title ) => picker.look( title ), { immediate: true } 
 			:hits="view.hits"
 			@search="onSearch"
 		/>
+		<PaneDeliveries v-else-if="view.kind === 'deliveries'" />
+		<PaneRelease v-else-if="view.kind === 'release'" :cid="view.cid" />
 		<PaneNotice
 			v-else-if="view.kind === 'loading' || view.kind === 'failed' || view.kind === 'nopage'"
 			:kind="view.kind"
