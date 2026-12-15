@@ -413,14 +413,13 @@ body:not(.bottom-bar) .player-container > .drawer-brand {
 body:not(.bottom-bar) .rabbithole-header { gap: 6px; padding-left: 10px; padding-right: 8px; }
 body.bottom-bar .rh-account { margin-left: 0; max-width: 100%; font-size: 10px; }
 
-/* The graph's three controls, at the bar's far end: the link to this graph,
-   the FAQ, and PickiPedia's mark, which goes home to the wiki (Justin,
-   #connectome, 21 Nov 2026, 01:56Z: "Let's get all that stuff on one unified
-   top bar"). Dark chips with white words, as the rest of the bar's are. */
-.rh-bar-graph {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+/* The graph's FAQ, in the middle of the bar, just after the Oracle's name
+   and its badge (Justin, #rabbithole, 15 Dec 2026, 20:07Z: "Move the FAQ so
+   that it's just to the right of the beta badge"). It was at the far end
+   with the link to the graph, which is beside the graph's QR code now. A
+   dark chip with white words, as the rest of the bar's are; it keeps its
+   width, and the name beside it is what gives. */
+.rh-brand .rh-bar-btn {
     flex: none;
 }
 
@@ -1778,7 +1777,6 @@ body.bottom-bar:has(.parts-chart.two-rows) {
         grid-template-columns: auto minmax(min-content, 1fr) minmax(0, auto);
     }
     .rh-bar-end,
-    .rh-bar-graph,
     .rh-homes {
         gap: 4px;
     }
@@ -1824,7 +1822,6 @@ body.bottom-bar:has(.parts-chart.two-rows) {
    to spare here. So what was already small sits closer, and "Log in" is a
    mark: the words were the widest thing left at the far end. */
 @media ( max-width: 400px ) {
-    .rh-bar-graph,
     .rh-homes {
         gap: 3px;
     }
@@ -1847,14 +1844,10 @@ body.bottom-bar:has(.parts-chart.two-rows) {
     }
 }
 
-/* Under 340px (the first iPhone SE's 320) the three ways home, the link and
-   "Log in" leave no room for the graph's FAQ, so there it goes: measured, the
-   bar ran 16px past the window with it. */
-@media ( max-width: 339px ) {
-    #rh-bar-faq {
-        display: none;
-    }
-}
+/* The graph's FAQ is in the bar at every width now. Under 340px it went, while
+   the link to the graph was in the bar beside it; the link is by the graph's
+   QR code since 15 Dec 2026, and without it the bar fits at 320 with 4px to
+   spare, signed in or out (measured, 320 to 1280). */
 
 /* === The bar on the narrowest phones ===
 

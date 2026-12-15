@@ -30,11 +30,20 @@
  * "integrate the top bar of rabbithole with the top bar of /bacon/ (on
  * which, once we move the two text boxes, we'll only have the link button,
  * the FAQ, and the link to pickipedia). Let's get all that stuff on one
- * unified top bar."). The link and the FAQ are the graph's own, so they are
- * here while the graph is what the pane shows, and they ask the graph
- * (layout.askBar; PaneGraph says it to the frame, graph-frame.js
- * barMessage), which shows the answer inside itself. PickiPedia's mark is a
- * plain link to the wiki's front page.
+ * unified top bar."). The FAQ is the graph's own, so it is here while the
+ * graph is what the pane shows, and it asks the graph (layout.askBar;
+ * PaneGraph says it to the frame, graph-frame.js barMessage), which shows
+ * the answers inside itself.
+ *
+ * The order at the far end, and what left it (Justin, #rabbithole, 15 Dec
+ * 2026, 20:07Z: "Move "login" all the way to the right. Move the link to the
+ * QR code area - to the left at first, and then in the QR code area if you
+ * click. Move the FAQ so that it's just to the right of the beta badge. Tick
+ * both beta badges to beta 3."). So the three ways home come first and who is
+ * signed in is the last thing in the bar; the FAQ stands in the middle, after
+ * the Oracle's name and its badge; and the link to a graph is the graph's own
+ * again, beside its QR code (pickipedia, assets/connectome): the bar has no
+ * 🔗 and asks for none.
  *
  * The fold arrow was at this bar's far end until the same message: "The
  * left hand drawer for rabbithole is currently only collapsible but a
@@ -96,7 +105,7 @@ const loginUrl = computed( () => loginHref( {
 	edit: layout.editorOpen,
 } ) );
 
-// The graph's own controls, while the graph is what the pane shows.
+// The graph's own FAQ, while the graph is what the pane shows.
 const graphFront = computed( () => !! pane.graphSrc && !! pane.view && pane.view.kind === 'graph' );
 /*
  * delivery-kid's chef, its ASCII art drawn small (src/images/chef.png): its ink is the picture's alpha, so
@@ -173,25 +182,12 @@ function onWiki( e ) {
 			<a class="rh-oracle" href="/bacon/" title="The Oracle of Bluegrass Bacon: back to the start" @click="onOracle"><h1><span>The</span> <span>Oracle of</span> <span>Bluegrass</span> <span>Bacon</span></h1></a>
 			<!-- Justin, #connectome, 4 Dec 2026, 06:30Z: "Let's put a 'beta 2' badge after instances of 'The Oracle of
 			     Bluegrass Bacon'." Outside the link and its heading, so the name is what gives where the bar is short. -->
-			<span class="alpha">BETA 2</span>
+			<span class="alpha">BETA 3</span>
+			<!-- The graph's FAQ, while the graph is in front: just after the badge (Justin, 15 Dec 2026, 20:07Z). -->
+			<button v-if="graphFront" id="rh-bar-faq" type="button" class="rh-bar-btn" title="Bacon graphs: questions and answers"
+				@click="layout.askBar( 'faq' )">FAQ</button>
 		</span>
-		<!-- Who you are, and the graph's three controls. -->
 		<div class="rh-bar-end">
-			<a v-if="account.name" class="rh-account" :href="userHref" target="_blank" rel="noopener"
-				:title="'Signed in to PickiPedia as ' + account.name + '. Saves go in under this name.'">
-				<span class="rh-account-dot" aria-hidden="true"></span><span class="rh-account-name">{{ account.name }}</span>
-			</a>
-			<a v-else-if="account.name === null" class="rh-account signed-out"
-				:href="loginUrl"
-				title="Not signed in to PickiPedia: sign in to save charts and return right here."><span class="rh-login-word">Log in</span><svg
-					class="rh-login-mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="5" r="3" /><path d="M2.5 14.5c0-3 2.4-5 5.5-5s5.5 2 5.5 5" /></svg></a>
-			<!-- The graph's two, while the graph is in front: the link to this very graph, and the FAQ. -->
-			<span v-if="graphFront" class="rh-bar-graph">
-				<button id="rh-bar-share" type="button" class="rh-bar-btn" title="A link to this graph, to keep or to share"
-					aria-label="A link to this graph" @click="layout.askBar( 'share' )"><span aria-hidden="true">🔗</span></button>
-				<button id="rh-bar-faq" type="button" class="rh-bar-btn" title="Bacon graphs: questions and answers"
-					@click="layout.askBar( 'faq' )">FAQ</button>
-			</span>
 			<!-- The three ways home, always: delivery-kid's front, the Oracle's, PickiPedia's. Each in the pane; the music plays on. -->
 			<nav class="rh-homes" aria-label="Front pages">
 				<a id="rh-bar-deliveries" class="rh-home rh-home-dk" :class="{ on: pane.view.kind === 'deliveries' }" :href="feedAddress()"
@@ -206,6 +202,15 @@ function onWiki( e ) {
 					title="PickiPedia: the front page, here in the pane. The music plays on." aria-label="PickiPedia: the front page"
 					@click="onWiki"><img :src="MARK" alt="" width="24" height="24" @error="onMarkError"><span>PickiPedia</span></a>
 			</nav>
+			<!-- Who you are, or the way to say so: the last thing in the bar (Justin, 15 Dec 2026, 20:07Z). -->
+			<a v-if="account.name" class="rh-account" :href="userHref" target="_blank" rel="noopener"
+				:title="'Signed in to PickiPedia as ' + account.name + '. Saves go in under this name.'">
+				<span class="rh-account-dot" aria-hidden="true"></span><span class="rh-account-name">{{ account.name }}</span>
+			</a>
+			<a v-else-if="account.name === null" class="rh-account signed-out"
+				:href="loginUrl"
+				title="Not signed in to PickiPedia: sign in to save charts and return right here."><span class="rh-login-word">Log in</span><svg
+					class="rh-login-mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="5" r="3" /><path d="M2.5 14.5c0-3 2.4-5 5.5-5s5.5 2 5.5 5" /></svg></a>
 		</div>
 	</div>
 </template>

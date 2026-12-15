@@ -204,11 +204,11 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	} );
 
 	/*
-	 * What the one bar asks of the graph in the pane: its link button and its
-	 * FAQ are the graph's own (Justin, #connectome, 21 Nov 2026, 01:56Z: "Let's
-	 * get all that stuff on one unified top bar"). The bar says which here, and
-	 * whoever holds the frame says it to the graph (PaneGraph.vue,
-	 * graph-frame.js barMessage). `n` counts, so the same ask twice is two asks.
+	 * What the one bar asks of the graph in the pane: its FAQ is the graph's
+	 * own (Justin, #connectome, 21 Nov 2026, 01:56Z: "Let's get all that stuff
+	 * on one unified top bar"). The bar says so here, and whoever holds the
+	 * frame says it to the graph (PaneGraph.vue, graph-frame.js barMessage).
+	 * `n` counts, so the same ask twice is two asks.
 	 */
 	const barAsk = ref( { act: null, n: 0 } );
 	function askBar( act ) {
