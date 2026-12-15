@@ -36,6 +36,8 @@ export const usePlayerStore = defineStore( 'player', () => {
 	/** Webamp's main window rolled up to its strip. */
 	const shaded = computed( () => !! ( state.value && state.value.shaded ) );
 	const error = computed( () => ( state.value ? state.value.error : null ) );
+	/** Asked to play, and nothing to hear yet: the audio is still coming (model.js state.sounding). */
+	const waiting = computed( () => status.value === 'PLAYING' && ! ( state.value && state.value.sounding ) );
 
 	const cards = computed( () => ( model.value ? model.value.cards.value : [] ) );
 	const parts = computed( () => ( model.value ? model.value.parts.value : [] ) );
@@ -72,7 +74,7 @@ export const usePlayerStore = defineStore( 'player', () => {
 
 	return {
 		model, create,
-		song, status, playing, time, duration, upNext, currentSolo, effects, ready, error, shaded,
+		song, status, playing, time, duration, upNext, currentSolo, effects, ready, error, shaded, waiting,
 		cards, parts, partIndex, eaten,
 		togglePlay, seekToPart, seekToFraction,
 	};

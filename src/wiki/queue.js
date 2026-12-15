@@ -196,12 +196,23 @@ export async function playWay( plays ) {
 	let queued = 0;
 	// The rabbithole's own pick stays out from between the way's songs while they arrive (song.js wayComing).
 	songs.wayComing = true;
+	// And the player says it's on its way from the press until the first of them plays (song.js asking): working
+	// out which recording each step names comes before any of it is fetched.
+	let waiting = true;
+	songs.asking++;
+	const arrived = () => {
+		if ( waiting ) {
+			waiting = false;
+			songs.asking--;
+		}
+	};
 	try {
 		for ( const step of plays || [] ) {
 			await one( step );
 		}
 	} finally {
 		songs.wayComing = false;
+		arrived();
 	}
 	return first === null ? null : { played: first, queued };
 
@@ -221,6 +232,7 @@ export async function playWay( plays ) {
 				usePickerStore().giveWay();
 				useLayoutStore().openDock();
 				await songs.playCid( cid, { play: true } );
+				arrived();
 				await playerStands();
 				first = cid;
 			} else {

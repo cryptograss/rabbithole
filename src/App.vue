@@ -367,7 +367,7 @@ onBeforeUnmount( () => {
 
 				<!-- Before a song is on: the songs ready to play, where
 				     Webamp and the band will be. -->
-				<DrawerStart v-if="quiet && !songs.loading" />
+				<DrawerStart v-if="quiet && !songs.loading && !songs.asking" />
 
 				<!-- Webamp at the very top of the player pane: the bar above
 				     holds what used to stand between them. -->

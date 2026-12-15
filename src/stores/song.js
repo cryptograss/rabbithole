@@ -73,6 +73,21 @@ export const useSongStore = defineStore( 'song', () => {
 	 * the rabbithole's own pick stays out from between them meanwhile (picker.js lineUpSomething).
 	 */
 	const wayComing = ref( false );
+	/**
+	 * How many songs asked to play are still being fetched: their pages read, before the player has anything to
+	 * show (PlayerWait.vue). A press used to seem to do nothing for as long as that took (Justin, #connectome, 15 Dec
+	 * 2026, 21:13Z: "it first appears to thud, as it takes some 8 seconds or so for the webamp pane to load and
+	 * appear. We need a loading graphic for this situation").
+	 */
+	const asking = ref( 0 );
+	async function asked( work ) {
+		asking.value++;
+		try {
+			return await work();
+		} finally {
+			asking.value--;
+		}
+	}
 	const forcedEncoding = INITIAL_PARAMS.get( 'enc' );
 
 	const initial = ref( null );
@@ -320,7 +335,7 @@ export const useSongStore = defineStore( 'song', () => {
 	 * (Justin's item 14).
 	 */
 	async function playCid( cid, { play = false } = {} ) {
-		const song = await fetchTrack( cid );
+		const song = await asked( () => fetchTrack( cid ) );
 		if ( player.model ) {
 			player.model.loadSong( song, { play } );
 		} else {
@@ -395,7 +410,7 @@ export const useSongStore = defineStore( 'song', () => {
 
 	return {
 		initial, booted, loading, loadError, charted, ready, lockedToTrack, current,
-		album, recordPage, artUrl, artFailed, notice, metadataParts, queuedCids, recordRest, wayComing,
+		album, recordPage, artUrl, artFailed, notice, metadataParts, queuedCids, recordRest, wayComing, asking, asked,
 		boot, pickTrack, fetchTrack, playCid, queueCid, queueRecordRest, goToTrack, chartedList, readyList, isReady,
 	};
 } );
