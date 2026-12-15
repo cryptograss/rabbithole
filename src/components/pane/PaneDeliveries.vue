@@ -8,6 +8,7 @@
 import { computed, onMounted } from 'vue';
 
 import { SHELVES } from '../../deliveries/catalog.js';
+import { feedAddress } from '../../wiki/urls.js';
 import { useDeliveriesStore } from '../../stores/deliveries.js';
 import ChefArt from '../ChefArt.vue';
 import DeliveryTile from './DeliveryTile.vue';
@@ -24,11 +25,16 @@ const rest = computed( () => deliveries.items.filter( ( i ) => i !== hero.value 
 <template>
 	<div class="dk">
 		<header class="dk-head">
-			<!-- delivery-kid's own picture, the one on its button in the bar: this is where that button comes. -->
-			<ChefArt class="dk-chef" />
+			<!--
+				delivery-kid's own picture, the one on its button in the bar: this is where that button comes.
+				It and the name are the way home from a shelf or a search: the front of everything, the search
+				cleared (Justin, #rabbithole, 15 Dec 2026, 22:29Z).
+			-->
+			<a class="dk-home dk-home-chef" :href="feedAddress( 'all' )" aria-label="Deliveries: the front of everything"
+				@click.prevent.stop="deliveries.home()"><ChefArt class="dk-chef" /></a>
 			<div class="dk-head-words">
-				<h1 class="dk-h1">Deliveries</h1>
-				<p class="dk-sub">Everything <a href="/wiki/Cryptograss:Delivery-kid">delivery-kid</a> carries: videos, records and songs, newest first.</p>
+				<h1 class="dk-h1"><a class="dk-home" :href="feedAddress( 'all' )" @click.prevent.stop="deliveries.home()">Deliveries</a></h1>
+				<p class="dk-sub">on <a href="/wiki/Cryptograss:Delivery-kid">delivery-kid</a></p>
 			</div>
 			<input v-model="deliveries.q" class="dk-search" type="search" placeholder="Search titles, pickers, rooms…" aria-label="Search the deliveries">
 		</header>
@@ -36,7 +42,7 @@ const rest = computed( () => deliveries.items.filter( ( i ) => i !== hero.value 
 			<button v-for="s in SHELVES" :key="s.key" type="button" class="dk-shelf" :class="{ on: deliveries.shelf === s.key }"
 				@click="deliveries.front( s.key )">{{ s.label }}<span v-if="deliveries.counts[ s.key ]" class="dk-count">{{ deliveries.counts[ s.key ] }}</span></button>
 			<span class="dk-send">
-				<a href="/wiki/Special:DeliverVideo" target="_blank" rel="noopener">＋ Send a video</a>
+				<a href="/wiki/Special:DeliverVideo" target="_blank" rel="noopener">＋ Upload</a>
 			</span>
 		</nav>
 		<p v-if="deliveries.failed && !deliveries.catalog" class="dk-note">PickiPedia did not answer ({{ deliveries.failed }}).

@@ -4,8 +4,9 @@
  *
  * One muted <video>, kept to the player's clock (player/picture.js): the
  * sound is Webamp's. It stands on its release's own page while that page
- * is in the pane, and in the corner of the window everywhere else, where
- * it can be made large again (back to its page) or put away.
+ * is in the pane, and in the corner of the pane everywhere else, where it
+ * can be dragged out of the way (player/corner.js), sent back to its page,
+ * or stopped and put away.
  *
  * hls.js comes from this app's own files (public/vendor, the same file
  * delivery-kid's player and PickiPedia's load), and only when a video is
@@ -14,6 +15,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { captionsOf } from '../deliveries/wiki.js';
+import { moved, SLOP } from '../player/corner.js';
 import { clockFace, follow, hlsPath } from '../player/picture.js';
 import { useDeliveriesStore } from '../stores/deliveries.js';
 import { usePlayerStore } from '../stores/player.js';
@@ -146,6 +148,101 @@ watch( home, () => nextTick( keep ), { flush: 'post' } );
 watch( cid, () => {
 	stage.away = false;
 } );
+// And so does one that was stopped and put away, when it is played again: its ✕ stopped it, it did not hide it.
+watch( () => player.playing, ( playing ) => {
+	if ( playing && video.value ) {
+		stage.away = false;
+	}
+} );
+
+/*
+ * ✕ on the corner picture: stop, and clear the corner. It used to put the picture away and leave the sound
+ * playing, which is not what a ✕ on a thing that is playing says (Justin, #rabbithole, 15 Dec 2026, 22:29Z:
+ * "If I click its "x", I expect it to stop playing, and it doesn't"). To have it out of the way and playing,
+ * drag it; to have it large, send it back to its page.
+ */
+function stop() {
+	player.pause();
+	stage.away = true;
+}
+
+/*
+ * The corner picture, dragged (player/corner.js). The press may land anywhere on it that is not a button or
+ * the line that seeks; past a few pixels it is a drag, and the press that ends it is not a click on the
+ * picture (which would pause it).
+ */
+const corner = ref( null );
+const dragging = ref( false );
+let drag = null;
+let dragged = false;
+
+/** What the picture must stay inside: the pane it floats over, or on a phone (where it is fixed) the window. */
+function room() {
+	const over = corner.value && corner.value.offsetParent;
+	return over ? over.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+}
+
+function place( by ) {
+	const box = corner.value && corner.value.querySelector( '.video-corner-box' );
+	if ( ! box || home.value || stage.away ) {
+		return;
+	}
+	const from = drag ? drag.from : stage.at;
+	const rect = box.getBoundingClientRect();
+	// The box as it stood when the drag began: where it is now, less what this drag has moved it so far.
+	const moving = { x: stage.at.x - from.x, y: stage.at.y - from.y };
+	const then = { left: rect.left - moving.x, top: rect.top - moving.y, right: rect.right - moving.x, bottom: rect.bottom - moving.y };
+	stage.at = moved( { box: then, within: room(), from, by } );
+}
+
+function onDown( e ) {
+	if ( home.value || ( e.pointerType === 'mouse' && e.button !== 0 ) || e.target.closest( 'button, [role="slider"]' ) ) {
+		return;
+	}
+	dragged = false;
+	drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { ...stage.at } };
+}
+
+function onMove( e ) {
+	if ( ! drag || e.pointerId !== drag.id ) {
+		return;
+	}
+	const by = { x: e.clientX - drag.x, y: e.clientY - drag.y };
+	if ( ! dragging.value ) {
+		if ( Math.hypot( by.x, by.y ) < SLOP ) {
+			return;
+		}
+		dragging.value = true;
+		dragged = true;
+		// From here every move is this picture's, wherever the pointer gets to.
+		e.currentTarget.setPointerCapture( drag.id );
+	}
+	place( by );
+}
+
+function onUp( e ) {
+	if ( drag && e.pointerId === drag.id ) {
+		drag = null;
+		dragging.value = false;
+	}
+}
+
+/** A press on the picture plays or pauses; the press that ends a drag does neither. */
+function onPicture() {
+	if ( dragged ) {
+		dragged = false;
+		return;
+	}
+	player.togglePlay();
+}
+
+/** The window changed size, or the picture came back to the corner: it is still all in sight. */
+function keepInSight() {
+	nextTick( () => place( { x: 0, y: 0 } ) );
+}
+window.addEventListener( 'resize', keepInSight );
+watch( [ home, () => stage.away, cid ], keepInSight, { flush: 'post' } );
+onBeforeUnmount( () => window.removeEventListener( 'resize', keepInSight ) );
 
 onBeforeUnmount( letGo );
 
@@ -192,15 +289,17 @@ const S = {
 
 <template>
 	<!-- The corner: where the picture stands when its own page is not in the pane. -->
-	<div v-if="video" class="video-corner" :class="{ away: stage.away, upright: video.upright, home: !!home }">
+	<div v-if="video" ref="corner" class="video-corner" :class="{ away: stage.away, upright: video.upright, home: !!home, dragging }"
+		:style="home ? null : { transform: 'translate(' + stage.at.x + 'px,' + stage.at.y + 'px)' }">
 		<button v-if="stage.away && !home" type="button" class="video-back" title="Show the picture again"
 			@click="stage.away = false"><span aria-hidden="true">📺</span><span class="video-back-word">picture</span></button>
-		<div v-show="!stage.away || home" class="video-corner-box">
+		<div v-show="!stage.away || home" class="video-corner-box" :title="home ? null : 'Drag to move it'"
+			@pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp">
 			<Teleport :to="home" :disabled="!home">
 				<div ref="frame" class="rh-video" :class="{ playing: player.playing }" :style="S.frame">
-					<video ref="el" :style="S.video" muted playsinline preload="auto" :poster="video.poster || undefined"
-						crossorigin="anonymous"
-						@click="player.togglePlay()" @dblclick="full" @waiting="stalled = true" @playing="stalled = false"
+					<video ref="el" :style="S.video + ( home ? '' : 'cursor:' + ( dragging ? 'grabbing' : 'grab' ) + ';' )" muted playsinline preload="auto" :poster="video.poster || undefined"
+						crossorigin="anonymous" draggable="false"
+						@click="onPicture" @dblclick="full" @waiting="stalled = true" @playing="stalled = false"
 						@canplay="stalled = false; keep()" @loadedmetadata="keep">
 						<track v-if="captions" kind="subtitles" srclang="en" label="Captions" :src="captions" default>
 					</video>
@@ -209,10 +308,10 @@ const S = {
 						<button v-if="talk" type="button" class="rh-video-talk" :style="S.chip" :title="'On Tidings: ' + talk.comments + ' said. Read it on this video\'s page'"
 							:aria-label="'What was said of this video on Tidings: ' + talk.comments + ' comments'"
 							@click="deliveries.open( cid, { talk: true } )">💬 {{ talk.comments }}</button>
-						<button type="button" :style="S.chip" title="Back to this video's page" aria-label="Back to this video's page"
-							@click="deliveries.open( cid )">⤢</button>
-						<button type="button" :style="S.chip" title="Put the picture away; the sound plays on" aria-label="Put the picture away"
-							@click="stage.away = true">✕</button>
+						<button type="button" class="rh-video-home" :style="S.chip" title="Put it back in its native habitat: this video's own page" aria-label="Back to this video's page"
+							@click="deliveries.open( cid )">⤢<span class="rh-video-word"> its page</span></button>
+						<button type="button" class="rh-video-stop" :style="S.chip" title="Stop, and put the picture away" aria-label="Stop, and put the picture away"
+							@click="stop">✕</button>
 					</div>
 					<div class="rh-video-bar" :style="S.bar">
 						<button type="button" :style="S.btn" :title="player.playing ? 'Pause' : 'Play'" :aria-label="player.playing ? 'Pause' : 'Play'"

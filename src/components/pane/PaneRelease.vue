@@ -12,6 +12,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { ago, blockLabel, bytes, clock, magnet, playsInRabbithole, wikiPage } from '../../deliveries/catalog.js';
 import { DELIVERY, MAGENTA, WIKI } from '../../deliveries/config.js';
+import kevin from '../../images/kevin-bacon.jpg';
 import { recordFace } from '../../deliveries/wiki.js';
 import { GRAPH_PATH } from '../../wiki/graph-frame.js';
 import { frameSrc } from '../../shell.js';
@@ -223,7 +224,7 @@ const KIND = { video: 'Video', record: 'Record', track: 'Song', audio: 'Song', i
 							{{ on && player.playing ? '❚❚ Pause' : ( busy ? '… Loading' : '▶ Play' ) }}</button>
 						<button v-if="item.kind === 'record' && item.tracks.length" type="button" class="dk-btn primary" :disabled="busy" @click="playRecord">▶ Play the record</button>
 						<button v-if="plays && !on" type="button" class="dk-btn" :disabled="queued" @click="queue()">{{ queued ? '✓ Lined up' : '＋ Up next' }}</button>
-						<a v-if="pickers" class="dk-btn" :href="graphAt">🥓 Bacon graph</a>
+						<a v-if="pickers" class="dk-btn" :href="graphAt"><img class="dk-kevin" :src="kevin" alt="" width="16" height="16"> Bacon graph</a>
 						<button v-if="talk" type="button" class="dk-btn rel-totalk" title="What was said of this on Tidings" @click="showTalk">💬 {{ talk.comments }} said</button>
 						<button type="button" class="dk-btn" @click="share">{{ copied ? '✓ Copied' : '🔗 Share' }}</button>
 					</div>
@@ -256,7 +257,7 @@ const KIND = { video: 'Video', record: 'Record', track: 'Song', audio: 'Song', i
 					<!-- What the bacon graph makes of this video: its night, drawn. Pressed, the pane goes to the graph
 					     itself, and the picture follows to the corner. -->
 					<section v-if="pickers" class="rel-sec">
-						<h2>🥓 Its bacon graph <span class="rel-count">{{ pickers }} pickers</span></h2>
+						<h2><img class="dk-kevin" :src="kevin" alt="" width="16" height="16"> Its bacon graph <span class="rel-count">{{ pickers }} pickers</span></h2>
 						<a class="rel-graph" :href="graphAt" :aria-label="'Open the bacon graph of ' + item.title">
 							<iframe :src="frameSrc( graphAt )" data-preview="1" title="" tabindex="-1" loading="lazy" aria-hidden="true"></iframe>
 							<span class="rel-graph-go"><span class="rel-graph-word">Explore this graph →</span></span>

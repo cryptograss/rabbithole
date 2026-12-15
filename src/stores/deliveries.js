@@ -119,5 +119,11 @@ export const useDeliveriesStore = defineStore( 'deliveries', () => {
 		usePaneStore().openDeliveries( { shelf: shelf.value } );
 	}
 
-	return { catalog, failed, fresh, shelf, q, nights, items, counts, talks, toTalk, load, byCid, askTalk, open, front };
+	/** Home: the front of everything, with no search standing (the chef, and the deliveries' own name). */
+	function home() {
+		q.value = '';
+		front( 'all' );
+	}
+
+	return { catalog, failed, fresh, shelf, q, nights, items, counts, talks, toTalk, load, byCid, askTalk, open, front, home };
 } );
