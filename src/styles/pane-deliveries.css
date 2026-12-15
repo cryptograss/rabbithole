@@ -146,7 +146,8 @@
 }
 
 /* ---- One release's own page ---- */
-.dk-release { max-width: 1180px; margin: 0 auto; }
+/* The paper runs the pane's whole width; what is on it keeps to 1180px, in the middle. */
+.dk-release { padding-inline: max(clamp(12px, 3cqw, 32px), calc((100cqw - 1180px) / 2)); }
 .dk-crumb { margin-bottom: 10px; }
 .rel-stage-wrap { border-radius: 14px; overflow: hidden; background: #000; box-shadow: var(--dk-shadow); }
 .rel-stage { position: relative; aspect-ratio: 16 / 9; max-height: 72vh; margin: 0 auto; border-radius: inherit; background: #000; }
@@ -199,11 +200,15 @@
 .rel-graph { position: relative; display: block; height: 340px; border-radius: 14px; overflow: hidden; border: 1px solid var(--dk-line); background: var(--dk-card); box-shadow: var(--dk-shadow); }
 .rel-graph iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .rel-graph-go {
-	position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 12px;
-	font-weight: 700; color: #fff; background: linear-gradient(transparent 60%, rgba(0, 0, 0, 0.35));
+	position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: flex-end; padding: 12px;
 }
-.rel-graph-go::after { content: ""; }
-.rel-graph:hover .rel-graph-go { background: linear-gradient(transparent 40%, rgba(232, 115, 12, 0.45)); }
+.rel-graph-go::after { content: ""; position: absolute; inset: 0; border-radius: inherit; transition: box-shadow 0.15s; }
+.rel-graph:hover .rel-graph-go::after { box-shadow: inset 0 0 0 3px var(--dk-carrot); }
+.rel-graph-go { font-weight: 700; color: #fff; }
+.rel-graph-go { text-shadow: none; }
+.rel-graph .rel-graph-go { font-size: 13px; }
+.rel-graph .rel-graph-go > * { pointer-events: none; }
+.rel-graph-word { background: var(--dk-carrot); padding: 7px 12px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
 
 .rel-tracks li { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; }
 .rel-tracks li:nth-child(odd) { background: var(--dk-card); }

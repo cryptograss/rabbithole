@@ -185,10 +185,11 @@ export const usePaneStore = defineStore( 'pane', () => {
 		wanted.value = null;
 		shown.value = null;
 		// A step of the reader's (a link they clicked), or the graph taking
-		// over from an article: an entry of its own in the history, so Back
-		// comes back to what was there. Otherwise this entry is the graph's.
+		// over from an article, a release's page or the deliveries: an entry
+		// of its own in the history, so Back comes back to what was there.
+		// Otherwise this entry is the graph's.
 		const from = window.history.state;
-		const push = ! inPlace && ( step || !! ( from && from.wikiTitle ) );
+		const push = ! inPlace && ( step || !! ( from && ( from.wikiTitle || from.release || from.deliveries ) ) );
 		let to = null;
 		if ( ! reload && graphSrc.value && movesByWord( graphNow || graphSrc.value, at ) ) {
 			to = at.slice( at.indexOf( '?' ) );

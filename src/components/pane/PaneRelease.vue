@@ -254,7 +254,7 @@ const KIND = { video: 'Video', record: 'Record', track: 'Song', audio: 'Song', i
 						<h2>🥓 Its bacon graph <span class="rel-count">{{ pickers }} pickers</span></h2>
 						<a class="rel-graph" :href="graphAt" :aria-label="'Open the bacon graph of ' + item.title">
 							<iframe :src="frameSrc( graphAt )" data-preview="1" title="" tabindex="-1" loading="lazy" aria-hidden="true"></iframe>
-							<span class="rel-graph-go">Explore this graph →</span>
+							<span class="rel-graph-go"><span class="rel-graph-word">Explore this graph →</span></span>
 						</a>
 					</section>
 					<p v-else-if="item.kind === 'video' && item.performers.length < 2" class="rel-hint">

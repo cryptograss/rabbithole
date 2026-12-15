@@ -2363,23 +2363,26 @@ body:not(.bottom-bar) .pane-column {
 
 /*
  * The picture of a video, in the corner (VideoStage.vue): it follows the
- * reader wherever the pane goes that is not the video's own page, over the
- * pane's bottom right, clear of the drawer and above the bar a phone has
- * along the bottom. On its own page the box here is empty and takes no
- * room: the picture stands in the page.
+ * reader wherever the pane goes that is not the video's own page. It is the
+ * pane's corner, not the window's: clear of the drawer on one side and the
+ * timeline on the other, and above the row of buttons a bacon graph keeps
+ * along its foot. A phone's pane is the window (the column is no box
+ * there), so there it is fixed, above the bar along the bottom. On its own
+ * page the box here is empty and takes no room: the picture stands in the page.
  */
+.pane-column { position: relative; }
 .video-corner {
-    position: fixed;
-    right: 14px;
-    bottom: 14px;
-    z-index: 9000;
-    width: min(340px, 44vw);
+    position: absolute;
+    right: 16px;
+    bottom: 56px;
+    z-index: 900;
+    width: min(340px, 44%);
     pointer-events: none;
 }
 .video-corner > * { pointer-events: auto; }
 .video-corner.home { width: 0; height: 0; right: 0; bottom: 0; }
 .video-corner.home .video-corner-box { display: none; }
-body.bottom-bar .video-corner { bottom: calc(var(--rh-dock) + 10px); right: 8px; }
+body.bottom-bar .video-corner { position: fixed; z-index: 9000; width: min(300px, 46vw); bottom: calc(var(--rh-dock) + 54px); right: 8px; }
 .video-corner-box {
     aspect-ratio: 16 / 9;
     border-radius: 10px;

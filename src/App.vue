@@ -287,6 +287,9 @@ function openPaneForStart() {
 		pane.openDeliveries( { push: false, shelf: deliveries.shelf } );
 	} else if ( page ) {
 		pane.open( page, { push: false } );
+	} else if ( song && song._video ) {
+		// A video starts on its own page, where its picture stands (traverse, above).
+		pane.openRelease( song._trackCid, { push: false, music: true } );
 	} else if ( song && layout.traverse === 'bacon' && pane.bacon( song ) ) {
 		// Traverse mode's bacon graphs: the song starts in its own graph (Justin, #connectome, 18 Nov 2026).
 	} else if ( song ) {
@@ -406,6 +409,8 @@ onBeforeUnmount( () => {
 
 		<div class="pane-column">
 			<WikiPane />
+			<!-- A video's picture: on its own page while that is in the pane, in the pane's corner anywhere else. -->
+			<VideoStage />
 		</div>
 
 		<EditorPanel v-if="layout.editorOpen" />
@@ -415,8 +420,5 @@ onBeforeUnmount( () => {
 
 		<!-- Asked for a track while another one is playing (item 15). -->
 		<ListenChoice />
-
-		<!-- A video's picture: on its own page while that is in the pane, in the corner anywhere else. -->
-		<VideoStage />
 	</div>
 </template>
