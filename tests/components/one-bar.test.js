@@ -78,7 +78,7 @@ describe( 'the one bar', () => {
 		expect( w.find( '#rh-bar-oracle img' ).attributes( 'src' ) ).toMatch( /kevin-bacon/ );
 		expect( w.find( '#rh-bar-home' ).text() ).toBe( 'PickiPedia' );
 		// Each is a link to that front page, so a ctrl-click or a middle click opens it in a tab of its own.
-		expect( w.find( '#rh-bar-deliveries' ).attributes( 'href' ) ).toMatch( /[?&]feed=all/ );
+		expect( w.find( '#rh-bar-deliveries' ).attributes( 'href' ) ).toMatch( /^\/delivery-kid(\?|$)/ );
 		expect( w.find( '#rh-bar-oracle' ).attributes( 'href' ) ).toBe( '/bacon/' );
 		expect( w.find( '#rh-bar-home' ).attributes( 'href' ) ).toBe( '/wiki/Main_Page' );
 		// And they are there whatever the pane shows: a graph, a wiki page, the deliveries, a video's own page.

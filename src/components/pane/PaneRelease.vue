@@ -17,7 +17,7 @@ import { recordFace } from '../../deliveries/wiki.js';
 import { GRAPH_PATH } from '../../wiki/graph-frame.js';
 import { frameSrc } from '../../shell.js';
 import { nightId } from '../../wiki/video.js';
-import { wikiPath } from '../../wiki/urls.js';
+import { releaseLink, wikiPath } from '../../wiki/urls.js';
 import { useDeliveriesStore } from '../../stores/deliveries.js';
 import { usePlayerStore } from '../../stores/player.js';
 import { useSongStore } from '../../stores/song.js';
@@ -170,7 +170,7 @@ const kin = computed( () => {
 } );
 
 async function share() {
-	const link = WIKI + '/rabbithole/?' + new URLSearchParams( { v: props.cid } );
+	const link = releaseLink( props.cid, WIKI );
 	try {
 		await navigator.clipboard.writeText( link );
 		// Says so until the page is another release's: no timer takes the word back (tests/shell/product.test.js).

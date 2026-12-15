@@ -150,7 +150,7 @@ describe( 'the head of the deliveries', () => {
 		expect( w.find( '.dk-search' ).element.value ).toBe( 'lindsay' );
 
 		const home = w.find( selector );
-		expect( home.attributes( 'href' ) ).toMatch( /\?feed=all$/ );      // a link, so it opens in a new tab too
+		expect( home.attributes( 'href' ) ).toBe( '/delivery-kid' );       // a link, so it opens in a new tab too
 		await home.trigger( 'click' );
 		expect( deliveries.q ).toBe( '' );
 		expect( deliveries.shelf ).toBe( 'all' );

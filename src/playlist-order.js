@@ -21,6 +21,8 @@
  */
 
 /** More than this in one address is somebody's mistake, or somebody's mischief. */
+import { sameCid } from './cid.js';
+
 export const PLAYLIST_MOST = 200;
 
 /**
@@ -47,6 +49,7 @@ export function playlistFrom( tracks, from = null ) {
 	if ( ! from ) {
 		return names;
 	}
-	const start = names.indexOf( from );
+	// The address says a CID short (cid.js), and a link made elsewhere says it whole: either is the same song.
+	const start = names.findIndex( ( name ) => sameCid( name, from ) );
 	return start < 0 ? [] : names.slice( start );
 }

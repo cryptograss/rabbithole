@@ -68,7 +68,8 @@ describe( 'the one history, kept by the shell', () => {
 	it( 'makes the entry in sight the graph\'s when the pane opens on one, and keeps the track in the address', () => {
 		pane.openGraph( '/bacon?cut=QmX' );
 		expect( push ).not.toHaveBeenCalled();
-		expect( replace ).toHaveBeenLastCalledWith( { graph: '/bacon?cut=QmX' }, '', '/bacon?cut=QmX&track=QmX' );
+		// The track's own graph is not said twice (src/cid.js): `cut` alone is the track's.
+		expect( replace ).toHaveBeenLastCalledWith( { graph: '/bacon?cut=QmX' }, '', '/bacon?cut&track=QmX' );
 	} );
 	it( 'puts a step the reader took in the history, and rewrites the entry for anything else', () => {
 		pane.openGraph( '/bacon?cut=QmX' );

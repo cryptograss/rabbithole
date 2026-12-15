@@ -19,6 +19,7 @@ import { DEFAULT_TRACK, defaultColorScheme } from '../wiki/demo-songs.js';
 import { soundcheck } from '../soundcheck.js';
 import { usePlayerStore } from './player.js';
 import { QUIET_START } from '../shell.js';
+import { shortAddress, wholeAddress } from '../cid.js';
 import { useWalkStore } from './walk.js';
 
 /**
@@ -97,6 +98,25 @@ export const useSongStore = defineStore( 'song', () => {
 	 * asked for, and is a new song starting (traverse.js, aSongStarts).
 	 */
 	const booted = ref( null );
+	/**
+	 * The release whose page the address asked for (?v=), by its whole CID: the address may say its beginning, or
+	 * `&v` alone for the track's own (cid.js). Null where it asked for none.
+	 */
+	const startRelease = ref( null );
+
+	/** Settle startRelease, once the track the address named is known. Never throws: a page is not worth the song. */
+	async function settleRelease( track = null ) {
+		if ( ! INITIAL_PARAMS.has( 'v' ) ) {
+			return;
+		}
+		const said = INITIAL_PARAMS.get( 'v' );
+		try {
+			startRelease.value = said ? ( await wiki.resolveTrack( said ) ).cid : track;
+		} catch ( err ) {
+			console.warn( 'Could not look up the release the address names:', said, err );
+			startRelease.value = said || track;
+		}
+	}
 	const loading = ref( true );
 	const loadError = ref( null );
 	/**
@@ -190,6 +210,7 @@ export const useSongStore = defineStore( 'song', () => {
 		if ( QUIET_START && ! trackParam && ! recordParam && ! tracksParam ) {
 			// Come by /bacon, or to the deliveries, with no track named (shell.js): nothing stands until something is asked for.
 			chartedList();
+			await settleRelease();
 			loading.value = false;
 			return;
 		}
@@ -232,6 +253,7 @@ export const useSongStore = defineStore( 'song', () => {
 				soundcheck( initial.value );
 			}
 			booted.value = ( initial.value && initial.value._trackCid ) || null;
+			await settleRelease( booted.value );
 			loading.value = false;
 		}
 	}
@@ -376,10 +398,11 @@ export const useSongStore = defineStore( 'song', () => {
 		if ( song._trackCid ) {
 			// The address names the track by the readable alias it came with,
 			// else by its CID.
-			const url = new URL( window.location.href );
+			// Said whole first: `&cut` alone was the old track's graph, and is not to become this one's (cid.js).
+			const url = wholeAddress( window.location.href );
 			url.searchParams.set( 'track', song._alias || song._trackCid );
 			url.searchParams.delete( 'song' );                       // the song asked of a tape: the track's name says it now
-			history.replaceState( { ...history.state, track: song._trackCid }, '', url );
+			history.replaceState( { ...history.state, track: song._trackCid }, '', shortAddress( url.pathname + url.search ) );
 		}
 
 		album.value = null;
@@ -409,7 +432,7 @@ export const useSongStore = defineStore( 'song', () => {
 	}, { immediate: true } );
 
 	return {
-		initial, booted, loading, loadError, charted, ready, lockedToTrack, current,
+		initial, booted, startRelease, loading, loadError, charted, ready, lockedToTrack, current,
 		album, recordPage, artUrl, artFailed, notice, metadataParts, queuedCids, recordRest, wayComing, asking, asked,
 		boot, pickTrack, fetchTrack, playCid, queueCid, queueRecordRest, goToTrack, chartedList, readyList, isReady,
 	};
