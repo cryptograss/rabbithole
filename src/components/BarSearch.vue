@@ -14,6 +14,10 @@
  * bar it is a magnifier that opens the box. The answers hang under the bar
  * while they're wanted, and go the moment one is taken, Esc, or a press
  * anywhere else.
+ *
+ * Their top line says what it is, from the moment the box opens (Justin,
+ * #connectome, 16 Dec 2026, 19:24Z: "Let's put '❗search is early-alpha;
+ * expect breakage' in the bacon search dialogue at the top.").
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { baconGraph, settleArchive } from '../wiki/archive.js';
@@ -144,9 +148,10 @@ function lineOf( r ) {
 		<input v-else ref="input" v-model="typed" class="rh-search-input" type="search" placeholder="A song, picker, show…"
 			aria-label="Search songs, pickers, shows and records" autocomplete="off" spellcheck="false"
 			@keydown.enter.prevent="onEnter">
-		<div v-if="open && typed.trim()" class="rh-search-results" role="listbox">
-			<p v-if="loading" class="rh-search-note">reading the songs…</p>
-			<p v-else-if="! results.length" class="rh-search-note">Nothing by that name in the bacon graphs.</p>
+		<div v-if="open" class="rh-search-results" role="listbox">
+			<p class="rh-search-alpha">❗search is early-alpha; expect breakage</p>
+			<p v-if="typed.trim() && loading" class="rh-search-note">reading the songs…</p>
+			<p v-else-if="typed.trim() && ! results.length" class="rh-search-note">Nothing by that name in the bacon graphs.</p>
 			<div v-for="( r, i ) in results" :key="keyOf( r, i )" class="rh-search-row" :class="'k-' + r.kind" role="option">
 				<span class="rh-search-kind">{{ KIND[ r.kind ] }}</span>
 				<span class="rh-search-what">
@@ -211,6 +216,7 @@ function lineOf( r ) {
 	text-align: left;
 }
 .rh-search-note { margin: 0; padding: 10px 12px; color: #6b4f3a; }
+.rh-search-alpha { margin: 0; padding: 6px 10px; border-bottom: 1px solid #efe6da; background: #fbf1df; color: #7a4b12; font-size: 12px; }
 .rh-search-row {
 	display: grid;
 	grid-template-columns: 3.6rem minmax( 0, 1fr ) auto;
@@ -244,6 +250,7 @@ function lineOf( r ) {
 .rh-night .rh-search-row { border-top-color: #2e2721; }
 .rh-night .rh-search-line, .rh-night .rh-search-note, .rh-night .rh-search-kind { color: #b9a58f; }
 .rh-night .rh-search-said { color: #8fb4dc; }
+.rh-night .rh-search-alpha { background: #2a2117; color: #e6c28f; border-bottom-color: #2e2721; }
 .rh-night .rh-search-act { background: #2a241f; color: #eadfce; border-color: #5a4a3c; }
 .rh-night .rh-search-act.play { color: #9fd3a8; border-color: #4a7c59; }
 .rh-night .rh-search-input { background: #2a241f; color: #eadfce; }
