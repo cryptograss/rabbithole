@@ -207,6 +207,20 @@ export function castOf( graph, item ) {
 	return ensemble;
 }
 
+/**
+ * Who the songs' index says is on a tape the graph does not draw: {name: []}, the names the store read off it, by
+ * the wiki's names; null where the index does not have it, or names nobody. Pure.
+ *
+ * @param {?Object} index songs-index.json.
+ * @param {string} item
+ * @return {?Object}
+ */
+export function castInIndex( index, item ) {
+	const tape = ( ( index && index.tapes ) || [] ).find( ( t ) => t && t[ 0 ] === item );
+	const names = tape && Array.isArray( tape[ 7 ] ) ? tape[ 7 ] : [];
+	return names.length ? Object.fromEntries( names.map( ( n ) => [ n, [] ] ) ) : null;
+}
+
 const items = new Map();
 
 /** archive.org's own account of an item, asked once. */
@@ -229,6 +243,26 @@ export function archiveItem( item, { signal } = {} ) {
 		items.set( item, asked );
 	}
 	return items.get( item );
+}
+
+let indexAsked = null;
+
+/**
+ * The songs' index (pickipedia tools/song_index.py), asked once; null where the build has not written one. The
+ * search box reads it (search.js), and so does a song of a tape the graph draws no night of: who is on it.
+ */
+export function songIndex() {
+	if ( ! indexAsked ) {
+		indexAsked = fetch( '/assets/connectome/songs-index.json' )
+			.then( ( r ) => ( r.ok ? r.json() : null ) )
+			.catch( () => null );
+		indexAsked.then( ( index ) => {
+			if ( ! index ) {
+				indexAsked = null;                              // asked again next time
+			}
+		} );
+	}
+	return indexAsked;
 }
 
 let graphAsked = null;
@@ -289,6 +323,11 @@ export async function loadArchiveTrack( name, { signal } = {} ) {
 	] );
 	const metadata = extractMetadata( written || {} );
 	const told = metadata.ensemble && Object.keys( metadata.ensemble ).length > 0;
+	// A tape the graph draws no night of -- one picker known on it makes no line -- says who is on it in the songs'
+	// index all the same (Justin, #connectome, 16 Dec 2026, 05:53Z, of Grahame Lesh and Friends' Terrapin, found by
+	// the search: "it doesn't show me a bacon graph").
+	const drawn = castOf( graph, item );
+	const cast = drawn || ( told ? null : castInIndex( await songIndex(), item ) );
 	return {
 		title: metadata.title || track.title,
 		artist: one( tape.creator ),
@@ -296,7 +335,7 @@ export async function loadArchiveTrack( name, { signal } = {} ) {
 		albumTitle: one( tape.title ),
 		duration: track.seconds || 180,
 		audioFile: downloadUrl( item, track.plays ),
-		ensemble: told ? metadata.ensemble : ( castOf( graph, item ) || {} ),
+		ensemble: told ? metadata.ensemble : ( cast || {} ),
 		timeline: metadata.timeline || {},
 		standardSectionLength: metadata.standardSectionLength,
 		engineer: metadata.engineer,
@@ -317,6 +356,8 @@ export async function loadArchiveTrack( name, { signal } = {} ) {
 		},
 		/** Nobody has stood behind this ensemble: it is what Artificial Dumb read from the taper's notes. */
 		_unverified: ! told,
+		/** Whether the graph draws this tape's night: where it doesn't, bacon graphs show who is on it (traverse.js tapeGraph). */
+		_held: !! drawn,
 		_record: one( tape.date ),
 		_studio: [ one( tape.venue ), one( tape.coverage ) ].filter( Boolean ).join( ', ' ),
 		_sessionType: 'archive.org',

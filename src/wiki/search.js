@@ -18,24 +18,9 @@
  * titleKey, the same key the index was written with.
  */
 
-import { titleKey } from './archive.js';
+import { songIndex, titleKey } from './archive.js';
 
-let indexAsked = null;
-
-/** The songs' index, asked once; null where the build has not written one. */
-export function songIndex() {
-	if ( ! indexAsked ) {
-		indexAsked = fetch( '/assets/connectome/songs-index.json' )
-			.then( ( r ) => ( r.ok ? r.json() : null ) )
-			.catch( () => null );
-		indexAsked.then( ( index ) => {
-			if ( ! index ) {
-				indexAsked = null;                              // asked again next time
-			}
-		} );
-	}
-	return indexAsked;
-}
+export { songIndex };
 
 /** The words of a name as the box compares them: lower case, no accents, no apostrophes, nothing but letters and digits. Pure. */
 export function words( text ) {

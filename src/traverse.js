@@ -77,14 +77,20 @@ export const TRAVERSE_MODES = [ 'bacon', 'off', 'pages' ];
  *
  * @param {?string} cid The track on now.
  * @param {?string} solo Who is taking it, if anybody.
+ * @param {Object} [how]
+ * @param {boolean} [how.held] For a song of a tape: whether the graph draws the tape's night (the track's `_held`).
  * @return {?string} The graph's address, or null with no track.
  */
-export function baconAddress( cid, solo = null ) {
+export function baconAddress( cid, solo = null, { held = true } = {} ) {
 	if ( ! cid ) {
 		return null;
 	}
 	if ( isArchiveTrack( cid ) ) {
 		// A song of a tape on archive.org is no cut the graph holds; the graph has the tape, as the show it is of.
+		// One it draws no night of (`held` false: one picker known on it) is a picker on it, in their own graph.
+		if ( ! held ) {
+			return solo ? '?' + new URLSearchParams( { p: solo } ) : null;
+		}
 		return '?' + new URLSearchParams( { m: 'lma:' + archiveParts( cid ).item } );
 	}
 	if ( isVideo( cid ) ) {
@@ -96,6 +102,25 @@ export function baconAddress( cid, solo = null ) {
 		return videoHeld( cid ) ? '?' + new URLSearchParams( { m: nightId( cid ) } ) : null;
 	}
 	return '?' + new URLSearchParams( solo ? { p: solo, playing: cid } : { cut: cid } );
+}
+
+/**
+ * Where bacon graphs take the pane for a song of a tape the graph draws no night of: whoever is known on it, first
+ * of its band, in the middle of their own graph. Such a tape names one picker, so it makes no line; it is found by
+ * the search box all the same, and played (Justin, #connectome, 16 Dec 2026, 05:53Z, of Grahame Lesh and Friends'
+ * Terrapin: "it doesn't show me a bacon graph (I presume because nobody known is on it - so why is it appearing?)").
+ * Null for any other song, in any other mode, or with nobody known: the pages, as before. Pure.
+ *
+ * @param {string} kind The rocker's mode.
+ * @param {?Object} song The track on now (loadArchiveTrack's).
+ * @return {?{solo: string}} What pane.bacon is given.
+ */
+export function tapeGraph( kind, song ) {
+	if ( kind !== 'bacon' || ! song || ! isArchiveTrack( song._trackCid ) || song._held !== false ) {
+		return null;
+	}
+	const names = Object.keys( song.ensemble || {} );
+	return names.length ? { solo: names[ 0 ] } : null;
 }
 
 /**
