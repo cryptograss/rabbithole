@@ -186,26 +186,48 @@ export function heard( cid, playing, sounding = null ) {
 	return cid && playing && sounding !== false ? cid : null;
 }
 
-/** How long after a song started that it is a place you have left, not one you are still at: 30 minutes. */
-export const COME_BACK = 30 * 60 * 1000;
+/** Which tab wrote the walk of now: kept in sessionStorage, which a reload keeps and a new tab begins without. */
+const TAB = 'rabbithole-tab';
 
 /**
- * Whether the first song of a visit, played cold, starts a new rabbithole although it is the song the stored walk
- * ended on. A replay, a seek, a pause, a reload in the middle of it: the same place, as before. Come back to it half
- * an hour and more after it started, from a link or a pick of your own, and it is somewhere you started again: the
- * walk you left is kept in `past` (Justin, #connectome, 15 Dec 2026, 23:13Z, of a walk that began with August from
- * earlier in the day: "I didn't start with August; I started with Paint Exchange"). Pure.
+ * The walk as a tab opens on it.
  *
- * @param {Object} state The walk: {current, past}.
- * @param {Object} entry The hop being added: {cid, song, via, why, at}.
- * @param {boolean} firstOfVisit Whether nothing has been heard since this page was opened.
- * @return {boolean}
+ * Pure. A rabbithole "is only contiguous if it's connected by the 'next' button, metaphorically speaking": close a
+ * tab and open a new one, "with no connection, it's a different rabbithole" (Justin, #connectome, 16 Dec 2026,
+ * 00:25Z). So the walk of now goes on only in the tab that wrote it, a reload being the same tab; any other tab
+ * begins with no walk, and the one it found is kept in `past`. This replaces a half-hour rule of 15 Dec, which let
+ * a new tab carry the old walk on when its first song was the one that walk ended on (his August, then Paint
+ * Exchange, from earlier in the day).
+ *
+ * @param {Object} state The walk as stored: {current, past, tab}, `tab` naming the tab that wrote it.
+ * @param {?string} tab This tab, or null where the browser can't say.
+ * @param {number} now When the tab opened.
+ * @return {Object} The walk of this tab: {current, past}.
  */
-export function cameBack( state, entry, firstOfVisit ) {
-	const current = ( state && state.current ) || [];
-	const last = current[ current.length - 1 ];
-	return !! ( firstOfVisit && last && entry && last.cid === entry.cid && ! connected( entry ) &&
-		typeof last.at === 'number' && typeof entry.at === 'number' && entry.at - last.at > COME_BACK );
+export function opened( state, tab, now = 0 ) {
+	const current = state.current;
+	const past = state.past;
+	if ( tab && state.tab === tab ) {
+		return { current, past };
+	}
+	if ( ! current.length ) {
+		return { current, past };
+	}
+	return { current: [], past: past.concat( [ { hops: current, closedAt: now || null } ] ).slice( -PAST_CAP ) };
+}
+
+/** This tab's name, made the first time it is asked for; null where the browser keeps nothing. */
+function thisTab() {
+	try {
+		let tab = window.sessionStorage.getItem( TAB );
+		if ( ! tab ) {
+			tab = Date.now().toString( 36 ) + Math.random().toString( 36 ).slice( 2, 10 );
+			window.sessionStorage.setItem( TAB, tab );
+		}
+		return tab;
+	} catch ( e ) {
+		return null;
+	}
 }
 
 /**
@@ -327,7 +349,8 @@ function hopsOf( list ) {
  * comes back as the one walk you are on, nothing behind it.
  *
  * @param {string} raw What localStorage held.
- * @return {Object} {current, past}: the walk of now, and the ones before it.
+ * @return {Object} {current, past}: the walk of now, and the ones before it; and `tab`, the tab that wrote it,
+ *   where it says (opened).
  */
 export function revive( raw ) {
 	let value;
@@ -343,6 +366,7 @@ export function revive( raw ) {
 		return { current: [], past: [] };
 	}
 	return {
+		...( typeof value.tab === 'string' && value.tab ? { tab: value.tab } : {} ),
 		current: hopsOf( value.current ),
 		past: ( Array.isArray( value.past ) ? value.past : [] )
 			.slice( -PAST_CAP )
@@ -363,14 +387,16 @@ export function revive( raw ) {
  * behind it.
  *
  * @param {Object|Array} walk The walk: {current, past}, or a bare array.
+ * @param {?string} [tab] The tab writing it (opened).
  * @return {string} What goes into localStorage.
  */
-export function stored( walk ) {
+export function stored( walk, tab = null ) {
 	let state = Array.isArray( walk ) ? { current: walk, past: [] } : walk;
 	if ( ! state || ! Array.isArray( state.current ) ) {
 		state = { current: [], past: [] };
 	}
 	return JSON.stringify( {
+		...( tab ? { tab } : {} ),
 		current: state.current.slice( -CAP ),
 		past: ( Array.isArray( state.past ) ? state.past : [] ).slice( -PAST_CAP ).map( ( closed ) => ( {
 			hops: ( closed && Array.isArray( closed.hops ) ? closed.hops : [] ).slice( -CAP ),
@@ -384,8 +410,10 @@ export const useWalkStore = defineStore( 'walk', () => {
 	const player = usePlayerStore();
 	const songs = useSongStore();
 
+	/** This tab: the walk of now goes on only in the tab that wrote it (opened). */
+	const tab = thisTab();
 	/** The walk of now, and the rabbitholes walked out before it. */
-	const state = ref( revive( window.localStorage.getItem( KEY ) ) );
+	const state = ref( opened( revive( window.localStorage.getItem( KEY ) ), tab, Date.now() ) );
 	/** The walk of now: every recording of it that has been on, oldest first. */
 	const hops = computed( () => state.value.current );
 	/**
@@ -410,7 +438,7 @@ export const useWalkStore = defineStore( 'walk', () => {
 
 	function persist() {
 		try {
-			window.localStorage.setItem( KEY, stored( state.value ) );
+			window.localStorage.setItem( KEY, stored( state.value, tab ) );
 		} catch ( e ) {
 			/* A full or blocked store is not a broken walk. */
 		}
@@ -472,8 +500,6 @@ export const useWalkStore = defineStore( 'walk', () => {
 	// you came in: it has no via. Loading isn't hearing (Justin, 15 Nov 2026:
 	// "32 hops ... I certainly haven't let it play for 32 tracks"): every visit
 	// loads a song, and it counted whether or not a note of it played.
-	/** Nothing has been heard since this page was opened (cameBack). */
-	let firstOfVisit = true;
 	watch( () => heard( player.song && player.song._trackCid, player.playing,
 		player.model && player.model.state ? player.model.state.sounding : null ), ( cid ) => {
 		if ( ! cid ) {
@@ -481,8 +507,6 @@ export const useWalkStore = defineStore( 'walk', () => {
 		}
 		const marked = pending.get( cid ) || null;
 		pending.delete( cid );
-		const first = firstOfVisit;
-		firstOfVisit = false;
 		// A step along the walk: where you are changes, what you have
 		// walked does not.
 		if ( marked && typeof marked.step === 'number' ) {
@@ -494,22 +518,17 @@ export const useWalkStore = defineStore( 'walk', () => {
 		}
 		// Somewhere new from the middle: the walk ends where you stand, and
 		// what came after it is kept as a walk of its own.
-		let base = trimmed( state.value, at.value, Date.now() );
-		const entry = {
+		const base = trimmed( state.value, at.value, Date.now() );
+		const next = advanced( base, {
 			cid,
 			song: ( songs.current && songs.current.title ) || null,
 			via: marked && marked.name ? { name: marked.name, instrument: marked.instrument || null } : null,
 			why: marked && typeof marked.why === 'string' && marked.why ? marked.why : null,
 			at: Date.now(),
-		};
-		// Come back to the song the walk ended on, long after: a new rabbithole, the old one kept (cameBack).
-		const again = cameBack( base, entry, first );
-		if ( again ) {
-			base = { current: [], past: base.past.concat( [ { hops: base.current, closedAt: entry.at } ] ).slice( -PAST_CAP ) };
-		}
-		const next = advanced( base, entry );
+		} );
 		if ( next.current !== state.value.current || next.past !== state.value.past ) {
-			const fresh = again || next.past !== base.past;
+			// (the first song in a tab is one too: the walk it found was kept in `past` as the tab opened)
+			const fresh = next.past !== base.past || ! base.current.length;
 			state.value = next;
 			persist();
 			// A new rabbithole travels with the track: the one thing that

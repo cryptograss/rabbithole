@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { reactive, nextTick } from 'vue';
 
-import { advanced, cameBack, COME_BACK, connected, cutFrom, drawerDoes, followedVia, heard, pushed, revive, stored, trimmed, useWalkStore } from '../../src/stores/walk.js';
+import { advanced, connected, cutFrom, drawerDoes, followedVia, heard, opened, pushed, revive, stored, trimmed, useWalkStore } from '../../src/stores/walk.js';
 import { usePlayerStore } from '../../src/stores/player.js';
 import { viaPicker } from '../../src/stores/picker.js';
 
@@ -182,6 +182,7 @@ describe( 'viaPicker', () => {
 describe( 'useWalkStore', () => {
 	beforeEach( () => {
 		window.localStorage.clear();
+		window.sessionStorage.clear();
 		setActivePinia( createPinia() );
 	} );
 
@@ -397,26 +398,30 @@ describe( 'heard', () => {
 	} );
 } );
 
-describe( 'cameBack', () => {
-	// Justin, #connectome, 15 Dec 2026, 23:13Z: "I didn't start with August; I started with Paint Exchange"
-	const walk = { current: [ { cid: 'Qa', at: 1000 }, { cid: 'Qp', at: 2000 } ], past: [] };
-	const later = 2000 + COME_BACK + 1;
-	it( 'is the song the walk ended on, played cold, first in a visit, half an hour and more after it started', () => {
-		expect( cameBack( walk, { cid: 'Qp', via: null, why: null, at: later }, true ) ).toBe( true );
+describe( 'opened', () => {
+	// Justin, #connectome, 16 Dec 2026, 00:25Z: "If I close a tab and open a new one, with no connection, it's a
+	// different rabbithole."
+	const walk = { current: [ { cid: 'Qa', at: 1000 }, { cid: 'Qp', at: 2000 } ], past: [ { hops: [ { cid: 'Qz' } ], closedAt: 900 } ] };
+	it( 'goes on with the walk in the tab that wrote it: a reload', () => {
+		expect( opened( { ...walk, tab: 'one' }, 'one', 5000 ) ).toEqual( walk );
 	} );
-	it( 'is not a replay or a reload soon after, nor a pause, nor a song reached by a way, nor another song', () => {
-		expect( cameBack( walk, { cid: 'Qp', via: null, why: null, at: 2000 + COME_BACK - 1 }, true ) ).toBe( false );
-		expect( cameBack( walk, { cid: 'Qp', via: null, why: null, at: later }, false ) ).toBe( false );
-		expect( cameBack( walk, { cid: 'Qp', via: null, why: 'next', at: later }, true ) ).toBe( false );
-		expect( cameBack( walk, { cid: 'Qx', via: null, why: null, at: later }, true ) ).toBe( false );
-		expect( cameBack( { current: [], past: [] }, { cid: 'Qp', at: later }, true ) ).toBe( false );
-		expect( cameBack( { current: [ { cid: 'Qp' } ], past: [] }, { cid: 'Qp', at: later }, true ) ).toBe( false );   // a walk kept with no times
+	it( 'begins with none in any other tab, the walk it found kept', () => {
+		const other = { current: [], past: [ ...walk.past, { hops: walk.current, closedAt: 5000 } ] };
+		expect( opened( { ...walk, tab: 'one' }, 'two', 5000 ) ).toEqual( other );
+		expect( opened( walk, 'two', 5000 ) ).toEqual( other );                           // written before tabs were named
+		expect( opened( { ...walk, tab: 'one' }, null, 5000 ) ).toEqual( other );         // a browser that keeps no tab
+		expect( opened( { current: [], past: walk.past, tab: 'one' }, 'two', 5000 ) ).toEqual( { current: [], past: walk.past } );
+	} );
+	it( 'is written and read back with the tab that wrote it', () => {
+		expect( revive( stored( walk, 'one' ) ).tab ).toBe( 'one' );
+		expect( 'tab' in revive( stored( walk ) ) ).toBe( false );
 	} );
 } );
 
 describe( 'the walk, as the player sounds and as a visit begins', () => {
 	beforeEach( () => {
 		window.localStorage.clear();
+		window.sessionStorage.clear();
 		setActivePinia( createPinia() );
 	} );
 
@@ -438,18 +443,24 @@ describe( 'the walk, as the player sounds and as a visit begins', () => {
 		expect( walk.hops.map( ( h ) => [ h.cid, h.why ] ) ).toEqual( [ [ 'Qp', null ], [ 'Qt', 'next' ] ] );
 	} );
 
-	it( 'starts a new rabbithole on the song the stored walk ended on, come back to long after; the old one is kept', async () => {
-		const then = Date.now() - COME_BACK - 60000;
-		window.localStorage.setItem( 'rabbithole-walk', JSON.stringify( { current: [
-			{ cid: 'Qa', song: 'August', via: null, why: null, at: then - 300000 },
-			{ cid: 'Qp', song: 'Paint Exchange', via: { name: 'Harry Clark' }, why: 'quest', at: then } ], past: [] } ) );
-		const model = { state: reactive( { song: { _trackCid: 'Qp', title: 'Paint Exchange' }, status: 'PLAYING', sounding: true, upNext: [] } ) };
+	// Justin's walk of 15 Dec: August, then Paint Exchange, from earlier in the day; a new tab, Paint Exchange played
+	// cold, and the walk carried on from August.
+	const earlier = [
+		{ cid: 'Qa', song: 'August', via: null, why: null, at: Date.now() - 200000 },
+		{ cid: 'Qp', song: 'Paint Exchange', via: { name: 'Harry Clark' }, why: 'quest', at: Date.now() - 60000 } ];
+
+	it( 'begins a new tab with no walk, and the song the old one ended on starts a new rabbithole', async () => {
+		window.localStorage.setItem( 'rabbithole-walk', JSON.stringify( { tab: 'the tab before', current: earlier, past: [] } ) );
+		const model = { state: reactive( { song: { _trackCid: 'Qp', title: 'Paint Exchange' }, status: 'PAUSED', sounding: true, upNext: [] } ) };
 		usePlayerStore().model = model;
 		const walk = useWalkStore();
 		await nextTick();
+		expect( walk.hops ).toEqual( [] );                                    // nothing played yet: nothing to show
+		model.state.status = 'PLAYING';
+		await nextTick();
 		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qp' ] );
 		expect( walk.past.map( ( w ) => w.hops.map( ( h ) => h.cid ) ) ).toEqual( [ [ 'Qa', 'Qp' ] ] );
-		// paused and played again in the same visit: the same rabbithole
+		// paused and played again in the same tab: the same rabbithole
 		model.state.status = 'PAUSED';
 		await nextTick();
 		model.state.status = 'PLAYING';
@@ -458,16 +469,32 @@ describe( 'the walk, as the player sounds and as a visit begins', () => {
 		expect( walk.past ).toHaveLength( 1 );
 	} );
 
-	it( 'goes on with the stored walk when the song it ended on plays again soon after: a reload', async () => {
-		window.localStorage.setItem( 'rabbithole-walk', JSON.stringify( { current: [
-			{ cid: 'Qa', song: 'August', via: null, why: null, at: Date.now() - 200000 },
-			{ cid: 'Qp', song: 'Paint Exchange', via: { name: 'Harry Clark' }, why: 'quest', at: Date.now() - 60000 } ], past: [] } ) );
-		const model = { state: reactive( { song: { _trackCid: 'Qp', title: 'Paint Exchange' }, status: 'PLAYING', sounding: true, upNext: [] } ) };
+	it( 'goes on with the walk after a reload, and not in a new tab', async () => {
+		const model = { state: reactive( { song: { _trackCid: 'Qa', title: 'August' }, status: 'PLAYING', sounding: true, upNext: [] } ) };
 		usePlayerStore().model = model;
-		const walk = useWalkStore();
+		let walk = useWalkStore();
+		await nextTick();
+		walk.mark( 'Qp', { name: 'Harry Clark', why: 'quest' } );
+		model.state.song = { _trackCid: 'Qp', title: 'Paint Exchange' };
+		await nextTick();
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qa', 'Qp' ] );
+
+		// a reload: the page again, the same tab
+		setActivePinia( createPinia() );
+		usePlayerStore().model = model;
+		walk = useWalkStore();
 		await nextTick();
 		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qa', 'Qp' ] );
 		expect( walk.past ).toEqual( [] );
+
+		// a new tab: the browser's own, kept for this tab, is gone
+		window.sessionStorage.clear();
+		setActivePinia( createPinia() );
+		usePlayerStore().model = model;
+		walk = useWalkStore();
+		await nextTick();
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'Qp' ] );
+		expect( walk.past.map( ( w ) => w.hops.map( ( h ) => h.cid ) ) ).toEqual( [ [ 'Qa', 'Qp' ] ] );
 	} );
 
 	it( 'forgets what was said of a song that no longer comes next', async () => {
