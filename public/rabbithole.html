@@ -1,0 +1,153 @@
+{{- /*
+  The card a shared Rabbithole link shows (Justin, #connectome, 16 Dec 2026, 03:51Z, of a link to a video,
+  /rabbithole/?track=QmehWUaSJp8v&v, whose card said only "Rabbithole / Discover music by connections, not
+  algorithms.": "the social card here oughta say the name of the vid and have an image preview").
+
+  Telegram, Signal, Mastodon and the rest read a page's head as served and run no script, and /rabbithole/ is one
+  index.html for every address: so the web server writes the head, as it does for /bacon (bacon.html, beside this
+  file). pickipedia-vps's Caddy serves this template for /rabbithole/ only to a link-preview reader, matched by its
+  User-Agent (maybelle-config: pickipedia-vps/ansible/roles/caddy, @rabbithole_card), so a person's app is never
+  held up by the questions below, nor broken by them; everyone else gets index.html as before.
+
+  Which release: ?v= (the page the pane was on: what a release page's Share button copies), else ?track= (the song
+  playing; `&v` alone is "the track's own"), else ?record=. A CID whole, or its beginning as the app writes it
+  (src/cid.js: 12 characters of a Qm…, 16 of a bafy…), looked up among the wiki's Release pages as the app looks
+  it up (src/wiki/api.js cidFromStart): one page whose name begins so, or nobody's. Anything else in the address
+  (a readable alias, a tape on archive.org) gets the card as it was.
+
+  What it says, from the release's own page (YAML, read with splitFrontMatter):
+    - its title, as the page gives it;
+    - a video: who is in it and where; its picture is the wiki file its page names (`thumbnail`), or the still
+      delivery-kid pinned beside the stream (transcode `poster`), as the app's catalog takes them
+      (src/deliveries/catalog.js);
+    - a song of a record, or a record: the record's face, found as the app finds it (src/deliveries/wiki.js
+      recordFace): the article that links to the record's Release page, its first picture that is no
+      instrument's icon.
+  Without a picture, the card is the small kind (twitter:card summary) with the app's icon.
+
+  Every question goes to the wiki's api.php over this same server, and api.php answers 200 even for a page that
+  isn't there: a 404 from httpInclude is an error, which is a 500 for the reader. Every word from the address is
+  checked against a CID's shape before it is put in a question, and every word written into the head is escaped
+  (html).
+*/ -}}
+{{- $q := .OriginalReq.URL.Query -}}
+{{- $said := $q.Get "v" | default ($q.Get "track") | default ($q.Get "record") | trim | trunc 100 -}}
+{{- $site := printf "%s://%s" (placeholder "http.request.scheme") (placeholder "http.request.hostport") -}}
+{{- $gateway := "https://ipfs.delivery-kid.pickipedia.xyz" -}}
+{{- $cid := "" -}}
+{{- if regexMatch "^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$" $said -}}
+	{{- $cid = $said -}}
+{{- else if regexMatch "^(Qm[1-9A-HJ-NP-Za-km-z]{6,43}|baf[a-z2-7]{9,})$" $said -}}
+	{{- $found := httpInclude (printf "/api.php?action=query&list=allpages&apnamespace=3004&apprefix=%s&aplimit=20&format=json&formatversion=2" $said) | fromJson -}}
+	{{- $names := list -}}
+	{{- range ((($found.query | default dict).allpages) | default list) -}}
+		{{- $name := printf "%s%s" (substr 0 1 $said) (trimPrefix "Release:" .title | substr 1 200 | splitList "/" | first) -}}
+		{{- if regexMatch "^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$" $name -}}
+			{{- $names = append $names $name -}}
+		{{- end -}}
+	{{- end -}}
+	{{- if eq (len (uniq $names)) 1 -}}
+		{{- $cid = first $names -}}
+	{{- end -}}
+{{- end -}}
+{{- $title := "" -}}
+{{- $say := "" -}}
+{{- $img := "" -}}
+{{- $record := "" -}}
+{{- $n := "" -}}
+{{- if $cid -}}
+	{{- $page := httpInclude (printf "/api.php?action=query&titles=Release:%s&prop=revisions&rvprop=content&rvslots=main&format=json&formatversion=2" $cid) | fromJson -}}
+	{{- $rev := first ((first (($page.query | default dict).pages | default (list dict))).revisions | default (list dict)) -}}
+	{{- $yaml := ((($rev.slots | default dict).main | default dict).content | default "") -}}
+	{{- if $yaml -}}
+		{{- $it := (splitFrontMatter (printf "---\n%s\n---\n" $yaml)).Meta | default dict -}}
+		{{- /* Its kind, as the app's catalog tells it (src/deliveries/catalog.js kindOf). */ -}}
+		{{- $type := toString ($it.release_type | default "") | lower -}}
+		{{- $file := toString ($it.file_type | default "") | lower -}}
+		{{- $kind := "other" -}}
+		{{- if or (eq $type "record") (kindIs "slice" $it.tracks) -}}{{- $kind = "record" -}}
+		{{- else if or (eq $type "track") $it.parent_release -}}{{- $kind = "track" -}}
+		{{- else if or (eq $type "video") (eq $type "blue-railroad") (eq $file "video") (hasPrefix "video/" $file) -}}{{- $kind = "video" -}}
+		{{- else if hasPrefix "image/" $file -}}{{- $kind = "image" -}}
+		{{- end -}}
+		{{- $title = toString ($it.title | default "") | trim -}}
+		{{- $who := list -}}
+		{{- range ($it.performers | default list) -}}{{- $who = append $who (toString .) -}}{{- end -}}
+		{{- $whoSaid := "" -}}
+		{{- if gt (len $who) 4 -}}{{- $whoSaid = printf "%s and %d more" (join ", " (slice $who 0 4)) (sub (len $who) 4) -}}
+		{{- else if gt (len $who) 1 -}}{{- $whoSaid = printf "%s and %s" (join ", " (initial $who)) (last $who) -}}
+		{{- else if $who -}}{{- $whoSaid = first $who -}}
+		{{- end -}}
+		{{- $venue := toString ($it.venue | default "") | trim -}}
+		{{- if eq $kind "video" -}}
+			{{- $say = "A video" -}}
+			{{- if $whoSaid -}}{{- $say = printf "%s of %s" $say $whoSaid -}}{{- end -}}
+			{{- if $venue -}}{{- $say = printf "%s at %s" $say $venue -}}{{- end -}}
+			{{- $say = printf "%s. Watch it on Rabbithole, then follow the pickers in it from song to song." $say -}}
+			{{- $thumb := toString ($it.thumbnail | default "") | trimPrefix "File:" | trim -}}
+			{{- $still := toString ((($it.transcode | default dict).poster) | default "") | trim -}}
+			{{- if $thumb -}}
+				{{- $img = printf "%s/wiki/Special:FilePath/%s?width=1200" $site (urlquery (replace " " "_" $thumb)) -}}
+			{{- else if regexMatch "^[A-Za-z0-9._-]+$" $still -}}
+				{{- $img = printf "%s/ipfs/%s/%s" $gateway $cid $still -}}
+			{{- end -}}
+		{{- else if eq $kind "record" -}}
+			{{- $record = $cid -}}
+			{{- $say = printf "A record of %d songs. Play it whole on Rabbithole, then follow the pickers on it from song to song." (len ($it.tracks | default list)) -}}
+		{{- else if eq $kind "image" -}}
+			{{- $img = printf "%s/ipfs/%s" $gateway $cid -}}
+			{{- $say = "A picture, on Rabbithole." -}}
+		{{- else -}}
+			{{- $parent := toString ($it.parent_release | default "") | trim -}}
+			{{- if regexMatch "^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$" $parent -}}{{- $record = $parent -}}{{- end -}}
+			{{- $n = toString ($it.track_number | default "") -}}
+			{{- $say = "Play it on Rabbithole, then follow the pickers on it from song to song." -}}
+			{{- if $whoSaid -}}{{- $say = printf "With %s. %s" $whoSaid $say -}}{{- end -}}
+		{{- end -}}
+	{{- end -}}
+{{- end -}}
+{{- if $record -}}
+	{{- $back := httpInclude (printf "/api.php?action=query&list=backlinks&bltitle=Release:%s&blnamespace=0&bllimit=5&format=json&formatversion=2" $record) | fromJson -}}
+	{{- $article := (first ((($back.query | default dict).backlinks) | default (list dict))).title | default "" -}}
+	{{- if $article -}}
+		{{- if and $n (regexMatch "^[0-9]+$" $n) (ne $record $cid) -}}
+			{{- $say = printf "Track %s of %s. %s" $n $article $say -}}
+		{{- else if ne $record $cid -}}
+			{{- $say = printf "From %s. %s" $article $say -}}
+		{{- end -}}
+		{{- $pics := httpInclude (printf "/api.php?action=query&titles=%s&generator=images&gimlimit=50&prop=imageinfo&iiprop=url&iiurlwidth=1200&format=json&formatversion=2" (urlquery $article)) | fromJson -}}
+		{{- $faces := dict -}}
+		{{- range ((($pics.query | default dict).pages) | default list) -}}
+			{{- $ii := first (.imageinfo | default (list dict)) -}}
+			{{- $url := $ii.thumburl | default $ii.url | default "" -}}
+			{{- if and $url (not (regexMatch "(?i)Instrument-icon-" .title)) -}}{{- $_ := set $faces .title $url -}}{{- end -}}
+		{{- end -}}
+		{{- if $faces -}}{{- $img = get $faces (first (sortAlpha (keys $faces))) -}}{{- end -}}
+	{{- end -}}
+{{- end -}}
+{{- if $title -}}
+	{{- $kindOfCard := "summary_large_image" -}}
+	{{- $pic := $img -}}
+	{{- if not $pic -}}
+		{{- $kindOfCard = "summary" -}}
+		{{- $pic = printf "%s/rabbithole/icons/icon-512.png" $site -}}
+	{{- end -}}
+	{{- $here := printf "%s%s" $site .OriginalReq.URL.RequestURI -}}
+	{{- $title = $title | trunc 200 -}}
+	{{- $head := printf `<title>%s · Rabbithole</title>
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Rabbithole, on PickiPedia">
+    <meta property="og:title" content="%s">
+    <meta property="og:description" content="%s">
+    <meta property="og:url" content="%s">
+    <meta property="og:image" content="%s">
+    <meta property="og:image:alt" content="%s">
+    <meta name="twitter:card" content="%s">
+    <meta name="twitter:title" content="%s">
+    <meta name="twitter:description" content="%s">
+    <meta name="twitter:image" content="%s">` (html $title) (html $title) (html $say) (html $here) (html $pic) (html $title) (html $kindOfCard) (html $title) (html $say) (html $pic) -}}
+	{{- $desc := printf `<meta name="description" content="%s">` (html $say) -}}
+	{{- readFile "index.html" | replace "<title>Rabbithole</title>" $head | replace `<meta name="description" content="Discover music by connections, not algorithms.">` $desc -}}
+{{- else -}}
+	{{- readFile "index.html" -}}
+{{- end -}}
