@@ -299,7 +299,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 	/** The bacon graph for the song on now, or its soloist; false where the graph has no such song. */
 	function bacon( song, solo = null, { inPlace = false } = {} ) {
 		const cid = song && song._trackCid;
-		const to = baconAddress( cid, solo, { held: !! song && song._held !== false } );
+		const to = baconAddress( cid, solo, { held: !! song && song._held !== false, night: song && song._night } );
 		if ( ! to || unheld.value === cid ) {
 			return false;
 		}
@@ -323,7 +323,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 			cardOf( solo, wiki.parsePage ).then( ( { title } ) => {
 				const v = view.value;
 				if ( title && title !== solo && v.kind === 'graph' && v.traverse && v.card === solo && v.cid === cid && v.to === to ) {
-					view.value = Object.assign( {}, v, { to: baconAddress( cid, title, { held: !! song && song._held !== false } ) } );
+					view.value = Object.assign( {}, v, { to: baconAddress( cid, title, { held: !! song && song._held !== false, night: song && song._night } ) } );
 				}
 			} );
 		}
@@ -380,7 +380,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 		} else {
 			// A tape the graph draws no night of: whoever is known on it, in their own graph (traverse.js tapeGraph).
 			const one = song._held === false ? Object.keys( song.ensemble || {} )[ 0 ] : null;
-			openGraph( frameSrc( GRAPH_PATH + ( one ? baconAddress( song._trackCid, one, { held: false } ) : baconAddress( song._trackCid ) ) ) );
+			openGraph( frameSrc( GRAPH_PATH + ( one ? baconAddress( song._trackCid, one, { held: false } ) : baconAddress( song._trackCid, null, { night: song._night } ) ) ) );
 		}
 	}
 

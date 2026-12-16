@@ -183,25 +183,61 @@ export function metadataTitleOf( item, file ) {
 }
 
 /**
- * Who the bacon graph says is on a tape: {name: [what the source wrote
- * they played]}, an empty list where it wrote nothing, which is most of
- * the time -- a taper names the band, seldom the instruments. Null where
- * the graph does not hold the tape. Pure.
+ * A tape's night in the bacon graph: the rows of its file's music that are that night, the tape's own first. One
+ * night is one piece, however many tapers taped it: every show of the same band on the same date is folded into one
+ * (pickipedia's assets/connectome/connectome-core.js pieces()), so each of them is here. Where the file has no row of
+ * the tape itself, its night is found by the band and the date archive.org gives it: a tape is left out of the file
+ * when every line it would draw, another tape of its night draws already. [] where the graph draws no night of it.
+ * Pure.
  *
  * @param {Object} graph graph.json (pickipedia's tools/connectome_graph.py).
  * @param {string} item
+ * @param {Object} [tape] What archive.org says of the tape.
+ * @param {string} [tape.artist] Its creator, as the graph's file names a tape's band.
+ * @param {string} [tape.date] Its date.
+ * @return {Array<number>}
+ */
+export function nightOf( graph, item, { artist = '', date = '' } = {} ) {
+	const music = ( graph && graph.music ) || [];
+	const at = music.findIndex( ( m ) => m && m[ 0 ] === 'lma:' + item );
+	const own = at >= 0 ? music[ at ] : null;
+	const by = own ? own[ 2 ] : artist;
+	const day = own ? own[ 3 ] : date;
+	const others = ( ! own || own[ 1 ] === 'show' ) && by && day ?
+		music.flatMap( ( m, i ) => ( i !== at && m && m[ 1 ] === 'show' && m[ 2 ] === by && m[ 3 ] === day ? [ i ] : [] ) ) :
+		[];
+	return own ? [ at, ...others ] : others;
+}
+
+/**
+ * Who the bacon graph says is on a tape: {name: [what the source wrote
+ * they played]}, an empty list where it wrote nothing, which is most of
+ * the time -- a taper names the band, seldom the instruments. Everybody on
+ * its night, from every taper's notes (nightOf), as the graph draws the
+ * night: one taper names the band, another only who sat in (Justin,
+ * #connectome, 16 Dec 2026, 05:57Z, of Billy Strings at Edgefield, 12 Aug
+ * 2022: "it only shows Billy and Sam in the ensemble, but it shows Jarrod
+ * and Royal on the graph"). Null where the graph draws no night of the
+ * tape. Pure.
+ *
+ * @param {Object} graph graph.json (pickipedia's tools/connectome_graph.py).
+ * @param {string} item
+ * @param {Object} [tape] nightOf's.
  * @return {?Object}
  */
-export function castOf( graph, item ) {
-	const at = ( ( graph && graph.music ) || [] ).findIndex( ( m ) => m && m[ 0 ] === 'lma:' + item );
-	if ( at < 0 ) {
+export function castOf( graph, item, tape = {} ) {
+	const night = nightOf( graph, item, tape );
+	if ( ! night.length ) {
 		return null;
 	}
 	const ensemble = {};
-	for ( const [ who, roles ] of ( graph.cast && graph.cast[ at ] ) || [] ) {
-		const name = graph.people && graph.people[ who ] && graph.people[ who ][ 0 ];
-		if ( name ) {
-			ensemble[ name ] = String( roles || '' ).split( /[,;]/ ).map( ( r ) => r.trim() ).filter( Boolean );
+	for ( const at of night ) {
+		for ( const [ who, roles ] of ( graph.cast && graph.cast[ at ] ) || [] ) {
+			const name = graph.people && graph.people[ who ] && graph.people[ who ][ 0 ];
+			if ( name ) {
+				const said = String( roles || '' ).split( /[,;]/ ).map( ( r ) => r.trim() ).filter( Boolean );
+				ensemble[ name ] = [ ...new Set( [ ...( ensemble[ name ] || [] ), ...said ] ) ];
+			}
 		}
 	}
 	return ensemble;
@@ -326,7 +362,8 @@ export async function loadArchiveTrack( name, { signal } = {} ) {
 	// A tape the graph draws no night of -- one picker known on it makes no line -- says who is on it in the songs'
 	// index all the same (Justin, #connectome, 16 Dec 2026, 05:53Z, of Grahame Lesh and Friends' Terrapin, found by
 	// the search: "it doesn't show me a bacon graph").
-	const drawn = castOf( graph, item );
+	const night = nightOf( graph, item, { artist: one( tape.creator ), date: one( tape.date ) } );
+	const drawn = castOf( graph, item, { artist: one( tape.creator ), date: one( tape.date ) } );
 	const cast = drawn || ( told ? null : castInIndex( await songIndex(), item ) );
 	return {
 		title: metadata.title || track.title,
@@ -358,6 +395,8 @@ export async function loadArchiveTrack( name, { signal } = {} ) {
 		_unverified: ! told,
 		/** Whether the graph draws this tape's night: where it doesn't, bacon graphs show who is on it (traverse.js tapeGraph). */
 		_held: !! drawn,
+		/** The graph's own name for the tape's night, as `?m=` takes it: this tape's, or another of its night's (nightOf). */
+		_night: night.length ? graph.music[ night[ 0 ] ][ 0 ] : null,
 		_record: one( tape.date ),
 		_studio: [ one( tape.venue ), one( tape.coverage ) ].filter( Boolean ).join( ', ' ),
 		_sessionType: 'archive.org',

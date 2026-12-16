@@ -79,9 +79,11 @@ export const TRAVERSE_MODES = [ 'bacon', 'off', 'pages' ];
  * @param {?string} solo Who is taking it, if anybody.
  * @param {Object} [how]
  * @param {boolean} [how.held] For a song of a tape: whether the graph draws the tape's night (the track's `_held`).
+ * @param {?string} [how.night] For a song of a tape: the graph's name for its night (the track's `_night`), where
+ *     it is another tape's: the graph's file leaves out a tape whose every line another tape of its night draws.
  * @return {?string} The graph's address, or null with no track.
  */
-export function baconAddress( cid, solo = null, { held = true } = {} ) {
+export function baconAddress( cid, solo = null, { held = true, night = null } = {} ) {
 	if ( ! cid ) {
 		return null;
 	}
@@ -91,7 +93,7 @@ export function baconAddress( cid, solo = null, { held = true } = {} ) {
 		if ( ! held ) {
 			return solo ? '?' + new URLSearchParams( { p: solo } ) : null;
 		}
-		return '?' + new URLSearchParams( { m: 'lma:' + archiveParts( cid ).item } );
+		return '?' + new URLSearchParams( { m: night || 'lma:' + archiveParts( cid ).item } );
 	}
 	if ( isVideo( cid ) ) {
 		// A video is no cut of a record: the graph has it as a night, where it has two pickers or more
