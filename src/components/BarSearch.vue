@@ -1,0 +1,259 @@
+<script setup>
+/*
+ * The search box in the bar: a song, a picker, a show or a record, by name.
+ *
+ * Justin, #connectome, 16 Dec 2026, 03:10Z: "if I'm listening on rabbithole,
+ * and I suddenly have a hankering for Terrapin Station ... how can I reliably
+ * find it in order to chase there? Maybe we need a search box." And 03:51Z:
+ * "yes want it." So a song found here can be played now, or chased to from
+ * what is playing; a picker, a show or a record opens its bacon graph in the
+ * pane, where its own play chip is. What it searches is wiki/search.js's.
+ *
+ * It stands at the bar's far end, before the three ways home: my pick, since
+ * the middle is the Oracle's name and the near end the rocker. On a narrow
+ * bar it is a magnifier that opens the box. The answers hang under the bar
+ * while they're wanted, and go the moment one is taken, Esc, or a press
+ * anywhere else.
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { baconGraph, settleArchive } from '../wiki/archive.js';
+import { find, songIndex } from '../wiki/search.js';
+import { playWay, queueTrail, trailToTrack } from '../wiki/queue.js';
+import { useLayoutStore } from '../stores/layout.js';
+import { usePaneStore } from '../stores/pane.js';
+import { useSongStore } from '../stores/song.js';
+
+const layout = useLayoutStore();
+const pane = usePaneStore();
+const songs = useSongStore();
+
+const typed = ref( '' );
+const open = ref( false );
+const data = ref( null );
+const loading = ref( false );
+const said = ref( {} );
+const box = ref( null );
+const input = ref( null );
+
+const results = computed( () => ( data.value ? find( typed.value, data.value ) : [] ) );
+const playing = computed( () => !! songs.current );
+
+async function load() {
+	if ( data.value || loading.value ) {
+		return;
+	}
+	loading.value = true;
+	try {
+		const [ graph, index ] = await Promise.all( [ baconGraph(), songIndex() ] );
+		data.value = { graph, index };
+	} finally {
+		loading.value = false;
+	}
+}
+
+function show() {
+	open.value = true;
+	load();
+	nextTick( () => input.value && input.value.focus() );
+}
+
+function close() {
+	open.value = false;
+	said.value = {};
+}
+
+const keyOf = ( r, i ) => r.kind + '|' + i + '|' + ( r.play || r.key || r.title );
+
+function sayFor( key ) {
+	return ( message ) => {
+		said.value = { ...said.value, [ key ]: message };
+	};
+}
+
+/** A song, now: the player's own wait shows while it comes (playWay). */
+async function play( r, key ) {
+	sayFor( key )( 'starting…' );
+	const done = await playWay( [ { play: r.play, song: r.song } ] );
+	if ( done ) {
+		close();
+	} else {
+		sayFor( key )( 'that one would not play' );
+	}
+}
+
+/** A rabbithole from what is playing to this song, queued behind it (queue.js queueTrail). */
+async function chase( r, key ) {
+	const say = sayFor( key );
+	let target = r.play;
+	if ( r.song ) {
+		say( 'finding the song…' );
+		try {
+			target = await settleArchive( r.play, { song: r.song } );
+		} catch ( err ) {
+			say( 'archive.org did not answer' );
+			return;
+		}
+	}
+	// What came of it stays in the row ("2 hops, 3 queued"), until the box is put away.
+	if ( r.cast ) {
+		await queueTrail( target, say, { place: Object.fromEntries( r.cast.map( ( n ) => [ n, [] ] ) ), name: r.title } );
+	} else {
+		await trailToTrack( target, say );
+	}
+}
+
+/** A picker, a show or a record: its bacon graph, in the pane. Going somewhere yourself ends traverse mode. */
+function go( r ) {
+	layout.stopTraversing();
+	pane.openGraph( '/bacon?' + ( r.kind === 'picker' ? 'p=' + encodeURIComponent( r.title ) : 'm=' + encodeURIComponent( r.key ) ),
+		{}, { step: true } );
+	close();
+}
+
+function onEnter() {
+	const r = results.value[ 0 ];
+	if ( r ) {
+		( r.kind === 'song' ? play( r, keyOf( r, 0 ) ) : go( r ) );
+	}
+}
+
+function onOutside( e ) {
+	if ( open.value && box.value && ! box.value.contains( e.target ) ) {
+		close();
+	}
+}
+onMounted( () => document.addEventListener( 'pointerdown', onOutside, true ) );
+onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, true ) );
+
+const KIND = { song: 'song', picker: 'picker', show: 'show', record: 'record' };
+function lineOf( r ) {
+	if ( r.kind === 'picker' ) {
+		return '';
+	}
+	return [ r.by, r.date, r.place ].filter( Boolean ).join( ' · ' );
+}
+</script>
+
+<template>
+	<div ref="box" class="rh-search" :class="{ open }" @keydown.esc="close">
+		<button v-if="! open" type="button" class="rh-bar-btn rh-search-btn" title="Find a song, a picker, a show or a record"
+			aria-label="Search songs, pickers, shows and records" @click="show">
+			<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="6.5" cy="6.5" r="4.5" /><path d="M10 10l4.5 4.5" /></svg>
+			<span class="rh-search-word">Search</span>
+		</button>
+		<input v-else ref="input" v-model="typed" class="rh-search-input" type="search" placeholder="A song, picker, show…"
+			aria-label="Search songs, pickers, shows and records" autocomplete="off" spellcheck="false"
+			@keydown.enter.prevent="onEnter">
+		<div v-if="open && typed.trim()" class="rh-search-results" role="listbox">
+			<p v-if="loading" class="rh-search-note">reading the songs…</p>
+			<p v-else-if="! results.length" class="rh-search-note">Nothing by that name in the bacon graphs.</p>
+			<div v-for="( r, i ) in results" :key="keyOf( r, i )" class="rh-search-row" :class="'k-' + r.kind" role="option">
+				<span class="rh-search-kind">{{ KIND[ r.kind ] }}</span>
+				<span class="rh-search-what">
+					<span class="rh-search-title">{{ r.title }}</span>
+					<span v-if="lineOf( r )" class="rh-search-line">{{ lineOf( r ) }}</span>
+					<span v-if="said[ keyOf( r, i ) ]" class="rh-search-said">{{ said[ keyOf( r, i ) ] }}</span>
+				</span>
+				<span class="rh-search-acts">
+					<template v-if="r.kind === 'song'">
+						<button type="button" class="rh-search-act play" title="Play it now" @click="play( r, keyOf( r, i ) )">▶ Play</button>
+						<button v-if="playing" type="button" class="rh-search-act"
+							title="Chase to here: a rabbithole from what is playing to this song, by the pickers between"
+							@click="chase( r, keyOf( r, i ) )">Chase to here</button>
+					</template>
+					<button v-else type="button" class="rh-search-act" title="Its bacon graph, in the pane" @click="go( r )">Graph</button>
+				</span>
+			</div>
+		</div>
+	</div>
+</template>
+
+<style>
+.rh-search {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 0 1 auto;
+	min-width: 0;
+}
+.rh-search-btn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.rh-search-btn { gap: 5px; }
+.rh-search-input {
+	width: 15rem;
+	max-width: 46vw;
+	height: 24px;
+	box-sizing: border-box;
+	padding: 0 8px;
+	border: 1px solid rgba( 255, 255, 255, 0.7 );
+	border-radius: 4px;
+	background: #fff;
+	color: #222;
+	font: inherit;
+	font-size: 13px;
+}
+.rh-search.open { z-index: 3; }
+/* Under the bar, from the window's right edge: the box itself may sit anywhere along the bar's far end, and on a
+   phone the answers take the window's width. */
+.rh-search-results {
+	position: fixed;
+	top: calc( var( --rh-bar, 34px ) + 6px );
+	right: 8px;
+	z-index: 400;
+	width: min( 34rem, calc( 100vw - 16px ) );
+	max-height: min( 70vh, 34rem );
+	overflow-y: auto;
+	background: #fffdf8;
+	color: #2b1d12;
+	border: 1px solid #cbbba9;
+	border-radius: 6px;
+	box-shadow: 0 6px 22px rgba( 0, 0, 0, 0.28 );
+	font-size: 13px;
+	text-align: left;
+}
+.rh-search-note { margin: 0; padding: 10px 12px; color: #6b4f3a; }
+.rh-search-row {
+	display: grid;
+	grid-template-columns: 3.6rem minmax( 0, 1fr ) auto;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 10px;
+	border-top: 1px solid #efe6da;
+}
+.rh-search-row:first-of-type { border-top: 0; }
+.rh-search-kind { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: #8a7360; }
+.rh-search-what { display: flex; flex-direction: column; min-width: 0; }
+.rh-search-title { font-weight: 600; overflow-wrap: anywhere; }
+.rh-search-line, .rh-search-said { font-size: 11.5px; color: #6b4f3a; overflow-wrap: anywhere; }
+.rh-search-said { color: #2f5d8c; }
+.rh-search-acts { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.rh-search-act {
+	padding: 3px 8px;
+	border: 1px solid #b9a58f;
+	border-radius: 4px;
+	background: #fff;
+	color: #2b1d12;
+	font: inherit;
+	font-size: 12px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.rh-search-act:hover { background: #f3ece2; }
+.rh-search-act.play { border-color: #4a7c59; color: #2d5016; }
+/* Night (night.js puts rh-night on the page): the answers in the night's own inks. */
+.rh-night .rh-search-results { background: #1d1a17; color: #eadfce; border-color: #4a3d31; }
+.rh-night .rh-search-row { border-top-color: #2e2721; }
+.rh-night .rh-search-line, .rh-night .rh-search-note, .rh-night .rh-search-kind { color: #b9a58f; }
+.rh-night .rh-search-said { color: #8fb4dc; }
+.rh-night .rh-search-act { background: #2a241f; color: #eadfce; border-color: #5a4a3c; }
+.rh-night .rh-search-act.play { color: #9fd3a8; border-color: #4a7c59; }
+.rh-night .rh-search-input { background: #2a241f; color: #eadfce; }
+/* A narrow bar: the magnifier alone. */
+@media ( max-width: 760px ) {
+	.rh-search-word { display: none; }
+}
+/* A phone: the buttons go under the song, so its name has the row's width. */
+@media ( max-width: 520px ) {
+	.rh-search-row { grid-template-columns: 3rem minmax( 0, 1fr ); }
+	.rh-search-acts { grid-column: 2; justify-content: flex-start; }
+}
+</style>
