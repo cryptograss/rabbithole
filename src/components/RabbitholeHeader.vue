@@ -89,6 +89,7 @@ import { feedAddress, loginHref } from '../wiki/urls.js';
 import kevin from '../images/kevin-bacon.jpg';
 import chef from '../images/chef.png';
 import TraverseSwitch from './TraverseSwitch.vue';
+import BarSearch from './BarSearch.vue';
 
 const layout = useLayoutStore();
 const account = useAccountStore();
@@ -188,6 +189,8 @@ function onWiki( e ) {
 				@click="layout.askBar( 'faq' )">FAQ</button>
 		</span>
 		<div class="rh-bar-end">
+			<!-- A song, a picker, a show or a record by name (Justin, #connectome, 16 Dec 2026, 03:51Z): BarSearch.vue. -->
+			<BarSearch />
 			<!-- The three ways home, always: delivery-kid's front, the Oracle's, PickiPedia's. Each in the pane; the music plays on. -->
 			<nav class="rh-homes" aria-label="Front pages">
 				<a id="rh-bar-deliveries" class="rh-home rh-home-dk" :class="{ on: pane.view.kind === 'deliveries' }" :href="feedAddress()"
