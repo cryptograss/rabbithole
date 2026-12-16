@@ -435,6 +435,10 @@ export class WebampPlayer {
 		if ( ! song || ! this.state.song || song.audioFile === this.state.song.audioFile ) {
 			return;
 		}
+		// Not a note of it yet: the sound was the song before's. Left, the walk took the new one as heard the
+		// moment Webamp moved on to it, and a song skipped while it was still coming stayed in the rabbithole
+		// (Justin, #connectome, 15 Dec 2026, 23:13Z: "Reuben's never played"). The element says when it sounds.
+		this.state.sounding = false;
 		this.showSong( song );
 		// Moved on to by the rabbithole, in the middle of one: from where its music starts (api.js musicStartsOf).
 		// The song a person asked for comes this way too, once Webamp has it, and plays from its top.
