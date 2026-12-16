@@ -11,7 +11,7 @@
 import { computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 
 import { INITIAL_PARAMS, cameToListen } from './initial-params.js';
-import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts, videoGraph } from './traverse.js';
+import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts, videoGraph, tapeGraph } from './traverse.js';
 import { GRAPH_START, FEED_DOOR, QUIET_START, startAt, startsOnSong, isSongsOwnGraph, graphStartPlays, startsFolded } from './shell.js';
 import { useLayoutStore } from './stores/layout.js';
 import { useSongStore } from './stores/song.js';
@@ -134,7 +134,9 @@ function traverse( solo, { inPlace = false } = {} ) {
 		pane.openRelease( player.song._trackCid, { push: ! inPlace, music: true } );
 		return;
 	}
-	if ( layout.traverse === 'bacon' && pane.bacon( player.song, solo, { inPlace } ) ) {
+	// A song of a tape the graph draws no night of: whoever is known on it, in their own graph (traverse.js tapeGraph).
+	const seat = solo ? null : tapeGraph( layout.traverse, player.song );
+	if ( layout.traverse === 'bacon' && pane.bacon( player.song, seat ? seat.solo : solo, { inPlace } ) ) {
 		return;
 	}
 	// The music's entries in the history say so: Back onto one is coming back to it (comesBackToTheMusic).
