@@ -20,7 +20,7 @@ vi.mock( '../../src/wiki/archive.js', async ( original ) => ( {
 	},
 } ) );
 
-import { greenTapes, tapeOrder, liveFor, hasGreen } from '../../src/wiki/live.js';
+import { greenNodes, greenTapes, tapeOrder, liveFor, hasGreen } from '../../src/wiki/live.js';
 import { songOfTape } from '../../src/wiki/archive.js';
 
 // graph.json, as tools/connectome_graph.py writes it: people [name, ...], music [key, kind, artist, date, title, tier], cast by music
@@ -116,5 +116,16 @@ describe( 'a live song to play next', () => {
 		expect( await liveFor( 'Fred Kosak', how ) ).toBe( null );
 		expect( await hasGreen( 'Fred Kosak' ) ).toBe( false );
 		expect( await hasGreen( 'Billy Strings' ) ).toBe( true );
+	} );
+} );
+
+describe( 'the tapes a trail may pass through', () => {
+	// Justin, #connectome, 15 Dec 2026, 23:12Z: "even if there's no _song_ page, we can still craft a rabbithole to get there"
+	it( 'are the green tapes, each a band of its cast, named as Rabbithole names a tape whole', () => {
+		expect( greenNodes( GRAPH ) ).toEqual( {
+			'archive.org/green-one': { 'Kyle Tuttle': [], 'Billy Strings': [] },
+			'archive.org/green-two': { 'Kyle Tuttle': [], 'Harry Clark': [] },
+		} );
+		expect( greenNodes( null ) ).toEqual( {} );
 	} );
 } );

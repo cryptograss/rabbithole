@@ -59,6 +59,41 @@ export function greenTapes( graph, name ) {
 }
 
 /**
+ * Every tape a rabbithole may pass through, as places on a trail: { 'archive.org/<item>': { name: [] } }, each
+ * tape's cast by name as the graph has it, what they played not said (a taper seldom says). The green lines, as
+ * greenTapes finds a picker's. Pure.
+ *
+ * A trail to a track with no Song page goes by them (Justin, #connectome, 15 Dec 2026, 23:12Z: "even if there's
+ * no _song_ page, we can still craft a rabbithole to get there"), and so does one from a tape playing now.
+ *
+ * @param {Object} graph graph.json.
+ * @return {Object} A band per tape, keyed as Rabbithole names a tape whole.
+ */
+export function greenNodes( graph ) {
+	const out = {};
+	if ( ! graph || ! Array.isArray( graph.music ) || ! Array.isArray( graph.people ) ) {
+		return out;
+	}
+	graph.music.forEach( ( row, at ) => {
+		const tape = row && row[ 1 ] === 'show' && row[ 5 ] === PERMANENT ? /^lma:(.+)$/.exec( String( row[ 0 ] || '' ) ) : null;
+		if ( ! tape ) {
+			return;
+		}
+		const band = {};
+		for ( const c of ( graph.cast && graph.cast[ at ] ) || [] ) {
+			const name = c && graph.people[ c[ 0 ] ] && graph.people[ c[ 0 ] ][ 0 ];
+			if ( name ) {
+				band[ name ] = [];
+			}
+		}
+		if ( Object.keys( band ).length ) {
+			out[ archiveName( tape[ 1 ] ) ] = band;
+		}
+	} );
+	return out;
+}
+
+/**
  * The order to try a picker's tapes in: the ones this rabbithole has heard
  * nothing of first, then the ones it has, each lot shuffled -- a rabbithole
  * is not a running order, and one tape is not a rabbithole. Pure.

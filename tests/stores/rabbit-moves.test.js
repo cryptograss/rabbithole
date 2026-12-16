@@ -89,6 +89,7 @@ function world( { ready = [ AUGUST, PAINT, JIG, REUBEN ], plays } = {} ) {
 			queue.push( cid );
 			return true;
 		} ),
+		playCid: vi.fn( async () => ( {} ) ),
 	};
 	return {
 		queue,
@@ -455,6 +456,23 @@ describe( 'the rabbit, automatic and specified', () => {
 		expect( picker.moved.warp ).toBe( false );
 		expect( picker.moved.with ).toBe( 'Harry Clark' );
 		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( TAPE, { name: 'Harry Clark', instrument: null, why: 'chase' } );
+	} );
+
+	// Justin, #connectome, 15 Dec 2026, 23:12Z: a picker's bacon graph needs a play button
+	it( 'the play button on a picker\'s graph plays their music at once, ahead of anything queued, the walk saying how', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ], 'Cory Walker': [ "Song:Barlow's Jig" ] } } );
+		globalThis.__graph.band = { "Song:Barlow's Jig": { 'Cory Walker': [ 'banjo' ] } };
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		w.queue.push( REUBEN );                                       // a person's own pick, queued
+		await picker.chase( 'Cory Walker', null, { now: true } );
+		await settle();
+		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( JIG, { play: true } );
+		expect( w.queue ).toEqual( [ REUBEN ] );                     // left where it was
+		expect( picker.mode ).toBe( 'chase' );
+		expect( picker.following ).toBe( 'Cory Walker' );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( JIG, { name: 'Cory Walker', instrument: 'banjo', why: 'warp' } );
+		expect( picker.moved.warp ).toBe( true );
 	} );
 
 	it( 'a picker on the song on now is a plain chase: no word is needed', async () => {

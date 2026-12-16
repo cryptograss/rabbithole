@@ -16,6 +16,7 @@ import { runningOrderFrom } from '../record-order.js';
 import { playlistFrom } from '../playlist-order.js';
 import * as wiki from '../wiki/api.js';
 import { DEFAULT_TRACK, defaultColorScheme } from '../wiki/demo-songs.js';
+import { isArchiveTrack, wholeTape } from '../wiki/archive.js';
 import { soundcheck } from '../soundcheck.js';
 import { usePlayerStore } from './player.js';
 import { QUIET_START } from '../shell.js';
@@ -65,6 +66,12 @@ export const useSongStore = defineStore( 'song', () => {
 	const recordParam = INITIAL_PARAMS.get( 'record' );
 	/** ?tracks=<name>|<name>|…: a playlist made somewhere else, played in the order given (playlist-order.js). */
 	const tracksParam = INITIAL_PARAMS.get( 'tracks' );
+	/**
+	 * ?rabbit=<picker>: a picker's music, the rabbit on them, from a play button on their bacon graph where the
+	 * graph is not inside Rabbithole (Justin, #connectome, 15 Dec 2026, 23:12Z). Nothing loads for itself: the
+	 * chase plays their first song (App.vue, stores/picker.js chase).
+	 */
+	const rabbitParam = INITIAL_PARAMS.get( 'rabbit' );
 	/** The record's tracks, or the playlist's songs, still to line up once the player stands. */
 	const recordRest = ref( [] );
 	/** Why each of them follows the one before it, as the walk says it: next on the record, or queued next. */
@@ -207,7 +214,7 @@ export const useSongStore = defineStore( 'song', () => {
 
 	/** Load the track named in the URL, or the default song. */
 	async function boot() {
-		if ( QUIET_START && ! trackParam && ! recordParam && ! tracksParam ) {
+		if ( ( QUIET_START || rabbitParam ) && ! trackParam && ! recordParam && ! tracksParam ) {
 			// Come by /bacon, or to the deliveries, with no track named (shell.js): nothing stands until something is asked for.
 			chartedList();
 			await settleRelease();
@@ -264,6 +271,9 @@ export const useSongStore = defineStore( 'song', () => {
 	 * queueRecordRest, since Webamp's playlist exists only once it stands.
 	 */
 	async function bootRecord() {
+		if ( isArchiveTrack( recordParam ) ) {
+			return bootTape();
+		}
 		const { cid } = await wiki.resolveTrack( recordParam );
 		const record = await wiki.loadAlbum( cid );
 		if ( ! record ) {
@@ -284,6 +294,28 @@ export const useSongStore = defineStore( 'song', () => {
 	}
 
 	/**
+	 * ?record=archive.org/<item>: a show's tape played whole, from the top, or from the song of it a reload names
+	 * (Justin, #connectome, 15 Dec 2026, 23:12Z: a show's bacon graph needs a play button). Each song after the
+	 * first follows as the next that night, whoever is on it.
+	 */
+	async function bootTape() {
+		const order = await wholeTape( recordParam );
+		const at = trackParam ? order.indexOf( trackParam ) : -1;
+		const from = at > 0 ? order.slice( at ) : order;
+		restWhy = 'show';
+		for ( let i = 0; i < from.length; i++ ) {
+			try {
+				const song = await fetchTrack( from[ i ] );
+				recordRest.value = from.slice( i + 1 );
+				return song;
+			} catch ( err ) {
+				console.warn( 'Skipping a song of the tape that will not load:', from[ i ], err );
+			}
+		}
+		throw new Error( 'Nothing on this tape will play: ' + recordParam );
+	}
+
+	/**
 	 * The playlist ?tracks= names: its first song that will load to start with; the rest wait in
 	 * recordRest for queueRecordRest, as a record's do. Every song of it plays whatever its state:
 	 * somebody put each one on the list by name, as ?track= names one (handedFrom, above).
@@ -297,8 +329,10 @@ export const useSongStore = defineStore( 'song', () => {
 				const song = await fetchTrack( cid );
 				song._alias = alias;
 				recordRest.value = order.slice( i + 1 );
-				// Each was queued after the one before it by the person who made the list.
-				restWhy = 'next';
+				// Each was queued after the one before it by the person who made the list; or, a record played whole
+				// from its bacon graph (&whole=record), each is the next on the record, whoever is on it (Justin,
+				// #connectome, 15 Dec 2026, 23:12Z: full records "that are anthologies").
+				restWhy = INITIAL_PARAMS.get( 'whole' ) === 'record' ? 'record' : 'next';
 				return song;
 			} catch ( err ) {
 				console.warn( 'Skipping a song of the playlist that will not load:', order[ i ], err );

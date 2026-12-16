@@ -210,6 +210,35 @@ export function findTrail( graph, from, to, options = {} ) {
 }
 
 /**
+ * The graph with more places in it: each a band, { name: [instruments] }, keyed by whatever names it -- a tape on
+ * archive.org named whole, a track that has no Song page (Justin, #connectome, 15 Dec 2026, 23:12Z: "even if
+ * there's no _song_ page, we can still craft a rabbithole to get there"). A key the graph has already is
+ * the graph's own, and stays as it is. Pure: the graph is not changed, a new one comes back.
+ *
+ * @param {Object} graph From buildGraph().
+ * @param {Object} places { key: band }.
+ * @return {Object} { band, plays, records }, with the places in band and in each of their people's plays.
+ */
+export function widened( graph, places ) {
+	const band = Object.assign( {}, graph.band );
+	const plays = {};
+	for ( const [ name, songs ] of Object.entries( graph.plays || {} ) ) {
+		plays[ name ] = songs.slice();
+	}
+	for ( const [ key, cast ] of Object.entries( places || {} ) ) {
+		if ( band[ key ] || ! cast || ! Object.keys( cast ).length ) {
+			continue;
+		}
+		band[ key ] = cast;
+		for ( const name of Object.keys( cast ) ) {
+			plays[ name ] = plays[ name ] || [];
+			plays[ name ].push( key );
+		}
+	}
+	return { band, plays, records: graph.records || {} };
+}
+
+/**
  * The songs a trail passes through, in playing order.
  *
  * @param {string} from The song the trail starts at.

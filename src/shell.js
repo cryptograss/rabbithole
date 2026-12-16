@@ -70,7 +70,7 @@ export const QUIET_START = GRAPH_START || FEED_START;
 export const PANE_KEYS = [ 'page', 'feed', 'v' ];
 
 /** What in an address is the shell's own, and not the graph's. `page` is the graph's at /bacon: a page's own graph. */
-export const SHELL_KEYS = [ 'track', 'tracks', 'record', 'play', 'layout', 'enc', 'action', 'webaudio', 'rhdiag', 'soundcheck' ];
+export const SHELL_KEYS = [ 'track', 'tracks', 'record', 'rabbit', 'whole', 'play', 'layout', 'enc', 'action', 'webaudio', 'rhdiag', 'soundcheck' ];
 /** What the frame's own address carries to say it is hosted: never part of the shell's. */
 const FRAME_KEYS = [ 'host', 'shell', 'steer', 'bar', 'again' ];
 

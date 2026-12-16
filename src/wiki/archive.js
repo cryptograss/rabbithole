@@ -152,6 +152,25 @@ export function songOfTape( tracks, { song = null, choose = ( list ) => list[ Ma
 	return choose( songs.length ? songs : tracks );
 }
 
+/**
+ * A tape played whole, from the top: every song of it in running order, less what is only between songs and
+ * short -- the tuning, the crowd, the introductions, under two minutes -- which is no place for a rabbithole to
+ * stand (Justin, #connectome, 15 Dec 2026, 23:12Z: "If I click on the show, I go to its bacon graph! ... But
+ * again, no play button. Needs one."). A long one stays: a seven-minute "Banter / Old Joe Clark" is a song. Pure.
+ *
+ * @param {Array} tracks tracksOf's.
+ * @return {Array} The same tracks, in order, the short ones between songs left out.
+ */
+export function tapeSongs( tracks ) {
+	return ( tracks || [] ).filter( ( t ) => ! ( BETWEEN.test( t.title ) && t.seconds < 120 ) );
+}
+
+/** The names of a tape's songs, played whole (tapeSongs), in running order. */
+export async function wholeTape( name, how = {} ) {
+	const { item } = archiveParts( name );
+	return tapeSongs( tracksOf( await archiveItem( item, how ) ) ).map( ( t ) => archiveName( item, t.file ) );
+}
+
 /** Where a file of an item is. Pure. */
 export function downloadUrl( item, file ) {
 	return 'https://archive.org/download/' + encodeURIComponent( item ) + '/' + file.split( '/' ).map( encodeURIComponent ).join( '/' );

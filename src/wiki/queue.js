@@ -14,9 +14,10 @@
 
 import { watch } from 'vue';
 
-import { buildGraph, findTrail, trailSongs } from '../trail.js';
+import { buildGraph, findTrail, trailSongs, widened } from '../trail.js';
 import * as wiki from './api.js';
-import { archiveTitle, isArchiveTrack, settleArchive } from './archive.js';
+import { archiveItem, archiveName, archiveParts, archiveTitle, baconGraph, isArchiveTrack, settleArchive, songOfTape, tracksOf, wholeTape } from './archive.js';
+import { greenNodes } from './live.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
@@ -173,6 +174,9 @@ function playerStands() {
 	} );
 }
 
+/** How many songs one press may line up, a tape played whole being many: a long night is thirty. */
+const WHOLE_CAP = 60;
+
 /**
  * "Play this rabbithole": the songs along a way the reader clicked through
  * the bacon graph, played in the order walked (Justin, #rabbithole, 1 Dec
@@ -185,10 +189,18 @@ function playerStands() {
  * pick stands aside, as for a trail. A song that will not load is passed
  * over: the way goes on without it.
  *
- * @param {Array<{play: string, song: ?string, via: ?Object}>} plays walk.js drawerDoes's `way`.
+ * A show or a record played whole comes the same way (Justin, #connectome, 15 Dec 2026, 23:12Z: a play button on
+ * a show's bacon graph, and full records "that are anthologies and might not have a common picker from one track
+ * to the next"): its tracks in running order, a tape named `whole` being every song of it (archive.js wholeTape),
+ * and each after the first joined to the one before by `why`, the record or the night, not by a picker.
+ *
+ * @param {Array<{play: string, song: ?string, via: ?Object, whole: ?boolean}>} plays walk.js drawerDoes's `way`.
+ * @param {Object} [how]
+ * @param {?string} [how.why] What joins each song to the one before it, played whole: 'record' or 'show'
+ *   (walk.js WHOLE_WHY); without it, the way walked ('trail').
  * @return {Promise<?{played: string, queued: number}>} Null when none of it would play.
  */
-export async function playWay( plays ) {
+export async function playWay( plays, { why = null } = {} ) {
 	const songs = useSongStore();
 	const walk = useWalkStore();
 	const names = [];
@@ -208,7 +220,19 @@ export async function playWay( plays ) {
 	};
 	try {
 		for ( const step of plays || [] ) {
-			await one( step );
+			if ( step && step.whole && isArchiveTrack( step.play ) && ! archiveParts( step.play ).file ) {
+				let songsOf = [];
+				try {
+					songsOf = await wholeTape( step.play );
+				} catch ( err ) {
+					console.warn( 'Passing over a tape that archive.org will not list:', step.play, err );
+				}
+				for ( const name of songsOf.slice( 0, WHOLE_CAP - names.length ) ) {
+					await one( { play: name, song: null, via: step.via } );
+				}
+			} else if ( names.length < WHOLE_CAP ) {
+				await one( step );
+			}
 		}
 	} finally {
 		songs.wayComing = false;
@@ -237,7 +261,7 @@ export async function playWay( plays ) {
 				first = cid;
 			} else {
 				usePickerStore().giveWay();
-				walk.mark( cid, { ...( step.via || {} ), why: 'trail' } );
+				walk.mark( cid, { ...( step.via || {} ), why: why || 'trail' } );
 				if ( await songs.queueCid( cid ) ) {
 					queued++;
 				}
@@ -348,59 +372,144 @@ export async function readyTrail( graph, from, to, ready ) {
 }
 
 /**
+ * Where a trail starts: the song on now, as a place in the graph. A studio song is its Song page, where the
+ * performer graph has it; anything else -- a song of a tape, a track with no page -- is a place of its own, its
+ * band who the player says is on it. Pure.
+ *
+ * @param {Object} graph The performer graph.
+ * @param {?Object} song The song on now (songs.current).
+ * @param {?string} [songPage] Its Song page, where the wiki says one: a track's title is not always its page's
+ *   ("Barlows" is Song:Barlow's Jig).
+ * @return {?{key: string, name: string, places: Object}} Null where nothing is on, or nobody is known on it.
+ */
+export function trailStart( graph, song, songPage = null ) {
+	if ( ! song ) {
+		return null;
+	}
+	const cid = song._trackCid || null;
+	const page = songPage || ( song.title ? 'Song:' + song.title : null );
+	if ( page && ! isArchiveTrack( cid ) && graph.band && graph.band[ page ] ) {
+		return { key: page, name: song.title, places: {} };
+	}
+	const band = bandOf( song.ensemble );
+	return cid && Object.keys( band ).length ? { key: cid, name: song.title || cid, places: { [ cid ]: band } } : null;
+}
+
+/** A track's ensemble as a place's band: { name: [what they play] }, names only where it says nothing more. Pure. */
+export function bandOf( ensemble ) {
+	const band = {};
+	for ( const [ name, roles ] of Object.entries( ensemble || {} ) ) {
+		if ( name && name.trim() ) {
+			band[ name.trim() ] = Array.isArray( roles ) ? roles.filter( ( r ) => typeof r === 'string' ) : [];
+		}
+	}
+	return band;
+}
+
+/**
+ * The recording a place on a trail plays: a Song page's track; a song of a tape named whole that this rabbithole
+ * has not heard (`skip`), a song's length where it has one; or the place itself, a track named by its own name.
+ *
+ * @return {Promise<?{cid: string, name: ?string}>}
+ */
+async function stopOf( key, skip ) {
+	if ( key.startsWith( 'Song:' ) ) {
+		const cid = await songCid( key );
+		return cid ? { cid, name: key.replace( /^Song:/, '' ) } : null;
+	}
+	if ( isArchiveTrack( key ) && ! archiveParts( key ).file ) {
+		const { item } = archiveParts( key );
+		const heard = new Set( [ ...skip ].filter( isArchiveTrack ).map( archiveParts ).filter( ( p ) => p.item === item && p.file ).map( ( p ) => p.file ) );
+		const track = songOfTape( tracksOf( await archiveItem( item ) ), { skip: heard } );
+		return track ? { cid: archiveName( item, track.file ), name: track.title } : null;
+	}
+	return { cid: key, name: null };
+}
+
+/**
  * Find me a rabbithole from what is playing to a song, through the people
  * who played on both, and queue the songs along the way.
  *
- * @param {?string} target The song's page, e.g. "Song:Barlows".
+ * The way may pass through the green lines as well as the studio songs --
+ * a tape whose licence lets anyone host it, a song of it played -- and may
+ * start on one, and end on a track with no Song page at all, given as a
+ * place of its own (Justin, #connectome, 15 Dec 2026, 23:12Z: "even if
+ * there's no _song_ page, we can still craft a rabbithole to get there").
+ *
+ * @param {?string} target The song's page, e.g. "Song:Barlows"; or a track's own name, with `place`.
  * @param {Function} say Called with each thing worth saying as it happens.
+ * @param {Object} [how]
+ * @param {?Object} [how.place] The target's band, where it is no Song page: { name: [instruments] }.
+ * @param {?string} [how.name] What the target is called, where it is no Song page.
  * @return {?{hops: number, queued: number}} Null when there was no trail.
  */
-export async function queueTrail( target, say = () => {} ) {
+export async function queueTrail( target, say = () => {}, { place = null, name = null } = {} ) {
 	const songs = useSongStore();
 	const pane = usePaneStore();
 
-	const from = songs.current && songs.current.title ? 'Song:' + songs.current.title : null;
-
-	if ( ! from ) {
+	if ( ! songs.current ) {
 		say( 'nothing playing to start from' );
-		return null;
-	}
-	if ( ! target || from === target ) {
-		say( 'you are already here' );
 		return null;
 	}
 
 	say( 'looking…' );
-	const graph = await performerGraph();
-	const hops = await readyTrail( graph, from, target, async ( song ) => songs.isReady( await songCid( song ) ) );
+	const on = songs.current._trackCid;
+	const [ performers, bacon, onPage ] = await Promise.all( [ performerGraph(), baconGraph(),
+		on && ! isArchiveTrack( on ) ? wiki.songPageOf( on, null ).catch( () => null ) : null ] );
+	const here = trailStart( performers, songs.current, onPage );
+	if ( ! here ) {
+		say( 'nobody known on this song to start from' );
+		return null;
+	}
+	if ( ! target || here.key === target ) {
+		say( 'you are already here' );
+		return null;
+	}
+	// The tapes a rabbithole may pass through; not the one it starts on or the one it ends on, by another song of it.
+	const tapes = greenNodes( bacon );
+	for ( const end of [ here.key, target ] ) {
+		if ( isArchiveTrack( end ) ) {
+			delete tapes[ archiveName( archiveParts( end ).item ) ];
+		}
+	}
+	const graph = widened( performers, { ...tapes, ...here.places, ...( place ? { [ target ]: place } : {} ) } );
+	const hops = await readyTrail( graph, here.key, target, async ( key ) => isArchiveTrack( key ) || songs.isReady( await songCid( key ) ) );
 	if ( ! hops ) {
 		say( 'no way there from here' );
 		return null;
 	}
-
-	pane.trail = { from, hops };
 
 	// The trail is the way to the song you asked for: the rabbithole's own
 	// pick stands aside so the first hop plays next.
 	usePickerStore().giveWay();
 
 	const walk = useWalkStore();
+	const skip = new Set( [ ...walk.hops, ...( walk.cut || [] ) ].map( ( hop ) => hop.cid ).concat( songs.queuedCids ) );
 	const queued = [];
-	for ( const [ i, song ] of trailSongs( from, hops ).slice( 1 ).entries() ) {
-		const cid = await songCid( song );
-		if ( ! cid || songs.queuedCids.includes( cid ) ) {
+	const shown = [];
+	for ( const [ i, key ] of trailSongs( here.key, hops ).slice( 1 ).entries() ) {
+		let stop = null;
+		try {
+			stop = await stopOf( key, skip );
+		} catch ( err ) {
+			console.warn( 'No song to play at', key, err );
+		}
+		shown.push( { ...hops[ i ], to: ( stop && stop.name ) || ( key === target ? name : null ) || key } );
+		if ( ! stop || ! stop.cid || songs.queuedCids.includes( stop.cid ) ) {
 			continue;
 		}
+		skip.add( stop.cid );
 		// Each song on the trail is reached through the person its hop names.
-		walk.mark( cid, { name: hops[ i ].via, instrument: hops[ i ].instrument || null, why: 'trail' } );
+		walk.mark( stop.cid, { name: hops[ i ].via, instrument: hops[ i ].instrument || null, why: 'trail' } );
 		try {
-			if ( await songs.queueCid( cid ) ) {
-				queued.push( song );
+			if ( await songs.queueCid( stop.cid ) ) {
+				queued.push( stop.cid );
 			}
 		} catch ( err ) {
-			console.warn( 'Could not queue', song, err );
+			console.warn( 'Could not queue', key, err );
 		}
 	}
+	pane.trail = { from: here.name, hops: shown };
 	say( hops.length + ' hop' + ( hops.length === 1 ? '' : 's' ) + ', ' + queued.length + ' queued' );
 	return { hops: hops.length, queued: queued.length };
 }
@@ -413,15 +522,32 @@ export async function trailToHere( button ) {
 
 /**
  * "Chase to here" in the dialogue: a rabbithole from what is playing to the
- * track that was clicked, wherever its link was (Justin's item 15).
+ * track that was clicked, wherever its link was (Justin's item 15). A track
+ * with a Song page is that page; one without -- a song of a tape, most of
+ * the time -- is a place of its own, who is on it what the player would say
+ * (Justin, #connectome, 15 Dec 2026, 23:12Z: "If I find a song from the show
+ * and click play, and then "Chase to Here", I get "no song page for that
+ * track to trail to". OK, but even if there's no _song_ page, we can still
+ * craft a rabbithole to get there").
  */
 export async function trailToTrack( cid, say = () => {} ) {
 	const page = await wiki.songPageOf( cid, null ).catch( () => null );
-	if ( ! page ) {
-		say( 'no song page for that track to trail to' );
+	if ( page ) {
+		return queueTrail( page, say );
+	}
+	say( 'looking…' );
+	let track = null;
+	try {
+		track = await wiki.loadTrack( cid );
+	} catch ( err ) {
+		console.warn( 'Could not read who is on', cid, err );
+	}
+	const place = bandOf( track && track.ensemble );
+	if ( ! Object.keys( place ).length ) {
+		say( 'nobody known on that track to trail to' );
 		return null;
 	}
-	return queueTrail( page, say );
+	return queueTrail( cid, say, { place, name: track.title || null } );
 }
 
 /** What a Listen button's href asks for: {cid, action, song} or null; song, the one of a tape it names whole. */

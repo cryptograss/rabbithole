@@ -13,6 +13,7 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+	tapeSongs,
 	archiveName, archiveParts, castOf, downloadUrl, isArchiveTrack, metadataTitleOf, secondsOf, songOfTape, titleKey, tracksOf,
 } from '../../src/wiki/archive.js';
 
@@ -128,5 +129,17 @@ describe( 'who the bacon graph says is on a tape', () => {
 	it( 'is nothing to say about a tape the graph does not hold', () => {
 		expect( castOf( graph, 'gd1977-05-08' ) ).toBe( null );
 		expect( castOf( null, 'gd1977-05-08' ) ).toBe( null );
+	} );
+} );
+
+describe( 'a tape played whole', () => {
+	// Justin, #connectome, 15 Dec 2026, 23:12Z: a show's bacon graph needs a play button
+	const t = ( title, seconds ) => ( { file: title, plays: title + '.mp3', title, number: 1, seconds } );
+	it( 'is every song of it in order, less the short tuning, crowd and introductions', () => {
+		const tracks = [ t( 'Intro', 40 ), t( 'Pig in a Pen', 300 ), t( 'Tuning', 70 ), t( 'Banter / Old Joe Clark', 420 ), t( 'Crowd', 0 ), t( 'Shady Grove', 280 ) ];
+		expect( tapeSongs( tracks ).map( ( x ) => x.title ) ).toEqual( [ 'Pig in a Pen', 'Banter / Old Joe Clark', 'Shady Grove' ] );
+	} );
+	it( 'is nothing of nothing', () => {
+		expect( tapeSongs( null ) ).toEqual( [] );
 	} );
 } );

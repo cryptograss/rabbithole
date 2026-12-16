@@ -6,7 +6,7 @@
  * each. That shape is what makes plain shortest-path give a boring answer.
  */
 import { describe, it, expect } from 'vitest';
-import { buildGraph, findTrail, reach, recordsOn, trailSongs } from '../../src/trail.js';
+import { buildGraph, findTrail, reach, recordsOn, trailSongs, widened } from '../../src/trail.js';
 
 function subobject( song, person, instrument, cut = null ) {
 	return [
@@ -130,5 +130,26 @@ describe( 'trailSongs', () => {
 		const hops = findTrail( graph, 'Song:A', 'Song:D' );
 
 		expect( trailSongs( 'Song:A', hops ) ).toEqual( [ 'Song:A', 'Song:B', 'Song:D' ] );
+	} );
+} );
+
+describe( 'a graph with more places in it', () => {
+	// Justin, #connectome, 15 Dec 2026, 23:12Z: "even if there's no _song_ page, we can still craft a rabbithole to get there"
+	const graph = buildGraph( results );
+	it( 'reaches a place with no Song page through the people on it', () => {
+		const wide = widened( graph, { 'archive.org/night/pig': { Walker: [], Stranger: [] } } );
+		expect( findTrail( wide, 'Song:A', 'archive.org/night/pig' ).map( ( h ) => h.to ) ).toEqual( [ 'Song:B', 'archive.org/night/pig' ] );
+		expect( wide.plays.Walker ).toEqual( [ 'Song:B', 'Song:D', 'archive.org/night/pig' ] );
+	} );
+	it( 'passes through a tape on the way, and leaves the graph it was given as it was', () => {
+		const wide = widened( graph, { 'archive.org/tape': { Grier: [], Kosak: [] }, 'archive.org/far/song': { Kosak: [ 'fiddle' ] } } );
+		expect( trailSongs( 'Song:A', findTrail( wide, 'Song:A', 'archive.org/far/song' ) ) ).toEqual( [ 'Song:A', 'archive.org/tape', 'archive.org/far/song' ] );
+		expect( graph.plays.Grier ).toEqual( [ 'Song:A', 'Song:B' ] );
+		expect( graph.band[ 'archive.org/tape' ] ).toBe( undefined );
+	} );
+	it( 'keeps a place the graph has already as the graph has it, and skips one nobody is on', () => {
+		const wide = widened( graph, { 'Song:A': { Stranger: [] }, 'archive.org/empty': {} } );
+		expect( Object.keys( wide.band[ 'Song:A' ] ) ).not.toContain( 'Stranger' );
+		expect( wide.band[ 'archive.org/empty' ] ).toBe( undefined );
 	} );
 } );

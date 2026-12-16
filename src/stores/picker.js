@@ -809,7 +809,7 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * Barlow's Jig", and then nothing (Justin, 11 Nov 2026). A paused song
 	 * is still the song you're on, so a chase waits for it.
 	 */
-	async function chase( name, card = null ) {
+	async function chase( name, card = null, { now = false } = {} ) {
 		// Chasing somebody is "their songs next": the quest's own pick
 		// stands aside, and anything the person queued stays put.
 		giveWay();
@@ -839,7 +839,14 @@ export const usePickerStore = defineStore( 'picker', () => {
 		}
 		if ( found ) {
 			walk.mark( found.cid, sentVia( graph, name, found, here ) );
-			await queueOurs( found.cid );
+			if ( now ) {
+				// The play button on their own graph, which is the asking: their music at once, not after this
+				// song, and ahead of anything queued (Justin, #connectome, 15 Dec 2026, 23:12Z: "there's no play
+				// button. Let's add one"). It is the chase's next song, so the one after lines up as it starts.
+				await songs.playCid( found.cid, { play: true } );
+			} else {
+				await queueOurs( found.cid );
+			}
 			if ( ! here ) {
 				moved.value = { chosen: true, from: null, to: name, song: found.song, cid: found.cid, warp: ! found.with, with: found.with || null };
 			}
