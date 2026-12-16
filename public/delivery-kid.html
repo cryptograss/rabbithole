@@ -1,0 +1,39 @@
+{{- /*
+  The card the deliveries' link shows: pickipedia.xyz/delivery-kid pasted into a message, a post or a chat.
+  Skyler, #other-web, 16 Dec 2026, readying the email that announces it: "go ahead and fix those bugs"; the bug
+  was mine to find (#other-web, 17:57Z): a link to the page showed a blank title and no picture.
+
+  Like public/bacon.html, and for the same reason: a crawler reads the head as served and runs no script, and
+  /delivery-kid is this app, the same index.html as every address. So this file is a Caddy template
+  (pickipedia-vps's Caddy serves it for /delivery-kid, with `templates` on): it reads the built index.html
+  beside it and puts the deliveries' title, description and picture where the app's own title and description
+  stand, each found by its exact text (tests/shell/delivery-kid-card.test.js holds them to it). Where they
+  are not found, the app is served as it is.
+
+  The picture is cards/delivery-kid.png: the page itself as it stood that day, its newest five videos,
+  under its name and beside delivery-kid's chef.
+
+  The only word taken from the request is its own address, for og:url, escaped (html) before it is written.
+*/ -}}
+{{- $title := "Deliveries on PickiPedia" -}}
+{{- $say := "Shows, records and songs, straight from the pickers who played them. Press play." -}}
+{{- $alt := "PickiPedia's deliveries: a video of a picker on mandolin, and four more from the newest shows, under the word Deliveries." -}}
+{{- $site := printf "%s://%s" (placeholder "http.request.scheme") (placeholder "http.request.hostport") -}}
+{{- $here := printf "%s%s" $site .OriginalReq.URL.RequestURI -}}
+{{- $img := printf "%s/rabbithole/cards/delivery-kid.png" $site -}}
+{{- $head := printf `<title>%s</title>
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PickiPedia">
+    <meta property="og:title" content="%s">
+    <meta property="og:description" content="%s">
+    <meta property="og:url" content="%s">
+    <meta property="og:image" content="%s">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="%s">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="%s">
+    <meta name="twitter:description" content="%s">
+    <meta name="twitter:image" content="%s">` (html $title) (html $title) (html $say) (html $here) (html $img) (html $alt) (html $title) (html $say) (html $img) -}}
+{{- $desc := printf `<meta name="description" content="%s">` (html $say) -}}
+{{- readFile "index.html" | replace "<title>Rabbithole</title>" $head | replace `<meta name="description" content="Discover music by connections, not algorithms.">` $desc -}}
