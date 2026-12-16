@@ -99,6 +99,33 @@ export function baconAddress( cid, solo = null ) {
 }
 
 /**
+ * Where traverse mode takes the pane for a video while nobody takes a solo in it. In bacon graphs, its graph: its
+ * night, where the graph holds one; else the one it knows in it, first of its band, in the middle of their own; the
+ * picture goes to the pane's corner (VideoStage.vue), where it can be dragged or sent back to its page. In pages, or
+ * with nobody in it the graph could draw, its own page, the picture large, as before.
+ *
+ * Its own page was where it went in bacon graphs too (magent, 15 Dec 2026, when videos became tracks), until
+ * Justin, #connectome, 16 Dec 2026, 03:53Z: "if you're listening to something that happens to have a video, and
+ * you click 'bacon graph' on the traverse rocker, it's jarring that it takes you back to the video page." Pure but
+ * for what video.js has been told of the graph's nights (noteVideo).
+ *
+ * @param {string} kind The rocker's mode: 'bacon', 'off' or 'pages'.
+ * @param {string} cid The video's track.
+ * @param {?Object} ensemble Who is in it, {name: [instruments]}, as the player has it.
+ * @return {?{solo: ?string}} What pane.bacon is given, the soloist's seat for the one picker; null for its own page.
+ */
+export function videoGraph( kind, cid, ensemble ) {
+	if ( kind !== 'bacon' || ! cid ) {
+		return null;
+	}
+	if ( videoHeld( cid ) ) {
+		return { solo: null };
+	}
+	const names = Object.keys( ensemble || {} );
+	return names.length ? { solo: names[ 0 ] } : null;
+}
+
+/**
  * The kind of traverse mode that wrote an entry of the music's, bacon graphs or pages (`kind`, written by the
  * pane store): what Back onto it brings traverse mode back on as. Null for an entry that is not the music's, or
  * one written before entries said (the mode it was going to come back on as stands). Pure.

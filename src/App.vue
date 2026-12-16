@@ -11,7 +11,7 @@
 import { computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 
 import { INITIAL_PARAMS, cameToListen } from './initial-params.js';
-import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts } from './traverse.js';
+import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts, videoGraph } from './traverse.js';
 import { GRAPH_START, FEED_DOOR, QUIET_START, startAt, startsOnSong, isSongsOwnGraph, graphStartPlays, startsFolded } from './shell.js';
 import { useLayoutStore } from './stores/layout.js';
 import { useSongStore } from './stores/song.js';
@@ -124,9 +124,13 @@ function traverse( solo, { inPlace = false } = {} ) {
 		return;
 	}
 	if ( player.song._video && ! solo ) {
-		// A video is to be seen: with nobody taking a solo, the pane is on its own page, where the picture
-		// stands large with its graph under it, in bacon graphs and in pages alike. Its graph is one press
-		// from there, and the picture follows to the corner (VideoStage.vue).
+		// A video with nobody taking a solo: in bacon graphs its graph, the picture in the pane's corner; in
+		// pages, or with no graph for it, its own page, the picture large with its graph under it (traverse.js
+		// videoGraph; Justin, #connectome, 16 Dec 2026, 03:53Z).
+		const seat = videoGraph( layout.traverse, player.song._trackCid, player.song.ensemble );
+		if ( seat && pane.bacon( player.song, seat.solo, { inPlace } ) ) {
+			return;
+		}
 		pane.openRelease( player.song._trackCid, { push: ! inPlace, music: true } );
 		return;
 	}
