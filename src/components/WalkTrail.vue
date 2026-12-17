@@ -183,7 +183,11 @@ onBeforeUnmount( () => {
 			<button class="walk-share" :class="{ on: !! together.room }" @click="shareIt" @mouseleave="copied = null" @blur="copied = null" :aria-label="together.room ? 'Listening together, ' + ( together.others.size + 1 ) + ': copy the link again' : 'Share this rabbithole'" :title="together.room ? 'Listening together: ' + together.link + ' (a click copies it again)' : 'Share this rabbithole: a link that puts whoever opens it in this one with you, the same songs for all of you'">{{ shareSays }}</button>
 			<button class="walk-more" @click="open = true">the whole of it ▸</button>
 		</div>
-		<div class="walk-shade" v-if="open" @click="open = false" />
+		<!-- The shade covers the page, never the player: Webamp's buttons work with the drawer open, and the drawer
+		     follows them (Justin, #connectome, 17 Dec 2026, 04:09Z: "if you try to click something on webamp
+		     (particularly 'next'), that you get kicked back out of the rabbithole modal and then have to click again.
+		     Better is to click 'next' and have it update right before you"). -->
+		<div class="walk-shade" v-if="open" :style="edge" @click="open = false" />
 		<!-- One frame, in the dock and in the drawer alike: it grows, it isn't moved, so it never loads twice. -->
 		<div class="walk-frame" :class="{ open, bar: layout.isBar }" :style="edge" role="region" aria-label="Your rabbithole">
 			<iframe ref="frame" :src="SRC" title="Your rabbithole" @load="say" />
@@ -214,7 +218,7 @@ body.bottom-bar .walk-trail { order: 80; border: none; margin: 0; padding: 0 6px
 body.bottom-bar .walk-frame:not(.open) { position: fixed; left: -10000px; top: 0; width: 320px; height: 190px; }
 
 /* The drawer, over the page: the same frame, grown. */
-.walk-shade { position: fixed; inset: 0; background: rgba(20, 30, 22, .28); z-index: 400; }
+.walk-shade { position: fixed; top: 0; right: 0; bottom: var(--walk-bottom, 0px); left: var(--walk-left, 0px); background: rgba(20, 30, 22, .28); z-index: 400; }
 .walk-frame.open { position: fixed; top: 0; bottom: 0; left: var(--walk-left, 0px); height: auto; margin: 0;
 	width: min(920px, calc(100vw - var(--walk-left, 0px) - 24px)); background: #fcfcfb;
 	border-right: 2px solid #4a7c59; box-shadow: 6px 0 22px rgba(0,0,0,.22); z-index: 401; }
