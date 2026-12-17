@@ -1103,6 +1103,12 @@ body:not(.bottom-bar) .data-section > .section-label {
     display: inline-block;
 }
 
+/* A song with no parts charted: no label, no empty chart (App.vue, .no-parts). */
+body .data-section.no-parts > .section-label,
+body .data-section.no-parts .parts-chart {
+    display: none;
+}
+
 body.bottom-bar .editor-pencil {
     flex-shrink: 0;
     margin-left: 0;
