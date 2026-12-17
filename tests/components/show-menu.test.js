@@ -1,0 +1,172 @@
+/**
+ * A show's menu (components/ShowMenu.vue, stores/showmenu.js): the full show, the rest of it after the song on now,
+ * and each song, every one with now, next and chase. Justin, #connectome, 17 Dec 2026, 04:50Z: "for full shows,
+ * wherever they appear, let's have a dropdown menu. In it, you'll have "full show" at the top, and then all the
+ * tracks, and each option (the full show or any song) having a "now, next, chase" menu", and for "ooo I like this
+ * show, keep playing this show to the end": the rest of the show, next. 04:52Z: "if you're already on the show in
+ * question, "chase" makes less sense".
+ */
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+
+const giveWay = vi.fn();
+vi.mock( '../../src/stores/picker.js', () => ( { usePickerStore: () => ( { giveWay } ) } ) );
+
+import { usePlayerStore } from '../../src/stores/player.js';
+import { useSongStore } from '../../src/stores/song.js';
+import { useWalkStore } from '../../src/stores/walk.js';
+import { useShowMenuStore } from '../../src/stores/showmenu.js';
+import ShowMenu from '../../src/components/ShowMenu.vue';
+
+const T = ( n ) => 'archive.org/los2014/0' + n;
+const SHOW = { item: 'los2014', title: 'Leftover Salmon Live at Town Park on 2014-06-21', loading: false, failed: false,
+	songs: [ { cid: T( 1 ), title: 'Oh Atlanta' }, { cid: T( 2 ), title: 'Bend in the River' }, { cid: T( 3 ), title: 'Rivers Rising' },
+		{ cid: T( 4 ), title: 'Zombie Jamboree' } ] };
+
+/** The player as the stores read it: a model whose state says what is on (null: nothing). */
+function on( song, status = 'PLAYING' ) {
+	usePlayerStore().model = { state: { song, status, time: 30, duration: 200, upNext: [] }, dropFromQueue: vi.fn(), togglePlay: vi.fn() };
+}
+
+function songs() {
+	const store = useSongStore();
+	store.playCid = vi.fn( async () => ( {} ) );
+	store.queueCid = vi.fn( async () => true );
+	return store;
+}
+
+async function opened( show = SHOW ) {
+	const w = mount( ShowMenu, { attachTo: document.body } );
+	useShowMenuStore().menu = JSON.parse( JSON.stringify( show ) );
+	await flushPromises();
+	return w;
+}
+
+// a row's name, and the line under it (shown as a line of its own) after a space
+const nameOf = ( li ) => {
+	const small = li.find( '.show-menu-name small' );
+	const all = li.find( '.show-menu-name' ).text();
+	return small.exists() ? all.slice( 0, all.length - small.text().length ).trim() + ' ' + small.text() : all;
+};
+const rowsOf = ( w ) => w.findAll( '.show-menu-rows li' ).map( ( li ) => [ nameOf( li ),
+	li.findAll( '.show-menu-acts button' ).map( ( b ) => b.text() ).join( ' ' ) ] );
+
+beforeEach( () => {
+	setActivePinia( createPinia() );
+	giveWay.mockClear();
+	globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { pages: [] } } ) } ) );
+} );
+
+describe( 'a show\'s menu', () => {
+	it( 'with nothing on: the full show, then each song, each one only plays; the full show plays with the night behind it', async () => {
+		on( null, 'STOPPED' );
+		const store = songs();
+		const w = await opened();
+		expect( rowsOf( w ) ).toEqual( [ [ 'full show from the top, 4 songs', '▶' ], [ '1Oh Atlanta', '▶' ], [ '2Bend in the River', '▶' ],
+			[ '3Rivers Rising', '▶' ], [ '4Zombie Jamboree', '▶' ] ] );
+		await w.find( '.show-menu-acts button' ).trigger( 'click' );
+		await flushPromises();
+		expect( store.playCid ).toHaveBeenCalledWith( T( 1 ), { play: true } );
+		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ T( 2 ), T( 3 ), T( 4 ) ] );
+		expect( useWalkStore().markOf( T( 2 ) ) ).toEqual( { why: 'show' } );
+		expect( useWalkStore().markOf( T( 1 ) ) ).toBe( null );              // nothing was on: it starts a rabbithole
+		expect( useShowMenuStore().menu ).toBe( null );
+		w.unmount();
+	} );
+
+	it( 'with another song on: now, next and chase on every row, and no rest of the show; the full show next lines it up', async () => {
+		on( { _trackCid: 'QmAugust', title: 'August' } );
+		const store = songs();
+		const w = await opened();
+		const rows = rowsOf( w );
+		expect( rows.map( ( r ) => r[ 1 ] ) ).toEqual( Array( 5 ).fill( 'now next chase' ) );
+		expect( rows.map( ( r ) => r[ 0 ] ).some( ( r ) => /rest of the show/.test( r ) ) ).toBe( false );
+		await w.findAll( '.show-menu-acts button' )[ 1 ].trigger( 'click' );   // full show: next
+		await flushPromises();
+		expect( store.playCid ).not.toHaveBeenCalled();
+		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ T( 1 ), T( 2 ), T( 3 ), T( 4 ) ] );
+		expect( useWalkStore().markOf( T( 1 ) ) ).toEqual( { why: 'next' } );
+		expect( useWalkStore().markOf( T( 4 ) ) ).toEqual( { why: 'show' } );
+		w.unmount();
+	} );
+
+	it( 'on the show: no chase, the song on now marked, and the rest of the show; its next keeps the show playing to the end', async () => {
+		on( { _trackCid: T( 2 ), title: 'Bend in the River' } );
+		const store = songs();
+		const w = await opened();
+		const rows = rowsOf( w );
+		expect( rows ).toEqual( [ [ 'full show from the top, 4 songs', 'now next' ], [ 'rest of the show after this song, 2 songs', 'now next' ],
+			[ '1Oh Atlanta', 'now next' ], [ '2Bend in the River · on now', 'now next' ], [ '3Rivers Rising', 'now next' ],
+			[ '4Zombie Jamboree', 'now next' ] ] );
+		await w.findAll( '.show-menu-rows li' )[ 1 ].findAll( 'button' )[ 1 ].trigger( 'click' );   // rest of the show: next
+		await flushPromises();
+		expect( store.playCid ).not.toHaveBeenCalled();
+		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ T( 3 ), T( 4 ) ] );
+		expect( useWalkStore().markOf( T( 3 ) ) ).toEqual( { why: 'show' } );
+		expect( giveWay ).toHaveBeenCalled();
+		w.unmount();
+	} );
+
+	it( 'on the show: the rest of the show now skips to the next song of the night, the rest behind it', async () => {
+		on( { _trackCid: T( 2 ), title: 'Bend in the River' } );
+		const store = songs();
+		const w = await opened();
+		await w.findAll( '.show-menu-rows li' )[ 1 ].findAll( 'button' )[ 0 ].trigger( 'click' );
+		await flushPromises();
+		expect( store.playCid ).toHaveBeenCalledWith( T( 3 ), { play: true } );
+		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ T( 4 ) ] );
+		expect( useWalkStore().markOf( T( 3 ) ) ).toEqual( { why: 'show' } );   // on through the night, not a new rabbithole
+		w.unmount();
+	} );
+
+	it( 'on another tape of the same night: the show still, found by the song\'s title', async () => {
+		on( { _trackCid: 'archive.org/los2014-other/t05', title: 'Rivers Rising', _night: 'lma:los2014' } );
+		songs();
+		const w = await opened();
+		const rows = rowsOf( w );
+		expect( rows[ 1 ] ).toEqual( [ 'rest of the show after this song, 1 song', 'now next' ] );
+		expect( rows.every( ( r ) => ! /chase/.test( r[ 1 ] ) ) ).toBe( true );
+		w.unmount();
+	} );
+
+	it( 'is listed from archive.org by the tape: its own title, and its songs without the talk between them', async () => {
+		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( {
+			metadata: { title: 'Leftover Salmon Live at Town Park on 2014-06-21' },
+			files: [
+				{ name: 'los2014-x/01.mp3', source: 'original', title: 'Oh Atlanta', track: '1', length: '300' },
+				{ name: 'los2014-x/02.mp3', source: 'original', title: 'banter', track: '2', length: '40' },
+				{ name: 'los2014-x/03.mp3', source: 'original', title: 'Bend in the River', track: '3', length: '420' },
+			] } ) } ) );
+		const shows = useShowMenuStore();
+		const done = shows.open( 'archive.org/los2014-x/01', { title: 'a tape' } );
+		expect( shows.menu ).toMatchObject( { item: 'los2014-x', title: 'a tape', loading: true } );
+		await done;
+		expect( shows.menu.title ).toBe( 'Leftover Salmon Live at Town Park on 2014-06-21' );
+		expect( shows.menu.songs ).toEqual( [ { cid: 'archive.org/los2014-x/los2014-x/01', title: 'Oh Atlanta' },
+			{ cid: 'archive.org/los2014-x/los2014-x/03', title: 'Bend in the River' } ] );
+		expect( shows.menu.loading ).toBe( false );
+	} );
+
+	it( 'drops archive.org\'s answer for a menu closed or replaced meanwhile', async () => {
+		const answers = {};
+		globalThis.fetch = vi.fn( ( url ) => new Promise( ( r ) => {
+			answers[ url.split( '/' ).pop() ] = r;
+		} ) );
+		const reply = ( title ) => ( { ok: true, json: async () => ( { metadata: { title }, files: [] } ) } );
+		const shows = useShowMenuStore();
+		const first = shows.open( 'archive.org/los2014-y' );
+		const second = shows.open( 'archive.org/los2014-z' );
+		answers[ 'los2014-z' ]( reply( 'the second' ) );
+		await second;
+		answers[ 'los2014-y' ]( reply( 'the first, late' ) );
+		await first;
+		expect( shows.menu.title ).toBe( 'the second' );
+		const third = shows.open( 'archive.org/los2014-w' );
+		shows.close();
+		answers[ 'los2014-w' ]( reply( 'closed' ) );
+		await third;
+		expect( shows.menu ).toBe( null );
+	} );
+} );

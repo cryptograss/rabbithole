@@ -37,6 +37,7 @@ import WalkTrail from './components/WalkTrail.vue';
 import WikiPane from './components/WikiPane.vue';
 import EditorPanel from './components/EditorPanel.vue';
 import ListenChoice from './components/ListenChoice.vue';
+import ShowMenu from './components/ShowMenu.vue';
 import VideoStage from './components/VideoStage.vue';
 
 const layout = useLayoutStore();
@@ -446,5 +447,6 @@ onBeforeUnmount( () => {
 
 		<!-- Asked for a track while another one is playing (item 15). -->
 		<ListenChoice />
+		<ShowMenu />
 	</div>
 </template>

@@ -16,6 +16,7 @@ import { computed } from 'vue';
 import { usePlayerStore } from '../stores/player.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
+import { useShowMenuStore } from '../stores/showmenu.js';
 import { usePickerStore } from '../stores/picker.js';
 import MusicianCard from './MusicianCard.vue';
 import SpotlightStage from './SpotlightStage.vue';
@@ -84,6 +85,7 @@ function whereIs( name ) {
  */
 const unverified = computed( () => !! player.song && !! player.song._unverified );
 const tape = computed( () => ( player.song && player.song._archive ) || null );
+const shows = useShowMenuStore();
 const nobody = computed( () => unverified.value && ! Object.keys( player.song.ensemble || {} ).length );
 
 function select( name ) {
@@ -103,10 +105,15 @@ function select( name ) {
 	>
 		<!-- Over the cards, in the list itself, so the sidebar, the bar and a phone each place it with them. -->
 		<p v-if="tape || unverified" key="ensemble-unverified" class="ensemble-unverified">
-			<a
-				v-if="tape" class="ensemble-tape" :href="tape.source" target="_blank" rel="noopener"
+			<!-- The show's name opens its menu: the full show, the rest of it from here, any song of it (Justin,
+			     #connectome, 17 Dec 2026, 04:50Z; components/ShowMenu.vue); archive.org stays a link. -->
+			<span v-if="tape" class="ensemble-tape"><button
+				type="button" class="ensemble-show" :title="'This show: play it from the top, the rest of it, or any song of it'"
+				@click="shows.open( player.song._trackCid, { title: tape.show } )"
+			>{{ tape.show || 'This tape' }} ▾</button> <a
+				class="ensemble-tape-host" :href="tape.source" target="_blank" rel="noopener"
 				:title="'This tape on archive.org: ' + tape.show"
-			>{{ tape.show || 'This tape' }} <span class="ensemble-tape-host">(archive.org)</span></a>
+			>(archive.org)</a></span>
 			<span
 				v-if="unverified"
 				class="ensemble-ask"

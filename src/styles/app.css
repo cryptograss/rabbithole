@@ -2059,29 +2059,6 @@ body:not(.bottom-bar) #webamp div:has(> #main-window) {
     color: #2d3a2d;
 }
 
-/* A show asked for whole: the whole night, or one song of it (ListenChoice.vue). */
-.listen-choice-whole {
-    display: flex;
-    gap: 6px;
-    margin: -4px 0 12px;
-}
-
-.listen-choice-whole button {
-    padding: 3px 10px;
-    border: 1px solid #b9c7bc;
-    border-radius: 12px;
-    background: #fff;
-    color: #2d5016;
-    font-size: 12px;
-    cursor: pointer;
-}
-
-.listen-choice-whole button.on {
-    border-color: #4a7c59;
-    background: #e5efe7;
-    font-weight: 600;
-}
-
 .listen-choice-buttons {
     display: flex;
     flex-wrap: wrap;
@@ -2121,6 +2098,107 @@ body:not(.bottom-bar) #webamp div:has(> #main-window) {
     margin-top: 10px;
     font-size: 12px;
     color: #5a6b5c;
+}
+
+/* A show's menu (ShowMenu.vue): the full show, the rest of it after the song on now, each song; now / next / chase
+   on every row (Justin, #connectome, 17 Dec 2026, 04:50Z). In the dialogue's own frame. */
+.show-menu {
+    width: min(520px, 94vw);
+    max-width: min(520px, 94vw);
+}
+
+.show-menu-title {
+    font-weight: 600;
+}
+
+.show-menu-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: min(60vh, 520px);
+    overflow-y: auto;
+    border-top: 1px solid #e3e2de;
+}
+
+.show-menu-rows li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 2px;
+    border-bottom: 1px solid #efeee9;
+}
+
+.show-menu-rows li.whole {
+    background: #f3f6f3;
+}
+
+.show-menu-rows li.now {
+    background: #fff6d8;
+}
+
+.show-menu-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13px;
+    color: #2d3a2d;
+    overflow-wrap: anywhere;
+}
+
+.show-menu-rows li.whole .show-menu-name {
+    font-weight: 600;
+}
+
+.show-menu-name small {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: #5a6b5c;
+}
+
+.show-menu-n {
+    display: inline-block;
+    min-width: 1.7em;
+    font-size: 11px;
+    color: #8c8577;
+}
+
+.show-menu-here {
+    font-size: 11px;
+    font-weight: 600;
+    color: #4a7c59;
+}
+
+.show-menu-acts {
+    flex: none;
+    display: flex;
+    gap: 4px;
+}
+
+.show-menu-acts button {
+    padding: 3px 8px;
+    border: 1px solid #4a7c59;
+    border-radius: 5px;
+    background: #fff;
+    color: #2d5016;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Now (or, with nothing on, play) is the one that interrupts: the filled one, as in the question. */
+.show-menu-acts button:first-child {
+    background: #4a7c59;
+    color: #fff;
+}
+
+.show-menu-acts button:hover:not(:disabled) {
+    background: #3c6749;
+    color: #fff;
+}
+
+.show-menu-acts button:disabled {
+    opacity: 0.5;
+    cursor: default;
 }
 
 .listen-choice-close {
