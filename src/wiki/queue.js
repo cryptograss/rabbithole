@@ -23,7 +23,7 @@ import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { useListenStore } from '../stores/listen.js';
 import { usePlayerStore } from '../stores/player.js';
-import { useWalkStore } from '../stores/walk.js';
+import { useWalkStore, WHOLE_WHY } from '../stores/walk.js';
 // The picker store imports this module in turn, for the performer graph.
 // Both sides reach for the other only inside a function, by which time
 // each module has finished loading.
@@ -247,11 +247,28 @@ const WHOLE_CAP = 60;
  * @param {Object} [how]
  * @param {?string} [how.why] What joins each song to the one before it, played whole: 'record' or 'show'
  *   (walk.js WHOLE_WHY); without it, the way walked ('trail').
- * @return {Promise<?{played: string, queued: number}>} Null when none of it would play.
+ * @return {Promise<?{played: string, queued: number}>} Null when none of it would play. A show or a record played
+ *   whole over a song that is on is asked about instead: {asked: cid, queued: 0}.
  */
 export async function playWay( plays, { why = null } = {} ) {
 	const songs = useSongStore();
 	const walk = useWalkStore();
+	// A show or a record played whole, while a song is on: the question first, as every other play button puts it,
+	// the rest of it to follow its first song whichever answer is given (ListenChoice). It played at once, cold, and
+	// the rabbithole ended there (Justin, #connectome, 17 Dec 2026, 03:57Z: "I clicked the big play button at the
+	// center node, and it immediately deleted my old rabbithole and started a new one, instead of bringing up the
+	// "now, next, chase" menu"). A way walked through the graph ("Play this rabbithole") is its own asking.
+	if ( why && WHOLE_WHY.includes( why ) && usePlayerStore().playing ) {
+		const all = await wholeOf( plays );
+		if ( all.length && interrupts( all[ 0 ].cid ) ) {
+			const [ head, ...rest ] = all;
+			const name = head.song || ( isArchiveTrack( head.cid ) ? await archiveTitle( head.cid ).catch( () => null ) : null );
+			const after = rest.length ? 'and the ' + ( rest.length === 1 ? 'song' : rest.length + ' songs' ) + ' after it '
+				+ ( why === 'show' ? 'that night' : 'on the record' ) : null;
+			await useListenStore().ask( head.cid, name, head.via || null, rest.map( ( r ) => r.cid ), why, after );
+			return { asked: head.cid, queued: 0 };
+		}
+	}
 	const names = [];
 	let first = null;
 	let queued = 0;
@@ -320,6 +337,48 @@ export async function playWay( plays, { why = null } = {} ) {
 			console.warn( 'Passing over a song of the way that will not load:', cid, err );
 		}
 	}
+}
+
+/**
+ * A show's or a record's songs, settled, in running order, as playWay would play them: a tape named whole is every
+ * song of it; one that won't list or settle is passed over, and none comes twice. At most WHOLE_CAP.
+ *
+ * @return {Promise<Array<{cid: string, song: ?string, via: ?Object}>>}
+ */
+async function wholeOf( plays ) {
+	const out = [];
+	const add = async ( play, song, via ) => {
+		if ( out.length >= WHOLE_CAP ) {
+			return;
+		}
+		try {
+			const cid = await settled( play, song );
+			if ( cid && ! out.some( ( o ) => o.cid === cid ) ) {
+				out.push( { cid, song: song || null, via: via || null } );
+			}
+		} catch ( err ) {
+			console.warn( 'Passing over a song that will not settle:', play, err );
+		}
+	};
+	for ( const step of plays || [] ) {
+		if ( ! step ) {
+			continue;
+		}
+		if ( step.whole && isArchiveTrack( step.play ) && ! archiveParts( step.play ).file ) {
+			let songsOf = [];
+			try {
+				songsOf = await wholeTape( step.play );
+			} catch ( err ) {
+				console.warn( 'Passing over a tape that archive.org will not list:', step.play, err );
+			}
+			for ( const name of songsOf ) {
+				await add( name, null, step.via );
+			}
+		} else {
+			await add( step.play, step.song, step.via );
+		}
+	}
+	return out;
 }
 
 /**

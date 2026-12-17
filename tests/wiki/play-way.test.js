@@ -8,7 +8,7 @@ import { setActivePinia, createPinia } from 'pinia';
 
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => globalThis.__player } ) );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => globalThis.__songs } ) );
-vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => globalThis.__walk } ) );
+vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => globalThis.__walk, WHOLE_WHY: [ 'record', 'show' ] } ) );
 vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => globalThis.__layout } ) );
 vi.mock( '../../src/stores/listen.js', () => ( { useListenStore: () => globalThis.__listen } ) );
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => globalThis.__pane } ) );
@@ -48,6 +48,7 @@ beforeEach( () => {
 	globalThis.__walk = { mark: vi.fn() };
 	globalThis.__layout = { openDock: vi.fn() };
 	globalThis.__picker = { giveWay: vi.fn() };
+	globalThis.__listen = { ask: vi.fn( async () => {} ) };
 } );
 
 describe( 'play this rabbithole', () => {
@@ -114,5 +115,40 @@ describe( 'play this rabbithole', () => {
 	it( 'passes over a tape archive.org will not list, and plays what else there is', async () => {
 		const done = await playWay( [ { play: 'archive.org/gone', song: null, via: null, whole: true }, { play: 'QmAugust', song: null, via: null } ], { why: 'show' } );
 		expect( done ).toEqual( { played: 'QmAugust', queued: 0 } );
+	} );
+
+	// Justin, #connectome, 17 Dec 2026, 03:57Z: "I clicked the big play button at the center node, and it immediately
+	// deleted my old rabbithole and started a new one, instead of bringing up the "now, next, chase" menu"
+	it( 'asks first where a show played whole would cut off the song on now, the rest of the night to follow', async () => {
+		globalThis.__player = { model: {}, ready: true, playing: true, song: { _trackCid: 'QmAugust' } };
+		const done = await playWay( [ { play: 'archive.org/lsm2009', song: null, via: null, whole: true } ], { why: 'show' } );
+		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+		expect( globalThis.__songs.queueCid ).not.toHaveBeenCalled();
+		expect( globalThis.__walk.mark ).not.toHaveBeenCalled();
+		expect( globalThis.__listen.ask ).toHaveBeenCalledWith( 'archive.org/lsm2009/one', 'a song', null,
+			[ 'archive.org/lsm2009/two', 'archive.org/lsm2009/three' ], 'show', 'and the 2 songs after it that night' );
+		expect( done ).toEqual( { asked: 'archive.org/lsm2009/one', queued: 0 } );
+	} );
+
+	it( 'asks first for a record played whole too, the rest joined by the record', async () => {
+		globalThis.__player = { model: {}, ready: true, playing: true, song: { _trackCid: 'QmAugust' } };
+		await playWay( [ { play: 'QmOne', song: 'Hell', via: null }, { play: 'archive.org/gone', song: null, via: null }, { play: 'QmTwo', song: null, via: null } ],
+			{ why: 'record' } );
+		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+		expect( globalThis.__listen.ask ).toHaveBeenCalledWith( 'QmOne', 'Hell', null, [ 'QmTwo' ], 'record', 'and the song after it on the record' );
+	} );
+
+	it( 'plays a show whole at once where nothing would be cut off: paused, or nothing on', async () => {
+		globalThis.__player = { model: {}, ready: true, playing: false, song: { _trackCid: 'QmAugust' } };
+		await playWay( [ { play: 'archive.org/lsm2009', song: null, via: null, whole: true } ], { why: 'show' } );
+		expect( globalThis.__listen.ask ).not.toHaveBeenCalled();
+		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( 'archive.org/lsm2009/one', { play: true } );
+	} );
+
+	it( 'still plays a way walked through the graph at once: "Play this rabbithole" is its own asking', async () => {
+		globalThis.__player = { model: {}, ready: true, playing: true, song: { _trackCid: 'QmAugust' } };
+		await playWay( [ { play: 'QmPaint', song: null, via: null }, { play: 'QmSilver', song: null, via: KYLE } ] );
+		expect( globalThis.__listen.ask ).not.toHaveBeenCalled();
+		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( 'QmPaint', { play: true } );
 	} );
 } );

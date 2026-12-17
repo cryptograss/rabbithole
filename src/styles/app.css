@@ -2059,6 +2059,29 @@ body:not(.bottom-bar) #webamp div:has(> #main-window) {
     color: #2d3a2d;
 }
 
+/* A show asked for whole: the whole night, or one song of it (ListenChoice.vue). */
+.listen-choice-whole {
+    display: flex;
+    gap: 6px;
+    margin: -4px 0 12px;
+}
+
+.listen-choice-whole button {
+    padding: 3px 10px;
+    border: 1px solid #b9c7bc;
+    border-radius: 12px;
+    background: #fff;
+    color: #2d5016;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.listen-choice-whole button.on {
+    border-color: #4a7c59;
+    background: #e5efe7;
+    font-weight: 600;
+}
+
 .listen-choice-buttons {
     display: flex;
     flex-wrap: wrap;

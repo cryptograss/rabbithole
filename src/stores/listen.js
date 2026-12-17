@@ -34,17 +34,20 @@ export const useListenStore = defineStore( 'listen', () => {
 	 *
 	 * `rest` is what follows it where a whole record was asked for: the
 	 * record's other songs, in order, which line up behind it whichever
-	 * answer is given.
+	 * answer is given. `restWhy` is what joins each to the one before it,
+	 * on the walk: 'record', or 'show' for a night's tape (walk.js WHOLE_WHY).
+	 * `about`: words the question adds after the track's name, where it is
+	 * asked by its first song ("and the 17 songs after it that night").
 	 */
-	async function ask( cid, song = null, via = null, rest = [] ) {
-		asking.value = { cid, song, page: song ? 'Song:' + song : null, via, rest };
+	async function ask( cid, song = null, via = null, rest = [], restWhy = 'record', about = null ) {
+		asking.value = { cid, song, page: song ? 'Song:' + song : null, via, rest, restWhy, about };
 		said.value = '';
 		if ( song ) {
 			return;
 		}
 		const page = await wiki.songPageOf( cid, null ).catch( () => null );
 		if ( asking.value && asking.value.cid === cid ) {
-			asking.value = { cid, song: page ? page.replace( /^Song:/, '' ) : null, page, via, rest };
+			asking.value = { cid, song: page ? page.replace( /^Song:/, '' ) : null, page, via, rest, restWhy, about };
 		}
 	}
 
