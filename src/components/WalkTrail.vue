@@ -64,6 +64,8 @@ function say() {
 		chasing: picker.following || null,
 		chaseMode: picker.mode || null,
 		now: ( player.song && player.song._trackCid ) || null,
+		nowSong: ( player.song && player.song.title ) || null,
+		nowNight: ( player.song && player.song._night ) || null,
 		playing: player.playing,
 		mode: open.value ? 'full' : 'mini',
 		night: night.value,
