@@ -93,7 +93,7 @@ export function isGraphFrame( frame ) {
  * @param {Object} state
  * @return {Object} The message.
  */
-export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode = null, now = null, playing = false, mode = 'full', night = false, at = -1, steering = false } = {} ) {
+export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false } = {} ) {
 	return {
 		rabbithole: 'walk',
 		hops: hops.map( ( h ) => ( {
@@ -114,6 +114,12 @@ export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode 
 		chasing,
 		chaseMode,
 		now,
+		// The song on now by its name, and the night the graph has its tape in, where it is a tape's (archive.js
+		// _night): a show's graph names the song over the show when it is one of that night's (Justin, #connectome,
+		// 17 Dec 2026, 01:09Z: "it's not immediately obvious what track is playing ... let's show the track name
+		// above the show name").
+		nowSong: nowSong || null,
+		nowNight: nowNight || null,
 		playing: !! playing,
 		mode,
 		// Where in the walk the listener is standing, as an index into the

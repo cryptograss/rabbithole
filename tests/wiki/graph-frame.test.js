@@ -85,6 +85,14 @@ describe( 'walkMessage', () => {
 		expect( walkMessage( { hops } ).night ).toBe( false );
 	} );
 
+	it( "carries the song on now's name and its tape's night, for a show's graph to name it (Justin, 17 Dec 2026)", () => {
+		const m = walkMessage( { hops, now: 'archive.org/glf2025-07-31/t06', nowSong: '#The Music Never Stopped', nowNight: 'lma:glf1402025-07-31' } );
+		expect( m.nowSong ).toBe( '#The Music Never Stopped' );
+		expect( m.nowNight ).toBe( 'lma:glf1402025-07-31' );
+		expect( walkMessage( { hops } ).nowSong ).toBe( null );
+		expect( walkMessage( { hops } ).nowNight ).toBe( null );
+	} );
+
 	it( 'carries who is chased and in which mode, for the graph to mark them', () => {
 		const m = walkMessage( { hops, chasing: 'Harry Clark', chaseMode: 'chase', now: 'Qc', playing: true } );
 		expect( m.chasing ).toBe( 'Harry Clark' );
