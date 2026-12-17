@@ -11,6 +11,7 @@ import { usePlayerStore } from './player.js';
 import { useSongStore } from './song.js';
 import { useWalkStore } from './walk.js';
 import { nameOf, roomOk, newer, saying, gist, toStand } from '../together.js';
+import { link as line } from '../together-link.js';
 
 // What doing the room's saying changes here (the song, playing, the queue) is the room's, not this listener's, and is
 // not said again: it is said only where it differs from the newest saying (gist), not while the room's saying is being
@@ -48,7 +49,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 	const heard = ref( null );           // the newest saying, anyone's
 	const others = ref( new Set() );     // who else has said anything
 	const linked = ref( false );         // the stream is open
-	let seq = 0, stream = null, lastT = null, busy = false;
+	let seq = 0, stream = null, lastT = null, busy = false;  // stream: the line to the relay (together-link.js)
 	let next = null;                    // a saying heard while another was being done: done after it, the newest only
 
 	const link = computed( () => ( room.value ? new URL( '/rabbithole/?together=' + room.value, window.location.origin ).toString() : '' ) );
@@ -89,7 +90,18 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 		seq = s.seq;
 		heard.value = s;
+		post( s );
+	}
+
+	// Not heard by the relay (it's down, or restarting): the saying is still the newest here, and is said again when
+	// the line comes back (listen).
+	function post( s ) {
 		fetch( base() + '/' + room.value, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify( s ) } )
+			.then( ( r ) => {
+				if ( ! r.ok ) {
+					console.warn( 'The shared rabbithole did not hear that:', r.status );
+				}
+			} )
 			.catch( ( err ) => console.warn( 'The shared rabbithole did not hear that:', err ) );
 	}
 
@@ -180,39 +192,51 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 	}
 
+	/**
+	 * The room's sayings, heard. Each time the line holds, the newest saying this listener knows is said again: a relay
+	 * that restarted has forgotten every room, and this puts the room back (magent, #connectome, 17 Dec 2026, 02:06Z).
+	 * Where the relay still has the room, its newest stands (it keeps the newer of the two) and the listeners already
+	 * have it, so the saying again changes nothing.
+	 */
 	function listen() {
 		if ( stream ) {
 			stream.close();
 		}
-		stream = new EventSource( base() + '/' + room.value + '/events' );
-		stream.onopen = () => {
-			linked.value = true;
-		};
-		stream.onerror = () => {
-			linked.value = false;                                    // EventSource tries again by itself
-		};
-		stream.onmessage = ( e ) => {
-			let s;
-			try {
-				s = JSON.parse( e.data );
-			} catch ( err ) {
-				return;
-			}
-			if ( ! s || typeof s.seq !== 'number' ) {
-				return;
-			}
-			seq = Math.max( seq, s.seq );
-			if ( s.by !== by ) {
-				others.value = new Set( [ ...others.value, s.by ] );
-			}
-			if ( ! newer( s, heard.value ) ) {
-				return;
-			}
-			heard.value = s;
-			if ( s.by !== by ) {
-				stand( s ).catch( ( err ) => console.warn( 'Could not follow the shared rabbithole:', err ) );
-			}
-		};
+		stream = line( base() + '/' + room.value + '/events', {
+			onOpen: () => {
+				linked.value = true;
+				if ( heard.value ) {
+					post( heard.value );
+				}
+			},
+			onDown: () => {
+				linked.value = false;
+			},
+			onSaying: hear,
+		} );
+	}
+
+	function hear( data ) {
+		let s;
+		try {
+			s = JSON.parse( data );
+		} catch ( err ) {
+			return;
+		}
+		if ( ! s || typeof s.seq !== 'number' ) {
+			return;
+		}
+		seq = Math.max( seq, s.seq );
+		if ( s.by !== by ) {
+			others.value = new Set( [ ...others.value, s.by ] );
+		}
+		if ( ! newer( s, heard.value ) ) {
+			return;
+		}
+		heard.value = s;
+		if ( s.by !== by ) {
+			stand( s ).catch( ( err ) => console.warn( 'Could not follow the shared rabbithole:', err ) );
+		}
 	}
 
 	/** Into a room: this listener's changes said there from now, and everyone else's done here. */
