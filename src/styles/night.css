@@ -196,6 +196,15 @@
 		color: #fff;
 	}
 	.listen-choice-said { color: var(--night-soft); }
+	.listen-choice-whole button {
+		background: var(--night-paper);
+		border-color: var(--night-line);
+		color: var(--night-green-pale);
+	}
+	.listen-choice-whole button.on {
+		background: var(--night-wash);
+		border-color: #4a7c59;
+	}
 	.listen-choice-close { color: var(--night-muted); }
 
 	/* ---- src/styles/ensemble.css ---- */

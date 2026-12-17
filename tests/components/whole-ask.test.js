@@ -66,4 +66,36 @@ describe( 'a night asked about by its first song', () => {
 		expect( useWalkStore().markOf( NIGHT[ 1 ] ) ).toEqual( { why: 'show' } );
 		w.unmount();
 	} );
+
+	// Justin, #connectome, 17 Dec 2026, 04:07Z: "in the specific case of a show, we need a way to decide whether the
+	// queue placement applies to the whole show or just a random track"
+	it( 'offers the whole night or one song of it; one song is one, at random, and none of the rest', async () => {
+		const store = songs();
+		const listen = useListenStore();
+		const w = mount( ListenChoice, { attachTo: document.body } );
+		await listen.ask( 'archive.org/lsm2009/01.flac', 'Bend in the River', null, NIGHT, 'show', 'and the 2 songs after it that night' );
+		await flushPromises();
+		const pick = w.findAll( '.listen-choice-whole button' );
+		expect( pick.map( ( b ) => b.text() ) ).toEqual( [ 'the whole night', 'one song of it' ] );
+		expect( pick[ 0 ].classes() ).toContain( 'on' );
+		const dice = vi.spyOn( Math, 'random' ).mockReturnValue( 0.5 );   // the second of three
+		await pick[ 1 ].trigger( 'click' );
+		dice.mockRestore();
+		expect( w.find( '.listen-choice-asks' ).text() ).toBe( 'What about one song of that night?' );
+		await w.findAll( '.listen-choice-buttons button' )[ 1 ].trigger( 'click' );
+		await flushPromises();
+		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ NIGHT[ 0 ] ] );
+		expect( useWalkStore().markOf( NIGHT[ 0 ] ) ).toEqual( { why: 'next' } );
+		w.unmount();
+	} );
+
+	it( 'asks a record whole with no such choice', async () => {
+		songs();
+		const listen = useListenStore();
+		const w = mount( ListenChoice, { attachTo: document.body } );
+		await listen.ask( 'QmOne', 'Vowel Sounds', null, [ 'QmTwo' ] );
+		await flushPromises();
+		expect( w.find( '.listen-choice-whole' ).exists() ).toBe( false );
+		w.unmount();
+	} );
 } );
