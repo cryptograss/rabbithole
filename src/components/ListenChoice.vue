@@ -26,9 +26,11 @@ const busy = ref( '' );
 
 const playing = computed( () => ( songs.current && songs.current.title ) || 'what is playing' );
 const wanted = computed( () => ( listen.asking && listen.asking.song ) || 'that track' );
+// A show or a record asked for whole by its first song: what follows it, whichever answer (queue.js playWay).
+const after = computed( () => ( listen.asking && listen.asking.about ) || '' );
 
 async function playNow() {
-	const { cid, via, rest } = listen.asking;
+	const { cid, via, rest, restWhy } = listen.asking;
 	listen.close();
 	// Reached by following somebody (a road in a connectome): the walk says
 	// so, as it would have had the track played without being asked about.
@@ -37,26 +39,26 @@ async function playNow() {
 	}
 	await playTrackInDock( cid );
 	// A record asked for whole: the rest of it follows, whichever answer.
-	await queueBehind( rest );
+	await queueBehind( rest, restWhy );
 }
 
 async function playNext() {
-	const { cid, rest } = listen.asking;
+	const { cid, rest, restWhy } = listen.asking;
 	busy.value = 'next';
 	await queueTrack( cid );
-	await queueBehind( rest );
+	await queueBehind( rest, restWhy );
 	busy.value = '';
 	listen.close();
 }
 
 async function chaseHere() {
-	const { cid, rest } = listen.asking;
+	const { cid, rest, restWhy } = listen.asking;
 	busy.value = 'chase';
 	const found = await trailToTrack( cid, ( message ) => {
 		listen.said = message;
 	} );
 	if ( found ) {
-		await queueBehind( rest );
+		await queueBehind( rest, restWhy );
 	}
 	busy.value = '';
 	if ( found ) {
@@ -71,7 +73,7 @@ async function chaseHere() {
 			<p class="listen-choice-says">
 				<strong>{{ playing }}</strong> is playing.
 			</p>
-			<p class="listen-choice-asks">What about <strong>{{ wanted }}</strong>?</p>
+			<p class="listen-choice-asks">What about <strong>{{ wanted }}</strong><template v-if="after">, {{ after }}</template>?</p>
 			<div class="listen-choice-buttons">
 				<button type="button" :disabled="!!busy" @click="playNow()">Play now</button>
 				<button type="button" :disabled="!!busy" @click="playNext()">Play next</button>
