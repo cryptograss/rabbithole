@@ -21,6 +21,7 @@ vi.mock( '../../src/player/webamp-global.js', () => ( { default: () => class {} 
 
 import { usePlayerStore } from '../../src/stores/player.js';
 import Ensemble from '../../src/components/Ensemble.vue';
+import { useShowMenuStore } from '../../src/stores/showmenu.js';
 
 const SWORDS = {
 	title: 'Swords to Ploughshares',
@@ -229,8 +230,21 @@ describe( 'the ensemble', () => {
 			await settled( w );
 			const tape = w.find( '.ensemble-tape' );
 			expect( tape.text() ).toContain( 'Sam Grisman Project Live at Tico Time' );
-			expect( tape.attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
+			expect( w.find( '.ensemble-tape-host' ).attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
 			expect( w.find( '.ensemble-ask' ).text() ).toContain( 'Is this ensemble incorrect?' );
+		} );
+
+		// Justin, #connectome, 17 Dec 2026, 04:50Z: a show's menu wherever a show appears (components/ShowMenu.vue)
+		it( 'opens the show\'s menu from its name: the tape the song on now is of', async () => {
+			globalThis.fetch = vi.fn( () => new Promise( () => {} ) );   // archive.org's answer never comes: the menu waits, listing
+			const w = mount( Ensemble, still );
+			player.model.showSong( { ...TAPE, _trackCid: 'archive.org/a-tape/t-11' } );
+			await settled( w );
+			await w.find( '.ensemble-show' ).trigger( 'click' );
+			const menu = useShowMenuStore().menu;
+			expect( menu.item ).toBe( 'a-tape' );
+			expect( menu.title ).toBe( 'Sam Grisman Project Live at Tico Time' );
+			expect( menu.loading ).toBe( true );
 		} );
 
 		it( 'keeps the tape named once a person has saved its ensemble, and stops asking', async () => {
@@ -239,7 +253,7 @@ describe( 'the ensemble', () => {
 			await settled( w );
 			const tape = w.find( '.ensemble-tape' );
 			expect( tape.exists() ).toBe( true );
-			expect( tape.attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
+			expect( w.find( '.ensemble-tape-host' ).attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
 			expect( w.find( '.ensemble-ask' ).exists() ).toBe( false );
 		} );
 

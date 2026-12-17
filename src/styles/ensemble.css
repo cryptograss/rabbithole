@@ -966,8 +966,11 @@ body.bottom-bar {
 	gap: 2px;
 }
 .ensemble-unverified .ensemble-tape { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.ensemble-unverified .ensemble-tape:hover { text-decoration: underline; }
-.ensemble-unverified .ensemble-tape-host { white-space: nowrap; opacity: .8; }
+.ensemble-unverified .ensemble-tape-host { white-space: nowrap; opacity: .8; color: inherit; text-decoration: none; }
+/* The show's name opens its menu (ShowMenu.vue); it reads as the line it was, a link's underline on hover. */
+.ensemble-unverified .ensemble-show { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ensemble-unverified .ensemble-show:hover,
+.ensemble-unverified .ensemble-tape-host:hover { text-decoration: underline; }
 .ensemble-unverified .ensemble-edit {
 	appearance: none;
 	border: 0;

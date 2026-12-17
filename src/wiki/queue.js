@@ -23,6 +23,7 @@ import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { useListenStore } from '../stores/listen.js';
 import { usePlayerStore } from '../stores/player.js';
+import { useShowMenuStore } from '../stores/showmenu.js';
 import { useWalkStore, WHOLE_WHY } from '../stores/walk.js';
 // The picker store imports this module in turn, for the performer graph.
 // Both sides reach for the other only inside a function, by which time
@@ -248,16 +249,24 @@ const WHOLE_CAP = 60;
  * @param {?string} [how.why] What joins each song to the one before it, played whole: 'record' or 'show'
  *   (walk.js WHOLE_WHY); without it, the way walked ('trail').
  * @return {Promise<?{played: string, queued: number}>} Null when none of it would play. A show or a record played
- *   whole over a song that is on is asked about instead: {asked: cid, queued: 0}.
+ *   whole over a song that is on is asked about instead: {asked: cid, queued: 0}; a show's tape opens its menu: {menu: item, queued: 0}.
  */
 export async function playWay( plays, { why = null } = {} ) {
 	const songs = useSongStore();
 	const walk = useWalkStore();
-	// A show or a record played whole, while a song is on: the question first, as every other play button puts it,
+	// A record played whole (or a show with no tape to list), while a song is on: the question first, as every other play button puts it,
 	// the rest of it to follow its first song whichever answer is given (ListenChoice). It played at once, cold, and
 	// the rabbithole ended there (Justin, #connectome, 17 Dec 2026, 03:57Z: "I clicked the big play button at the
 	// center node, and it immediately deleted my old rabbithole and started a new one, instead of bringing up the
 	// "now, next, chase" menu"). A way walked through the graph ("Play this rabbithole") is its own asking.
+	// A show: its menu, the full show, the rest of it and each song, each with now, next and chase (Justin,
+	// #connectome, 17 Dec 2026, 04:50Z: "for full shows, wherever they appear, let's have a dropdown menu";
+	// components/ShowMenu.vue). With nothing on, its rows only play.
+	const tape = why === 'show' ? ( plays || [] ).find( ( s ) => s && s.whole && isArchiveTrack( s.play ) && ! archiveParts( s.play ).file ) : null;
+	if ( tape ) {
+		await useShowMenuStore().open( tape.play );
+		return { menu: archiveParts( tape.play ).item, queued: 0 };
+	}
 	if ( why && WHOLE_WHY.includes( why ) && usePlayerStore().playing ) {
 		const all = await wholeOf( plays );
 		if ( all.length && interrupts( all[ 0 ].cid ) ) {

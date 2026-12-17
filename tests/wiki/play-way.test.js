@@ -13,6 +13,7 @@ vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => globalThi
 vi.mock( '../../src/stores/listen.js', () => ( { useListenStore: () => globalThis.__listen } ) );
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => globalThis.__pane } ) );
 vi.mock( '../../src/stores/picker.js', () => ( { usePickerStore: () => globalThis.__picker } ) );
+vi.mock( '../../src/stores/showmenu.js', () => ( { useShowMenuStore: () => globalThis.__shows } ) );
 vi.mock( '../../src/wiki/api.js', () => ( { performerResults: async () => [], songPageOf: async () => null, trackCidForSong: async () => null } ) );
 vi.mock( '../../src/wiki/archive.js', () => ( {
 	isArchiveTrack: ( name ) => String( name ).startsWith( 'archive.org/' ),
@@ -49,6 +50,7 @@ beforeEach( () => {
 	globalThis.__layout = { openDock: vi.fn() };
 	globalThis.__picker = { giveWay: vi.fn() };
 	globalThis.__listen = { ask: vi.fn( async () => {} ) };
+	globalThis.__shows = { open: vi.fn( async () => true ) };
 } );
 
 describe( 'play this rabbithole', () => {
@@ -97,14 +99,18 @@ describe( 'play this rabbithole', () => {
 
 	// Justin, #connectome, 15 Dec 2026, 23:12Z: a show's bacon graph needs a play button; full records "that are
 	// anthologies and might not have a common picker from one track to the next. That needs to be in the model"
-	it( 'plays a show whole: the tape\'s songs in running order, each the next that night', async () => {
-		const done = await playWay( [ { play: 'archive.org/sgp2025', song: null, via: null, whole: true } ], { why: 'show' } );
-		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( 'archive.org/sgp2025/one', { play: true } );
-		expect( globalThis.__walk.mark.mock.calls ).toEqual( [
-			[ 'archive.org/sgp2025/two', { why: 'show' } ],
-			[ 'archive.org/sgp2025/three', { why: 'show' } ],
-		] );
-		expect( done ).toEqual( { played: 'archive.org/sgp2025/one', queued: 2 } );
+	// Justin, #connectome, 17 Dec 2026, 04:50Z: "for full shows, wherever they appear, let's have a dropdown menu"
+	it( 'opens a show\'s menu, nothing played or queued, with nothing on as with a song on', async () => {
+		for ( const playing of [ false, true ] ) {
+			globalThis.__player = { model: {}, ready: true, playing, song: playing ? { _trackCid: 'QmAugust' } : null };
+			globalThis.__shows.open.mockClear();
+			const done = await playWay( [ { play: 'archive.org/sgp2025', song: null, via: null, whole: true } ], { why: 'show' } );
+			expect( globalThis.__shows.open ).toHaveBeenCalledWith( 'archive.org/sgp2025' );
+			expect( done ).toEqual( { menu: 'sgp2025', queued: 0 } );
+		}
+		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+		expect( globalThis.__songs.queueCid ).not.toHaveBeenCalled();
+		expect( globalThis.__listen.ask ).not.toHaveBeenCalled();
 	} );
 
 	it( 'plays a record whole, each track joined to the one before by the record, whoever is on it', async () => {
@@ -113,21 +119,8 @@ describe( 'play this rabbithole', () => {
 	} );
 
 	it( 'passes over a tape archive.org will not list, and plays what else there is', async () => {
-		const done = await playWay( [ { play: 'archive.org/gone', song: null, via: null, whole: true }, { play: 'QmAugust', song: null, via: null } ], { why: 'show' } );
+		const done = await playWay( [ { play: 'archive.org/gone', song: null, via: null, whole: true }, { play: 'QmAugust', song: null, via: null } ], { why: 'record' } );
 		expect( done ).toEqual( { played: 'QmAugust', queued: 0 } );
-	} );
-
-	// Justin, #connectome, 17 Dec 2026, 03:57Z: "I clicked the big play button at the center node, and it immediately
-	// deleted my old rabbithole and started a new one, instead of bringing up the "now, next, chase" menu"
-	it( 'asks first where a show played whole would cut off the song on now, the rest of the night to follow', async () => {
-		globalThis.__player = { model: {}, ready: true, playing: true, song: { _trackCid: 'QmAugust' } };
-		const done = await playWay( [ { play: 'archive.org/lsm2009', song: null, via: null, whole: true } ], { why: 'show' } );
-		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
-		expect( globalThis.__songs.queueCid ).not.toHaveBeenCalled();
-		expect( globalThis.__walk.mark ).not.toHaveBeenCalled();
-		expect( globalThis.__listen.ask ).toHaveBeenCalledWith( 'archive.org/lsm2009/one', 'a song', null,
-			[ 'archive.org/lsm2009/two', 'archive.org/lsm2009/three' ], 'show', 'and the 2 songs after it that night' );
-		expect( done ).toEqual( { asked: 'archive.org/lsm2009/one', queued: 0 } );
 	} );
 
 	it( 'asks first for a record played whole too, the rest joined by the record', async () => {
@@ -136,13 +129,6 @@ describe( 'play this rabbithole', () => {
 			{ why: 'record' } );
 		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
 		expect( globalThis.__listen.ask ).toHaveBeenCalledWith( 'QmOne', 'Hell', null, [ 'QmTwo' ], 'record', 'and the song after it on the record' );
-	} );
-
-	it( 'plays a show whole at once where nothing would be cut off: paused, or nothing on', async () => {
-		globalThis.__player = { model: {}, ready: true, playing: false, song: { _trackCid: 'QmAugust' } };
-		await playWay( [ { play: 'archive.org/lsm2009', song: null, via: null, whole: true } ], { why: 'show' } );
-		expect( globalThis.__listen.ask ).not.toHaveBeenCalled();
-		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( 'archive.org/lsm2009/one', { play: true } );
 	} );
 
 	it( 'still plays a way walked through the graph at once: "Play this rabbithole" is its own asking', async () => {
