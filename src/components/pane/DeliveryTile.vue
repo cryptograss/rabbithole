@@ -3,7 +3,9 @@
  * One release in the deliveries: its picture, what it is, who is in it.
  * Pressed, it opens its own page; its two small buttons play it now or
  * line it up after what is playing, a video among songs or a song among
- * videos, since they are one queue (wiki/video.js).
+ * videos, since they are one queue (wiki/video.js). Play, pressed while
+ * something else is on, asks first, as every play button does
+ * (wiki/queue.js, askFirst).
  */
 import { computed, ref, watchEffect } from 'vue';
 
@@ -11,6 +13,7 @@ import { ago, clock, playsInRabbithole } from '../../deliveries/catalog.js';
 import kevin from '../../images/kevin-bacon.jpg';
 import { recordFace } from '../../deliveries/wiki.js';
 import { releaseAddress } from '../../wiki/urls.js';
+import { askFirst, queueTrack } from '../../wiki/queue.js';
 import { useDeliveriesStore } from '../../stores/deliveries.js';
 import { usePlayerStore } from '../../stores/player.js';
 import { useSongStore } from '../../stores/song.js';
@@ -65,12 +68,16 @@ async function act( how ) {
 		player.togglePlay();
 		return;
 	}
+	if ( how === 'play' && askFirst( props.item.cid, { name: props.item.title } ) ) {
+		return;
+	}
 	busy.value = true;
 	try {
 		if ( how === 'play' ) {
 			await songs.playCid( props.item.cid, { play: true } );
 		} else {
-			await songs.queueCid( props.item.cid );
+			// Next means next, and the walk is told how it was reached (queueTrack).
+			await queueTrack( props.item.cid );
 		}
 	} catch ( err ) {
 		console.warn( 'Could not play', props.item.cid, err );

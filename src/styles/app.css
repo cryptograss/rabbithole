@@ -2020,11 +2020,17 @@ body:not(.bottom-bar) #webamp div:has(> #main-window) {
 
    Justin's item 15, 15 Nov 2026: play now, play next, chase to here. It
    covers the window rather than the pane, because the question is about
-   the player, which is in the other column. */
+   the player, which is in the other column.
+
+   And it covers everything in the window: a question that waits for its
+   answer is over whatever else is up. At 2000 it was under a phone's
+   corner picture (9000) and Webamp (9999, model.js), and with a video on
+   in the corner the picture lay across "Play next" and "Chase to here"
+   (seen 17 Dec 2026, once the deliveries' play buttons asked). */
 .listen-choice-veil {
     position: fixed;
     inset: 0;
-    z-index: 2000;
+    z-index: 10010;
     display: flex;
     align-items: center;
     justify-content: center;
