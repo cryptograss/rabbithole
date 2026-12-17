@@ -30,6 +30,7 @@ import { usePlayerStore } from '../stores/player.js';
 import { usePickerStore } from '../stores/picker.js';
 import { usePaneStore } from '../stores/pane.js';
 import { walkMessage } from '../wiki/graph-frame.js';
+import { useTogetherStore } from '../stores/together.js';
 import { askOrPlay, playWay } from '../wiki/queue.js';
 import { night } from '../night.js';
 
@@ -38,6 +39,24 @@ const layout = useLayoutStore();
 const player = usePlayerStore();
 const picker = usePickerStore();
 const pane = usePaneStore();
+const together = useTogetherStore();
+
+/** Just pressed: the link went to the clipboard, or couldn't. */
+const copied = ref( null );
+
+/** What the share button says: share, or who is in it with you. */
+const shareSays = computed( () => {
+	// short: the sidebar is 277px, and the row holds the rabbithole's name and the way to the whole of it as well
+	if ( copied.value !== null ) {
+		return copied.value ? 'copied' : 'in the address';
+	}
+	const n = together.others.size;
+	return together.room ? '👥 ' + ( n + 1 ) : '👥 share';
+} );
+
+async function shareIt() {
+	copied.value = await together.share();
+}
 
 /** The graph's own page, in its "your rabbithole" view, told it is Rabbithole's. */
 const SRC = '/bacon?walk=mini&host=rabbithole';
@@ -158,6 +177,8 @@ onBeforeUnmount( () => {
 		<button class="walk-tab" v-if="layout.isBar" @click="open = !open" title="Your rabbithole: where you have been, and how you got here">🐇</button>
 		<div class="walk-label" v-else>
 			<span>🐇 Your rabbithole</span>
+			<!-- Share this rabbithole (Justin, #connectome, 17 Dec 2026, 01:23Z): a link that puts whoever opens it in this one, the same songs for all -->
+			<button class="walk-share" :class="{ on: !! together.room }" @click="shareIt" @mouseleave="copied = null" @blur="copied = null" :aria-label="together.room ? 'Listening together, ' + ( together.others.size + 1 ) + ': copy the link again' : 'Share this rabbithole'" :title="together.room ? 'Listening together: ' + together.link + ' (a click copies it again)' : 'Share this rabbithole: a link that puts whoever opens it in this one with you, the same songs for all of you'">{{ shareSays }}</button>
 			<button class="walk-more" @click="open = true">the whole of it ▸</button>
 		</div>
 		<div class="walk-shade" v-if="open" @click="open = false" />
@@ -174,7 +195,11 @@ onBeforeUnmount( () => {
 /* In the dock: a label, and the last few steps. */
 .walk-trail { border-top: 1px solid #e3e2de; padding-top: .4em; margin-top: .4em; font-size: 12px; }
 .walk-label { display: flex; align-items: baseline; gap: .4em; font-weight: 600; }
-.walk-more { margin-left: auto; background: none; border: none; font: inherit; font-weight: 400; color: #52514e; cursor: pointer; padding: 2px 0; }
+.walk-label > span, .walk-more { white-space: nowrap; }
+.walk-share { margin-left: auto; flex: none; white-space: nowrap; background: none; border: 1px solid #c9c6bd; border-radius: 9px; font: inherit; font-size: 0.85em; color: #52514e; cursor: pointer; padding: 0 5px; }
+.walk-share.on { border-color: #4a7c59; color: #4a7c59; font-weight: 600; }
+.walk-share:hover { text-decoration: underline; }
+.walk-more { margin-left: 4px; background: none; border: none; font: inherit; font-weight: 400; color: #52514e; cursor: pointer; padding: 2px 0; }
 .walk-more:hover { text-decoration: underline; }
 .walk-frame { position: relative; height: 172px; margin-top: 4px; }
 .walk-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }

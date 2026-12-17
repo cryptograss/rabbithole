@@ -132,8 +132,9 @@ describe( 'stylesheets', () => {
 describe( 'no timers coordinate the shell', () => {
 	// The audit's finding, pinned: components and stores wait for state,
 	// never for a clock. The model keeps one alarm, for the chart's next
-	// marker (model.js), and the flash on a Listen button (queue.js) is a
-	// label.
+	// marker (model.js), the flash on a Listen button (queue.js) is a
+	// label, and a shared rabbithole's line to its relay waits to open again
+	// after a 502, since nothing else says the relay is back (together-link.js).
 	const files = [ 'src/App.vue', ...filesUnder( 'src/components' ), ...filesUnder( 'src/stores' ) ];
 
 	it.each( files )( '%s has no setTimeout, setInterval or MutationObserver', ( file ) => {

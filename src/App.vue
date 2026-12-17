@@ -18,6 +18,7 @@ import { useSongStore } from './stores/song.js';
 import { usePaneStore } from './stores/pane.js';
 import { usePlayerStore } from './stores/player.js';
 import { usePickerStore } from './stores/picker.js';
+import { useTogetherStore } from './stores/together.js';
 import { useDeliveriesStore } from './stores/deliveries.js';
 import { SHELVES } from './deliveries/catalog.js';
 import * as wiki from './wiki/api.js';
@@ -40,6 +41,8 @@ import VideoStage from './components/VideoStage.vue';
 
 const layout = useLayoutStore();
 const songs = useSongStore();
+// A shared rabbithole: made here, so a listener come by its link is in the room before anything plays (stores/together.js).
+useTogetherStore();
 const pane = usePaneStore();
 const player = usePlayerStore();
 const deliveries = useDeliveriesStore();
