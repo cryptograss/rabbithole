@@ -18,7 +18,7 @@ import { ref } from 'vue';
 import * as wiki from '../wiki/api.js';
 
 export const useListenStore = defineStore( 'listen', () => {
-	/** The track being asked about: {cid, song, page} or null. */
+	/** The track being asked about: {cid, song, page, via, rest} or null. */
 	const asking = ref( null );
 	/** What the last answer did, for the dialogue to report before it closes. */
 	const said = ref( '' );
@@ -31,16 +31,20 @@ export const useListenStore = defineStore( 'listen', () => {
 	 * taken in a connectome, which is a picker followed -- and it rides
 	 * along so that answering "play now" keeps the word on the walk's hop
 	 * (Justin, 15 Nov 2026, item 36: a play from a graph asks too).
+	 *
+	 * `rest` is what follows it where a whole record was asked for: the
+	 * record's other songs, in order, which line up behind it whichever
+	 * answer is given.
 	 */
-	async function ask( cid, song = null, via = null ) {
-		asking.value = { cid, song, page: song ? 'Song:' + song : null, via };
+	async function ask( cid, song = null, via = null, rest = [] ) {
+		asking.value = { cid, song, page: song ? 'Song:' + song : null, via, rest };
 		said.value = '';
 		if ( song ) {
 			return;
 		}
 		const page = await wiki.songPageOf( cid, null ).catch( () => null );
 		if ( asking.value && asking.value.cid === cid ) {
-			asking.value = { cid, song: page ? page.replace( /^Song:/, '' ) : null, page, via };
+			asking.value = { cid, song: page ? page.replace( /^Song:/, '' ) : null, page, via, rest };
 		}
 	}
 

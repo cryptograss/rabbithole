@@ -18,6 +18,7 @@ import { GRAPH_PATH } from '../../wiki/graph-frame.js';
 import { frameSrc } from '../../shell.js';
 import { nightId } from '../../wiki/video.js';
 import { releaseLink, wikiPath } from '../../wiki/urls.js';
+import { askFirst, queueBehind, queueTrack } from '../../wiki/queue.js';
 import { useDeliveriesStore } from '../../stores/deliveries.js';
 import { usePlayerStore } from '../../stores/player.js';
 import { useSongStore } from '../../stores/song.js';
@@ -59,12 +60,20 @@ const trouble = ref( '' );
 const shownAnyway = ref( false );
 const copied = ref( false );
 
+/*
+ * Play, here or on one of a record's songs. With something else on, it asks first -- now, next, or a chase to
+ * here -- as every play button does (wiki/queue.js, askFirst; Justin, #rabbithole, 17 Dec 2026, 01:33Z).
+ */
 async function play( cid = props.cid ) {
 	if ( busy.value ) {
 		return;
 	}
 	if ( cid === props.cid && on.value ) {
 		player.togglePlay();
+		return;
+	}
+	const asked = deliveries.byCid( cid ) || ( item.value.tracks || [] ).find( ( t ) => t.cid === cid );
+	if ( askFirst( cid, { name: ( asked && asked.title ) || null } ) ) {
 		return;
 	}
 	busy.value = true;
@@ -78,24 +87,28 @@ async function play( cid = props.cid ) {
 	}
 }
 
+/** Up next: next means next, and the walk is told how it was reached (wiki/queue.js, queueTrack). */
 async function queue( cid = props.cid ) {
-	try {
-		await songs.queueCid( cid );
-	} catch ( err ) {
-		trouble.value = 'This would not load: ' + ( err.message || err );
+	trouble.value = '';
+	if ( ! await queueTrack( cid ) ) {
+		trouble.value = 'This would not load.';
 	}
 }
 
-/** A record, played through: its first song now, the rest behind it in the record's own order. */
+/**
+ * A record, played through: its first song now, the rest behind it in the record's own order. With something
+ * else on, the question is about the record: whichever answer, the rest follows its first song.
+ */
 async function playRecord() {
-	const tracks = item.value.tracks;
-	if ( ! tracks.length || busy.value ) {
+	const [ first, ...rest ] = item.value.tracks.map( ( t ) => t.cid );
+	if ( ! first || busy.value ) {
 		return;
 	}
-	await play( tracks[ 0 ].cid );
-	for ( const t of tracks.slice( 1 ) ) {
-		await queue( t.cid );
+	if ( askFirst( first, { name: item.value.title, rest } ) ) {
+		return;
 	}
+	await play( first );
+	await queueBehind( rest );
 }
 
 /* A record's face, and a song's record. */

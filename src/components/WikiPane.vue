@@ -27,7 +27,7 @@ import { useSongStore } from '../stores/song.js';
 import { wikiPath } from '../wiki/urls.js';
 import { adoptPaneStyles } from '../wiki/pane-styles.js';
 import { night } from '../night.js';
-import { askOrPlay, listenRequest, openTrack, playTrackInDock, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
+import { askOrPlay, interrupts, listenRequest, openTrack, playTrackInDock, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
 import { linkIn, titleFromHref, leavesTheApp } from '../wiki/pane-links.js';
 import { markChased } from '../wiki/pane-ensemble.js';
 import { graphSrcFor, isGraphFrame, walkMessage, fxMessage } from '../wiki/graph-frame.js';
@@ -93,7 +93,7 @@ async function asked( request, el ) {
 		await queueTrack( cid, el );
 	} else if ( action === 'open' ) {
 		await openTrack( cid );
-	} else if ( player.playing && cid !== ( player.song && player.song._trackCid ) ) {
+	} else if ( interrupts( cid ) ) {
 		await listen.ask( cid );
 	} else {
 		await playTrackInDock( cid );

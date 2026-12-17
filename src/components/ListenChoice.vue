@@ -17,7 +17,7 @@ import { computed, ref } from 'vue';
 import { useListenStore } from '../stores/listen.js';
 import { useSongStore } from '../stores/song.js';
 import { useWalkStore } from '../stores/walk.js';
-import { playTrackInDock, queueTrack, trailToTrack } from '../wiki/queue.js';
+import { playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
 
 const listen = useListenStore();
 const songs = useSongStore();
@@ -28,7 +28,7 @@ const playing = computed( () => ( songs.current && songs.current.title ) || 'wha
 const wanted = computed( () => ( listen.asking && listen.asking.song ) || 'that track' );
 
 async function playNow() {
-	const { cid, via } = listen.asking;
+	const { cid, via, rest } = listen.asking;
 	listen.close();
 	// Reached by following somebody (a road in a connectome): the walk says
 	// so, as it would have had the track played without being asked about.
@@ -36,21 +36,28 @@ async function playNow() {
 		useWalkStore().mark( cid, via );
 	}
 	await playTrackInDock( cid );
+	// A record asked for whole: the rest of it follows, whichever answer.
+	await queueBehind( rest );
 }
 
 async function playNext() {
-	const { cid } = listen.asking;
+	const { cid, rest } = listen.asking;
 	busy.value = 'next';
 	await queueTrack( cid );
+	await queueBehind( rest );
+	busy.value = '';
 	listen.close();
 }
 
 async function chaseHere() {
-	const { cid } = listen.asking;
+	const { cid, rest } = listen.asking;
 	busy.value = 'chase';
 	const found = await trailToTrack( cid, ( message ) => {
 		listen.said = message;
 	} );
+	if ( found ) {
+		await queueBehind( rest );
+	}
 	busy.value = '';
 	if ( found ) {
 		listen.close();

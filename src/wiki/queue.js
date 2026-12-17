@@ -138,10 +138,8 @@ export async function playSomething( choose = ( list ) => list[ Math.floor( Math
  */
 export async function askOrPlay( cid, via = null, song = null ) {
 	cid = await settled( cid, song );
-	const player = usePlayerStore();
 	const listen = useListenStore();
-	const playing = player.song && player.song._trackCid;
-	if ( player.playing && cid !== playing ) {
+	if ( interrupts( cid ) ) {
 		// A song of a tape has no page to be called by: it is called what the taper called it.
 		await listen.ask( cid, isArchiveTrack( cid ) ? await archiveTitle( cid ).catch( () => null ) : null, via );
 		return;
@@ -150,6 +148,57 @@ export async function askOrPlay( cid, via = null, song = null ) {
 		useWalkStore().mark( cid, via );
 	}
 	await playTrackInDock( cid );
+}
+
+/**
+ * Whether playing this now would cut something off: a track is on, and it
+ * is not this one. The one test every play button answers to, so that no
+ * door plays over a song without asking.
+ */
+export function interrupts( cid ) {
+	const player = usePlayerStore();
+	return !! player.playing && cid !== ( player.song && player.song._trackCid );
+}
+
+/**
+ * A play pressed in the deliveries: put the question where it would cut
+ * something off, and say so. The deliveries played whatever was pressed,
+ * at once, over the song that was on, and the rabbithole ended there
+ * (Justin, #rabbithole, 17 Dec 2026, 01:33Z: "instead of immediately ending
+ * the old rabbithole and starting a new one, it needs to pop up the "now",
+ * "next", "chase" menu").
+ *
+ * @param {string} cid What was pressed: a video, a song, or a record's first song.
+ * @param {Object} [what]
+ * @param {?string} [what.name] What the deliveries call it, since most of it has no Song page to be called by.
+ * @param {string[]} [what.rest] The rest of its record, to follow it whichever answer is given.
+ * @return {boolean} True where the question was put, and nothing is to be played yet.
+ */
+export function askFirst( cid, { name = null, rest = [] } = {} ) {
+	if ( ! interrupts( cid ) ) {
+		return false;
+	}
+	useListenStore().ask( cid, name, null, rest );
+	return true;
+}
+
+/**
+ * The rest of a record, lined up behind its first song in the record's own
+ * order. Each is reached by being next on the record, and the walk is told
+ * so, or it would read them as played cold. One that will not load is skipped.
+ */
+export async function queueBehind( cids, why = 'record' ) {
+	const songs = useSongStore();
+	const walk = useWalkStore();
+	for ( const cid of cids || [] ) {
+		walk.mark( cid, { why } );
+		try {
+			await songs.queueCid( cid );
+		} catch ( err ) {
+			walk.forget( cid );
+			console.warn( 'Skipping a song that will not load:', cid, err );
+		}
+	}
 }
 
 /** A track's name, a whole tape's settled on one song of it (wiki/archive.js). */
@@ -313,12 +362,14 @@ export async function openTrack( cid ) {
  * aside first, so the song a person asked for is the one that plays when
  * this one ends. It landed second, behind the quest's pick (re,
  * #rabbithole, 15 Nov 2026).
+ *
+ * @return {Promise<boolean>} Whether it is lined up; false where it would not load.
  */
 export async function queueTrack( cid, button ) {
 	const songs = useSongStore();
 	if ( songs.queuedCids.includes( cid ) ) {
 		flashButton( button, 'already queued' );
-		return;
+		return true;
 	}
 	flashButton( button, 'queuing…' );
 	usePickerStore().giveWay();
@@ -330,11 +381,13 @@ export async function queueTrack( cid, button ) {
 		await songs.queueCid( cid );
 	} catch ( err ) {
 		console.warn( 'Could not queue', cid, err );
+		useWalkStore().forget( cid );
 		flashButton( button, 'could not load that track' );
-		return;
+		return false;
 	}
 	const waiting = songs.queuedCids.length;
 	flashButton( button, waiting === 1 ? 'queued — plays next' : 'queued — ' + waiting + ' waiting' );
+	return true;
 }
 
 /**
