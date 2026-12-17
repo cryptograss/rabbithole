@@ -27,7 +27,7 @@
  */
 
 import { defineStore } from 'pinia';
-import { ref, computed, watch } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 
 import { useLayoutStore } from './layout.js';
 import { usePlayerStore } from './player.js';
@@ -248,6 +248,47 @@ export function followedVia( via ) {
 	return { name: via.name.trim().slice( 0, 200 ), instrument: typeof via.instrument === 'string' && via.instrument ? via.instrument.slice( 0, 100 ) : null };
 }
 
+/** The most of the queue a walk's drawing is told of: a record played whole is a dozen, a long playlist more. */
+export const AHEAD_CAP = 40;
+
+/**
+ * What is ahead of the song on now: the songs queued after it, in the order they will play, each with what the
+ * walk was told of how it is reached (mark): who is followed to it and why, a warp among them (Justin,
+ * #connectome, 17 Dec 2026, 00:19Z: "The past is behind you, make it super clear where you are, and then ahead,
+ * where you're going, including of course where warps have happened and will happen based on current queue").
+ *
+ * A song queued as a step of the walk itself ({ step }: standing back, the walk lines up its own next hop) is no
+ * song ahead: the walk has it already, and draws it where it is. A song queued with no word is ahead all the same,
+ * with nothing said of it.
+ *
+ * Pure.
+ *
+ * @param {Array<Object>} upNext The player's queue: songs, each with its `_trackCid` and `title`.
+ * @param {function(string): ?Object} markOf What the walk was told of a recording (mark), or null.
+ * @return {Array<Object>} [{ cid, song, via: {name, instrument} | null, why }], at most AHEAD_CAP.
+ */
+export function aheadOf( upNext, markOf ) {
+	const out = [];
+	for ( const s of upNext || [] ) {
+		const cid = s && s._trackCid;
+		if ( ! cid || typeof cid !== 'string' ) {
+			continue;
+		}
+		const m = markOf( cid ) || null;
+		if ( m && typeof m.step === 'number' ) {
+			continue;
+		}
+		const via = followedVia( m );
+		out.push( { cid, song: typeof s.title === 'string' && s.title ? s.title : null, via,
+			why: m && typeof m.why === 'string' && m.why ? m.why : ( via ? 'followed' : null ) } );
+		if ( out.length >= AHEAD_CAP ) {
+			break;
+		}
+	}
+	return out;
+}
+
+
 /**
  * What the drawer does at a word from the graph in it.
  *
@@ -447,8 +488,11 @@ export const useWalkStore = defineStore( 'walk', () => {
 	/** What was cut from this rabbithole: heard in it, and off its chain (cutFrom). */
 	const cut = computed( () => cutFrom( state.value ) );
 
-	/** Hops waiting for their recording to start: cid -> via. */
-	const pending = new Map();
+	/**
+	 * Hops waiting for their recording to start: cid -> via. Reactive, since the songs queued are drawn ahead of
+	 * the song on now with what is said of them here (aheadOf).
+	 */
+	const pending = reactive( new Map() );
 
 	function persist() {
 		try {
@@ -481,6 +525,11 @@ export const useWalkStore = defineStore( 'walk', () => {
 	 */
 	function forget( cid ) {
 		pending.delete( cid );
+	}
+
+	/** What was said of a recording not yet on (mark): who is followed to it and why, or a step; null if nothing. */
+	function markOf( cid ) {
+		return pending.get( cid ) || null;
 	}
 
 	/**
@@ -557,5 +606,5 @@ export const useWalkStore = defineStore( 'walk', () => {
 		at.value = state.value.current.length - 1;
 	}, { immediate: true } );
 
-	return { hops, past, cut, at, mark, forget, close, clear };
+	return { hops, past, cut, at, mark, forget, markOf, close, clear };
 } );

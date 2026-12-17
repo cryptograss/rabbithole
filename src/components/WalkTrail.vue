@@ -25,7 +25,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useLayoutStore } from '../stores/layout.js';
-import { useWalkStore, drawerDoes } from '../stores/walk.js';
+import { useWalkStore, drawerDoes, aheadOf } from '../stores/walk.js';
 import { usePlayerStore } from '../stores/player.js';
 import { usePickerStore } from '../stores/picker.js';
 import { usePaneStore } from '../stores/pane.js';
@@ -45,6 +45,9 @@ const SRC = '/bacon?walk=mini&host=rabbithole';
 const open = ref( false );
 const frame = ref( null );
 
+/** The songs queued after the one on now, with how each is reached: drawn ahead of where you are. */
+const ahead = computed( () => aheadOf( player.upNext, walk.markOf ) );
+
 /** What the graph is told: the walk, the song on now, whether it plays, and how much room it has. */
 function say() {
 	const win = frame.value && frame.value.contentWindow;
@@ -53,6 +56,7 @@ function say() {
 	}
 	win.postMessage( walkMessage( {
 		hops: walk.hops,
+		ahead: ahead.value,
 		// Every line says why it connects (Justin, 15 Nov 2026); the word is
 		// on the hop, and who is chased goes with it, so the view can show
 		// the one being followed (Justin: the chased picker, "very super
@@ -67,7 +71,7 @@ function say() {
 	} ), window.location.origin );
 }
 
-watch( () => [ walk.hops, player.song && player.song._trackCid, player.playing, open.value, picker.following, picker.mode, night.value, walk.at ], say, { deep: true } );
+watch( () => [ walk.hops, ahead.value, player.song && player.song._trackCid, player.playing, open.value, picker.following, picker.mode, night.value, walk.at ], say, { deep: true } );
 
 /** What the graph asks of the player. Only the frame's own words count. */
 function onMessage( e ) {
