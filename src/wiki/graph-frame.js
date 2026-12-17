@@ -93,7 +93,7 @@ export function isGraphFrame( frame ) {
  * @param {Object} state
  * @return {Object} The message.
  */
-export function walkMessage( { hops = [], chasing = null, chaseMode = null, now = null, playing = false, mode = 'full', night = false, at = -1, steering = false } = {} ) {
+export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode = null, now = null, playing = false, mode = 'full', night = false, at = -1, steering = false } = {} ) {
 	return {
 		rabbithole: 'walk',
 		hops: hops.map( ( h ) => ( {
@@ -102,6 +102,14 @@ export function walkMessage( { hops = [], chasing = null, chaseMode = null, now 
 			via: h.via ? { name: h.via.name, instrument: h.via.instrument } : null,
 			why: h.why || null,
 			at: h.at,
+		} ) ),
+		// What is queued after the song on now, in the order it plays, each with who it follows and why
+		// (stores/walk.js aheadOf): the graph draws it ahead of where you are, a warp to come among it.
+		ahead: ( ahead || [] ).map( ( a ) => ( {
+			cid: a.cid,
+			song: a.song || null,
+			via: a.via ? { name: a.via.name, instrument: a.via.instrument || null } : null,
+			why: a.why || null,
 		} ) ),
 		chasing,
 		chaseMode,
