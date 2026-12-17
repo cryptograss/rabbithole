@@ -406,7 +406,11 @@ onBeforeUnmount( () => {
 				<!-- The song parts at the bottom, with whatever space is
 				     spare left under the cards rather than under the strip
 				     (Justin's item 19). -->
-				<div class="data-section">
+				<!-- A song with no parts charted has no Song Parts: the label and the empty chart are hidden, and the
+				     line keeps the pencil (how a song gets its parts) and the layout switch (Justin, #connectome,
+				     17 Dec 2026, 03:58Z: "if a song doesn't supply Song Parts, let's just hide the Song Parts section
+				     entirely"). -->
+				<div class="data-section" :class="{ 'no-parts': ! player.parts.length }">
 					<!-- The way into the timeline editor: a pencil on the label
 					     of what it edits. It was on the song's title, where a
 					     two-line title pushed it onto a line of its own, and
