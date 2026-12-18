@@ -74,7 +74,7 @@ async function keep() {
 			<form v-else @submit.prevent="keep">
 				<label>Call it <input v-model="title" :placeholder="suggested" :maxlength="TITLE_MOST"></label>
 				<label>A line of your own <input v-model="note" placeholder="optional" :maxlength="NOTE_MOST"></label>
-				<label class="keep-rh-post"><input type="checkbox" v-model="post"> Post it in the Trophy case too</label>
+				<label class="keep-rh-post"><input type="checkbox" v-model="post"> Post to Trophy Case</label>
 				<div class="keep-rh-act">
 					<span>{{ walk.hops.length }} {{ walk.hops.length === 1 ? 'song' : 'songs' }}, as {{ user }}</span>
 					<button type="submit" :disabled="busy">{{ busy ? 'Keeping…' : 'Keep it' }}</button>
