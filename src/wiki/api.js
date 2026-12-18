@@ -401,6 +401,8 @@ export async function loadTrack( cid, { forcedEncoding = null, signal } = {} ) {
 		album: release.parent_release || metadata.album || '',
 		duration: release.duration || 180,
 		audioFile: IPFS_GATEWAY + '/ipfs/' + encoding.cid,
+		/** Which of the Release's encodings plays here (pickEncoding): ogg, flac, or the uploaded file. */
+		_encoding: encoding.format,
 		ensemble: metadata.ensemble || {},
 		timeline: metadata.timeline || {},
 		standardSectionLength: metadata.standardSectionLength,
