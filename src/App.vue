@@ -39,6 +39,7 @@ import EditorPanel from './components/EditorPanel.vue';
 import ListenChoice from './components/ListenChoice.vue';
 import ShowMenu from './components/ShowMenu.vue';
 import VideoStage from './components/VideoStage.vue';
+import { reportPlays } from './player/play-report.js';
 
 const layout = useLayoutStore();
 const songs = useSongStore();
@@ -46,6 +47,8 @@ const songs = useSongStore();
 useTogetherStore();
 const pane = usePaneStore();
 const player = usePlayerStore();
+// How long each play takes to be heard, to delivery-kid while we look into slow starts (play-report.js).
+reportPlays( songs, player );
 const deliveries = useDeliveriesStore();
 
 /*
