@@ -19,6 +19,35 @@ const note = ref( '' );
 const post = ref( true );
 const busy = ref( false );
 const result = ref( null );
+// Which way the box opens from the star: toward the side with room (blu, #connectome, 19 Dec: in the drawer the
+// star sits near its left edge, and a box hung from the star's right edge opened out of the drawer, cut off).
+const star = ref( null );
+const place = ref( {} );
+const BOX = 250;
+const EDGE = 4;
+
+/** The left and right edges the box must stay inside: whatever first cuts the star's ancestors off, else the window. */
+function boundsOf( el ) {
+	for ( let up = el.parentElement; up && up !== document.body; up = up.parentElement ) {
+		if ( /hidden|auto|scroll|clip/.test( getComputedStyle( up ).overflowX ) ) {
+			const r = up.getBoundingClientRect();
+			return [ Math.max( r.left, 0 ), Math.min( r.right, window.innerWidth ) ];
+		}
+	}
+	return [ 0, window.innerWidth ];
+}
+
+/**
+ * Where the box goes, as a style on it: hung from the star's right edge, as it was, then slid inside what would cut
+ * it off, and narrowed if even that is too narrow (the sidebar is about 276 px).
+ *
+ * Pure. Every edge is a viewport x: star's right, the star's holder's left, and the bounds.
+ */
+function boxPlace( starRight, holderLeft, [ lo, hi ], box = BOX ) {
+	const width = Math.min( box, hi - lo - 2 * EDGE );
+	const left = Math.min( Math.max( starRight - width, lo + EDGE ), hi - EDGE - width );
+	return { left: Math.round( left - holderLeft ) + 'px', right: 'auto', width: Math.round( width ) + 'px' };
+}
 
 const suggested = computed( () => suggestedTitle( walk.hops ) );
 const wikiPage = ( t ) => '/wiki/' + encodeURIComponent( t.replace( / /g, '_' ) ).replace( /%2F/g, '/' ).replace( /%3A/g, ':' );
@@ -26,6 +55,10 @@ const wikiPage = ( t ) => '/wiki/' + encodeURIComponent( t.replace( / /g, '_' ) 
 async function toggle() {
 	open.value = ! open.value;
 	result.value = null;
+	if ( open.value && star.value ) {
+		place.value = boxPlace( star.value.getBoundingClientRect().right,
+			star.value.parentElement.getBoundingClientRect().left, boundsOf( star.value ) );
+	}
 	if ( open.value && user.value === undefined ) {
 		user.value = await signedInAs().catch( () => null );
 	}
@@ -60,9 +93,9 @@ async function keep() {
 
 <template>
 	<span class="keep-rh">
-		<button class="keep-rh-star" :class="{ on: open }" @click="toggle" :aria-expanded="open"
+		<button class="keep-rh-star" ref="star" :class="{ on: open }" @click="toggle" :aria-expanded="open"
 			title="Keep this rabbithole: onto your shelf on PickiPedia, and into the Trophy case if you post it">⭐</button>
-		<div class="keep-rh-box" v-if="open" role="dialog" aria-label="Keep this rabbithole">
+		<div class="keep-rh-box" :style="place" v-if="open" role="dialog" aria-label="Keep this rabbithole">
 			<template v-if="user === undefined">Asking PickiPedia who you are…</template>
 			<template v-else-if="user === null">
 				<a href="/index.php?title=Special:UserLogin" target="_blank" rel="noopener">Sign in to PickiPedia</a> to keep it, then ⭐ again.
@@ -89,7 +122,7 @@ async function keep() {
 .keep-rh { position: relative; flex: none; }
 .keep-rh-star { background: none; border: 1px solid #c9c6bd; border-radius: 9px; font: inherit; font-size: 0.85em; cursor: pointer; padding: 0 4px; }
 .keep-rh-star.on { border-color: #4a7c59; }
-.keep-rh-box { position: absolute; z-index: 420; top: calc(100% + 4px); right: 0; width: 250px; padding: 8px 10px; font-weight: 400;
+.keep-rh-box { position: absolute; z-index: 420; top: calc(100% + 4px); right: 0; width: 250px; max-width: calc(100vw - 16px); padding: 8px 10px; font-weight: 400;
 	background: #fcfcfb; color: #2b2b28; border: 1px solid #c9c6bd; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
 body.bottom-bar .keep-rh-box { top: auto; bottom: calc(100% + 6px); }
 .keep-rh-box label { display: block; margin-bottom: 6px; }
