@@ -14,6 +14,7 @@ import { normalizeTimeline } from '../player/timeline.js';
 import { baconGraph, isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
 import { CID_SHAPE, cidFrom, isCidStart } from '../cid.js';
 import { castOfVideo, nightsIn, noteVideo, soundOf, videoOf } from './video.js';
+import { shelfOf, shelfFace, TROPHY_CASE } from '../trophy.js';
 
 export const IPFS_GATEWAY = 'https://ipfs.delivery-kid.pickipedia.xyz';
 
@@ -826,4 +827,49 @@ export function metadataYaml( working, song ) {
 		// to hold the same object are still two markers to everyone who
 		// reads this page -- people, the Lua modules, every other parser.
 	}, { sortKeys: false, lineWidth: 120, noRefs: true } );
+}
+
+/**
+ * Keep a rabbithole (trophy.js): its {{Trophy}} line onto the person's shelf, and onto the Trophy case's if they
+ * post it, written as them. Each shelf's front page is made the first time, and left as it is after that.
+ *
+ * @param {string} line The {{Trophy}} line (trophyLine).
+ * @param {Object} where {user, post}: whose shelf, and whether it goes in the Trophy case too.
+ * @return {Promise<{kind: 'kept', shelf: string, posted: boolean} | {kind: 'login'} | {kind: 'error', message: string}>}
+ */
+export async function keepTrophy( line, { user, post } ) {
+	const token = await csrfToken();
+	if ( ! token || ! user ) {
+		return { kind: 'login' };
+	}
+	const edit = async ( fields ) => {
+		const r = await fetch( '/api.php', {
+			method: 'POST',
+			credentials: 'include',
+			body: new URLSearchParams( { action: 'edit', token, format: 'json', ...fields } ),
+		} );
+		return r.json();
+	};
+	// The front page, once: "articleexists" is the answer every time after the first, and isn't a failure.
+	const face = async ( title ) => {
+		const j = await edit( { title, text: shelfFace( title ), summary: 'A shelf for kept rabbitholes, from Rabbithole', createonly: '1' } );
+		return ! j.error || j.error.code === 'articleexists';
+	};
+	const mine = shelfOf( user );
+	const put = await edit( { title: mine + '/shelf', appendtext: '\n' + line, summary: 'Kept a rabbithole, from Rabbithole' } );
+	const said = interpretEditResponse( put );
+	if ( said.kind === 'error' ) {
+		return said;
+	}
+	await face( mine );
+	let posted = false;
+	if ( post ) {
+		const shared = await edit( { title: TROPHY_CASE + '/shelf', appendtext: '\n' + line,
+			summary: 'Posted a kept rabbithole to the Trophy case, from Rabbithole' } );
+		posted = interpretEditResponse( shared ).kind !== 'error';
+		if ( posted ) {
+			await face( TROPHY_CASE );
+		}
+	}
+	return { kind: 'kept', shelf: mine, posted };
 }
