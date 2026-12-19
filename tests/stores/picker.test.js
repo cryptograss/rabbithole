@@ -68,6 +68,19 @@ describe( 'firstPlayable', () => {
 		} );
 		expect( uncut ).toEqual( { song: 'Song:August', cid: 'Qa' } );
 	} );
+
+	it( 'says each song it passes over for its record, and which records (blu, 19 Dec 2026)', async () => {
+		const said = [];
+		const next = await firstPlayable( [ 'Song:August', 'Song:Silver 44' ], {
+			currentCid: null, playedCids: new Set(), queuedCids: [],
+			cidOf: async ( s ) => ( s === 'Song:August' ? 'Qa' : 'Qs' ),
+			recordsOf: async ( cid ) => ( cid === 'Qa' ? [ 'Justin Holmes - Vowel Sounds' ] : [ '4masks' ] ),
+			recordsOn: ( s ) => ( s === 'Song:August' ? [ 'Vowel Sounds' ] : [ '4masks' ] ),
+			passed: ( p ) => said.push( p ),
+		} );
+		expect( next ).toEqual( { song: 'Song:Silver 44', cid: 'Qs' } );
+		expect( said ).toEqual( [ { song: 'Song:August', cid: 'Qa', record: [ 'Justin Holmes - Vowel Sounds' ], credited: [ 'Vowel Sounds' ] } ] );
+	} );
 } );
 
 describe( 'personName', () => {
