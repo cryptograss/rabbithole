@@ -24,23 +24,31 @@
  */
 import { computed } from 'vue';
 import { usePickerStore } from '../stores/picker.js';
+import { passedSays } from '../passed.js';
 
 const picker = usePickerStore();
 
 /** A song as a person says it: its page's title without the namespace. */
 const songName = ( song ) => String( song || '' ).replace( /^Song:/, '' );
 
+
 const says = computed( () => {
 	const m = picker.moved;
 	if ( ! m ) {
 		return '';
 	}
+	const passed = m.from ? passedSays( ( picker.passedOver || {} )[ m.from ] ) : '';
 	// The rabbithole's own pick is never said: the song just comes on (Justin,
 	// #connectome, 22 Nov 2026: not enough material yet for a sequence's end to
-	// mean anything; when there is, we'll figure out how to say it).
+	// mean anything; when there is, we'll figure out how to say it). What was
+	// passed over on the way there is said all the same.
 	if ( ! m.to && m.song ) {
-		return '';
+		return passed ? `${ m.from } has no more songs to play here. ${ passed }` : '';
 	}
+	return [ said( m ), passed ].filter( Boolean ).join( ' ' );
+} );
+
+function said( m ) {
 	if ( m.chosen ) {
 		// The reader sent the rabbit to somebody who is not on this song (Justin, #connectome, 7 Dec 2026, 22:01Z:
 		// "If ... there's no playable connection to that picker, then just warp to them and note that on the
@@ -57,7 +65,7 @@ const says = computed( () => {
 		return `${ m.from } has no more songs to play here. The rabbit is on ${ m.to } now, for ${ songName( m.song ) }.`;
 	}
 	return `${ m.from } has no more songs to play here, and nothing else is ready to follow this one.`;
-} );
+}
 </script>
 
 <template>

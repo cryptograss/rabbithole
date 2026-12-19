@@ -111,6 +111,7 @@ export function viaPicker( graph, song, name, why ) {
  */
 export async function firstPlayable( songsOf, {
 	currentCid, playedCids, queuedCids, cidOf, recordsOf = async () => [], recordsOn = () => [], ready = async () => true,
+	passed = () => {},
 } ) {
 	for ( const song of songsOf ) {
 		const cid = await cidOf( song );
@@ -123,6 +124,9 @@ export async function firstPlayable( songsOf, {
 		const names = await recordsOf( cid );
 		const theirs = recordsOn( song );
 		if ( names.length && theirs.length && ! names.some( ( n ) => theirs.includes( n ) ) ) {
+			// Said, not only skipped (blu, #connectome, 19 Dec 2026: Vowel Sounds' record page linked no Release, so
+			// its names never met the credits', and a chase passed all ten songs over in silence; Justin ran dry).
+			passed( { song, cid, record: names, credited: theirs } );
 			continue;
 		}
 		return { song, cid };
@@ -285,6 +289,12 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 */
 	const moved = ref( null );
 	/**
+	 * The songs a picker's last look passed over because the recording's record is not the one their credit on
+	 * it names (firstPlayable), by picker: [{ song, cid, record, credited }]. RabbitMoved says them when that
+	 * picker runs out; the console says each as it happens.
+	 */
+	const passedOver = ref( {} );
+	/**
 	 * The card the rabbit moved to, where the chart calls them something
 	 * other than their page does: { page, card }. A chart's "Justin Holmes"
 	 * is the graph's "Justin Myles Holmes", and the chase is of the page's
@@ -317,10 +327,18 @@ export const usePickerStore = defineStore( 'picker', () => {
 	async function studioFor( name, { featuring = null, free = null } = {} ) {
 		const graph = await performerGraph();
 		const also = ( song ) => ( featuring ? featuring.find( ( f ) => f !== name && ( ( graph.band && graph.band[ song ] ) || {} )[ f ] ) : null );
+		const passed = [];
 		const found = await firstPlayable( ( graph.plays[ name ] || [] ).filter( ( song ) => ! featuring || also( song ) ), {
 			currentCid: currentCid(), playedCids: playedCids.value, queuedCids: songs.queuedCids.filter( ( cid ) => cid !== free ), cidOf: songCid,
 			recordsOf, recordsOn: ( song ) => recordsOn( graph, song, name ), ready: songs.isReady,
+			passed: ( p ) => {
+				passed.push( p );
+				console.warn( `Passed over ${ p.song } for ${ name }: its recording is on ${ p.record.join( ' / ' ) }, and their credit is on ${ p.credited.join( ' / ' ) }.` );
+			},
 		} );
+		if ( ! featuring ) {
+			passedOver.value = { ...passedOver.value, [ name ]: passed };
+		}
 		return found && featuring ? { ...found, with: also( found.song ) || null } : found;
 	}
 
@@ -1014,5 +1032,5 @@ export const usePickerStore = defineStore( 'picker', () => {
 		moved.value = null;
 	}
 
-	return { mode, following, next, ours, offer, moved, rabbitCard, look, chase, play, stop, toAuto, toggleOn, giveWay, forward, back, playHop, heardMoved };
+	return { mode, following, next, ours, offer, moved, passedOver, rabbitCard, look, chase, play, stop, toAuto, toggleOn, giveWay, forward, back, playHop, heardMoved };
 } );
