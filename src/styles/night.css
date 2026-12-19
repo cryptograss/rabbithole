@@ -213,6 +213,9 @@
 		background: #3c6749;
 		color: #fff;
 	}
+	/* chase stays the white button by night (app.css): the rabbit's outline is drawn for white */
+	.show-menu-acts button.show-menu-chase { background: #fff; }
+	.show-menu-acts button.show-menu-chase:hover:not(:disabled) { background: #3c6749; }
 	.listen-choice-close { color: var(--night-muted); }
 
 	/* ---- src/styles/ensemble.css ---- */

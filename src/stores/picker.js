@@ -51,8 +51,9 @@ import { recordsOn } from '../trail.js';
 import { recordsOf, parsePage } from '../wiki/api.js';
 import { cardOf } from '../wiki/infobox.js';
 import { hasGreen, liveFor } from '../wiki/live.js';
-import { performerGraph, songCid } from '../wiki/queue.js';
+import { interrupts, performerGraph, songCid } from '../wiki/queue.js';
 import { useLayoutStore } from './layout.js';
+import { useListenStore } from './listen.js';
 import { usePlayerStore } from './player.js';
 import { useSongStore } from './song.js';
 import { useWalkStore } from './walk.js';
@@ -310,20 +311,22 @@ export const usePickerStore = defineStore( 'picker', () => {
 	/**
 	 * A picker's next studio recording the rabbithole may hand out. With
 	 * `featuring`, only one that one of those is on too, and `with` says who.
+	 * `free`: a queued recording that counts as not queued, the rabbithole's
+	 * own pick where it is about to stand aside (play()).
 	 */
-	async function studioFor( name, { featuring = null } = {} ) {
+	async function studioFor( name, { featuring = null, free = null } = {} ) {
 		const graph = await performerGraph();
 		const also = ( song ) => ( featuring ? featuring.find( ( f ) => f !== name && ( ( graph.band && graph.band[ song ] ) || {} )[ f ] ) : null );
 		const found = await firstPlayable( ( graph.plays[ name ] || [] ).filter( ( song ) => ! featuring || also( song ) ), {
-			currentCid: currentCid(), playedCids: playedCids.value, queuedCids: songs.queuedCids, cidOf: songCid,
+			currentCid: currentCid(), playedCids: playedCids.value, queuedCids: songs.queuedCids.filter( ( cid ) => cid !== free ), cidOf: songCid,
 			recordsOf, recordsOn: ( song ) => recordsOn( graph, song, name ), ready: songs.isReady,
 		} );
 		return found && featuring ? { ...found, with: also( found.song ) || null } : found;
 	}
 
 	/** A song of one of a picker's tapes this rabbithole has not played: the green lines (wiki/live.js). */
-	function liveNext( name, how = {} ) {
-		const skip = new Set( [ ...playedCids.value, currentCid(), ...songs.queuedCids ].filter( Boolean ) );
+	function liveNext( name, { free = null, ...how } = {} ) {
+		const skip = new Set( [ ...playedCids.value, currentCid(), ...songs.queuedCids.filter( ( cid ) => cid !== free ) ].filter( Boolean ) );
 		return liveFor( name, { skip, ...how } ).catch( () => null );
 	}
 
@@ -809,7 +812,26 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * Barlow's Jig", and then nothing (Justin, 11 Nov 2026). A paused song
 	 * is still the song you're on, so a chase waits for it.
 	 */
-	async function chase( name, card = null, { now = false } = {} ) {
+	/**
+	 * The song of a picker's that a chase reaches for first, from the song on now. Are they on it? Then their
+	 * next song connects through them. If not, a song of theirs one of this band is on too is the connection;
+	 * and with none, any song of theirs, to which the rabbit warps. `pick`: the song already found (the one a
+	 * question was put about, play()), which is not looked for again: of a picker's tapes it is one at random.
+	 * `free`: the rabbithole's own pick, which a chase takes out of the queue before it looks (giveWay), and a
+	 * question, which changes nothing yet, looks past.
+	 *
+	 * @return {Promise<{cardFor: Map, here: boolean, found: ?Object}>} The band on now by page, whether the
+	 *   picker is in it, and the song.
+	 */
+	async function reachFor( name, graph, pick = null, free = null ) {
+		const cardFor = currentCid() ? await bandByPage( graph ) : new Map();
+		const band = [ ...cardFor.keys() ];
+		const here = ! currentCid() || band.includes( name );
+		const found = pick || ( here ? await nextFor( name, { free } ) : ( await nextFor( name, { featuring: band, free } ) ) || await nextFor( name, { free } ) );
+		return { cardFor, here, found };
+	}
+
+	async function chase( name, card = null, { now = false, pick = null } = {} ) {
 		// Chasing somebody is "their songs next": the quest's own pick
 		// stands aside, and anything the person queued stays put.
 		giveWay();
@@ -817,12 +839,7 @@ export const usePickerStore = defineStore( 'picker', () => {
 		following.value = name;
 		moved.value = null;
 		const graph = await performerGraph();
-		// Are they on the song on now? Then their next song connects through them. If not, a song of theirs one
-		// of this band is on too is the connection; and with none, the rabbit warps, and the walk says so.
-		const cardFor = currentCid() ? await bandByPage( graph ) : new Map();
-		const band = [ ...cardFor.keys() ];
-		const here = ! currentCid() || band.includes( name );
-		const found = here ? await nextFor( name ) : ( await nextFor( name, { featuring: band } ) ) || await nextFor( name );
+		const { cardFor, here, found } = await reachFor( name, graph, pick );
 		if ( mode.value !== 'chase' || following.value !== name ) {
 			return;                                                  // somebody else, or nobody, by now
 		}
@@ -840,9 +857,10 @@ export const usePickerStore = defineStore( 'picker', () => {
 		if ( found ) {
 			walk.mark( found.cid, sentVia( graph, name, found, here ) );
 			if ( now ) {
-				// The play button on their own graph, which is the asking: their music at once, not after this
-				// song, and ahead of anything queued (Justin, #connectome, 15 Dec 2026, 23:12Z: "there's no play
-				// button. Let's add one"). It is the chase's next song, so the one after lines up as it starts.
+				// The play button on their own graph, with nothing on, or answered "Play now" (play()): their
+				// music at once, not after this song, and ahead of anything queued (Justin, #connectome, 15 Dec
+				// 2026, 23:12Z: "there's no play button. Let's add one"). It is the chase's next song, so the
+				// one after lines up as it starts.
 				await songs.playCid( found.cid, { play: true } );
 			} else {
 				await queueOurs( found.cid );
@@ -868,6 +886,37 @@ export const usePickerStore = defineStore( 'picker', () => {
 				moved.value = { from: name, to: null, song: track ? ( track.title || null ) : null, cid: track ? track.cid : null };
 			}
 		}
+	}
+
+	/**
+	 * The play button beside a picker's name on a bacon graph, pressed. With nothing playing the press is the
+	 * asking, and their music starts, the rabbit on them. With a song on it is a question, the one every other
+	 * play button puts (queue.js interrupts, components/ListenChoice.vue): now, next, or chase to here, about
+	 * the song of theirs a chase reaches for first. Until 18 Dec 2026 it played that song at once, over
+	 * whatever was on (Justin, #connectome, 23:39Z: "I just clicked the green play button next to a picker (in
+	 * this case, Max Flansburg) and instead of giving me a now/next/chase choice, it immediately stopped what I
+	 * was listening to and started playing something else").
+	 *
+	 * Now and next are the chase itself, at once or after this song, of the very song asked about; chase to
+	 * here is the trail to it. Nothing of theirs to play: the chase as it was, which cuts nothing off.
+	 *
+	 * @param {string} name The picker, as their page is called.
+	 * @return {Promise<?{asked: string}>} The song the question is about, where one was put.
+	 */
+	async function play( name ) {
+		if ( ! player.playing ) {
+			await chase( name, null, { now: true } );
+			return null;
+		}
+		const { found } = await reachFor( name, await performerGraph(), null, ours.value );
+		if ( ! found || ! interrupts( found.cid ) ) {
+			await chase( name, null, { now: true, pick: found } );
+			return null;
+		}
+		// (a studio song is known by its page, "Song:August"; a tape's by what the taper called it)
+		const song = found.song ? String( found.song ).replace( /^Song:/, '' ) : null;
+		await useListenStore().ask( found.cid, song, null, [], 'record', 'with ' + name + ' on it', { name, pick: found } );
+		return { asked: found.cid };
 	}
 
 	/**
@@ -965,5 +1014,5 @@ export const usePickerStore = defineStore( 'picker', () => {
 		moved.value = null;
 	}
 
-	return { mode, following, next, ours, offer, moved, rabbitCard, look, chase, stop, toAuto, toggleOn, giveWay, forward, back, playHop, heardMoved };
+	return { mode, following, next, ours, offer, moved, rabbitCard, look, chase, play, stop, toAuto, toggleOn, giveWay, forward, back, playHop, heardMoved };
 } );

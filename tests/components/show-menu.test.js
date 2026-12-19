@@ -50,8 +50,9 @@ const nameOf = ( li ) => {
 	const all = li.find( '.show-menu-name' ).text();
 	return small.exists() ? all.slice( 0, all.length - small.text().length ).trim() + ' ' + small.text() : all;
 };
+// (chase is the rabbit in outline on a white button, with no word in it: it is known by its class)
 const rowsOf = ( w ) => w.findAll( '.show-menu-rows li' ).map( ( li ) => [ nameOf( li ),
-	li.findAll( '.show-menu-acts button' ).map( ( b ) => b.text() ).join( ' ' ) ] );
+	li.findAll( '.show-menu-acts button' ).map( ( b ) => ( b.classes( 'show-menu-chase' ) ? 'chase' : b.text() ) ).join( ' ' ) ] );
 
 beforeEach( () => {
 	setActivePinia( createPinia() );
@@ -83,6 +84,13 @@ describe( 'a show\'s menu', () => {
 		const rows = rowsOf( w );
 		expect( rows.map( ( r ) => r[ 1 ] ) ).toEqual( Array( 5 ).fill( 'now next chase' ) );
 		expect( rows.map( ( r ) => r[ 0 ] ).some( ( r ) => /rest of the show/.test( r ) ) ).toBe( false );
+		// chase is the rabbit in outline on a white button (Justin, #connectome, 18 Dec 2026, 23:39Z): the rabbit and
+		// no word, and still called what it does
+		const chases = w.findAll( '.show-menu-acts button.show-menu-chase' );
+		expect( chases.length ).toBe( 5 );
+		expect( chases[ 0 ].find( '.show-menu-rabbit' ).text() ).toBe( '🐇' );
+		expect( chases[ 0 ].text() ).toBe( '🐇' );
+		expect( chases[ 0 ].attributes( 'aria-label' ) ).toBe( 'Chase to here' );
 		await w.findAll( '.show-menu-acts button' )[ 1 ].trigger( 'click' );   // full show: next
 		await flushPromises();
 		expect( store.playCid ).not.toHaveBeenCalled();

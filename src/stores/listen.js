@@ -18,7 +18,7 @@ import { ref } from 'vue';
 import * as wiki from '../wiki/api.js';
 
 export const useListenStore = defineStore( 'listen', () => {
-	/** The track being asked about: {cid, song, page, via, rest} or null. */
+	/** The track being asked about: {cid, song, page, via, rest, restWhy, about, rabbit} or null. */
 	const asking = ref( null );
 	/** What the last answer did, for the dialogue to report before it closes. */
 	const said = ref( '' );
@@ -38,16 +38,18 @@ export const useListenStore = defineStore( 'listen', () => {
 	 * on the walk: 'record', or 'show' for a night's tape (walk.js WHOLE_WHY).
 	 * `about`: words the question adds after the track's name, where it is
 	 * asked by its first song ("and the 17 songs after it that night").
+	 * `rabbit`: the picker whose play button asked, { name, pick } (stores/picker.js
+	 * play): now and next are then the chase of them, of this very song (`pick`).
 	 */
-	async function ask( cid, song = null, via = null, rest = [], restWhy = 'record', about = null ) {
-		asking.value = { cid, song, page: song ? 'Song:' + song : null, via, rest, restWhy, about };
+	async function ask( cid, song = null, via = null, rest = [], restWhy = 'record', about = null, rabbit = null ) {
+		asking.value = { cid, song, page: song ? 'Song:' + song : null, via, rest, restWhy, about, rabbit };
 		said.value = '';
 		if ( song ) {
 			return;
 		}
 		const page = await wiki.songPageOf( cid, null ).catch( () => null );
 		if ( asking.value && asking.value.cid === cid ) {
-			asking.value = { cid, song: page ? page.replace( /^Song:/, '' ) : null, page, via, rest, restWhy, about };
+			asking.value = { cid, song: page ? page.replace( /^Song:/, '' ) : null, page, via, rest, restWhy, about, rabbit };
 		}
 	}
 
