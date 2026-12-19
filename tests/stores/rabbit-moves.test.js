@@ -32,12 +32,15 @@ vi.mock( '../../src/wiki/live.js', () => ( {
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
+	// queue.js's own rule: a track is on, and it is not this one
+	interrupts: ( cid ) => !! globalThis.__player.playing && cid !== ( globalThis.__player.song && globalThis.__player.song._trackCid ),
 } ) );
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => globalThis.__player } ) );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => globalThis.__songs } ) );
 vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => globalThis.__walk } ) );
 
 import { usePickerStore, rabbitMovesTo } from '../../src/stores/picker.js';
+import { useListenStore } from '../../src/stores/listen.js';
 
 const AUGUST = 'QmAugust';
 const PAINT = 'QmPaint';
@@ -70,6 +73,7 @@ function world( { ready = [ AUGUST, PAINT, JIG, REUBEN ], plays } = {} ) {
 		get song() { return song.value; },
 		get cards() { return cards.value; },
 		status: 'PLAYING',
+		get playing() { return this.status === 'PLAYING' && !! song.value; },
 		model: {
 			dropFromQueue: vi.fn( ( cid ) => {
 				const at = queue.indexOf( cid );
@@ -483,5 +487,60 @@ describe( 'the rabbit, automatic and specified', () => {
 		await settle();
 		expect( picker.moved ).toBe( null );
 		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( PAINT, { name: 'Cory Walker', instrument: null, why: 'chase' } );
+	} );
+
+	// Justin, #connectome, 18 Dec 2026, 23:39Z: "instead of giving me a now/next/chase choice, it immediately stopped
+	// what I was listening to and started playing something else"
+	it( 'the play button by a picker, pressed while a song is on, asks: nothing plays, nothing is lined up, the rabbit stays', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ], 'Cory Walker': [ "Song:Barlow's Jig" ] } } );
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		w.queue.push( REUBEN );
+		const was = { mode: picker.mode, following: picker.following, queue: w.queue.slice(), marks: globalThis.__walk.mark.mock.calls.length };
+		expect( await picker.play( 'Cory Walker' ) ).toEqual( { asked: JIG } );
+		await settle();
+		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+		expect( { mode: picker.mode, following: picker.following, queue: w.queue.slice(), marks: globalThis.__walk.mark.mock.calls.length } ).toEqual( was );
+		expect( useListenStore().asking ).toMatchObject( { cid: JIG, song: "Barlow's Jig", about: 'with Cory Walker on it', rest: [],
+			rabbit: { name: 'Cory Walker', pick: { cid: JIG, song: "Song:Barlow's Jig" } } } );
+	} );
+
+	it( 'the question is about the very song a chase is then given: a tape\'s song is one at random, and is not drawn twice', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ] } } );
+		globalThis.__live = { 'Jason Carter': { song: 'Mountain Bluebird', cid: TAPE, with: 'Harry Clark' } };
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		await picker.play( 'Jason Carter' );
+		const { rabbit } = useListenStore().asking;
+		expect( rabbit.pick ).toMatchObject( { cid: TAPE, song: 'Mountain Bluebird', with: 'Harry Clark' } );
+		globalThis.__live = { 'Jason Carter': { song: 'Another Night', cid: 'archive.org/other/01.flac', with: 'Harry Clark' } };   // what a second draw would give
+		await picker.chase( rabbit.name, null, { now: true, pick: rabbit.pick } );                 // "Play now" (ListenChoice)
+		await settle();
+		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( TAPE, { play: true } );
+		expect( picker.following ).toBe( 'Jason Carter' );
+		expect( globalThis.__walk.mark ).toHaveBeenCalledWith( TAPE, { name: 'Harry Clark', instrument: null, why: 'chase' } );
+	} );
+
+	it( 'with nothing playing the press is the asking: their music at once, and no question', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ], 'Cory Walker': [ "Song:Barlow's Jig" ] } } );
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		globalThis.__player.status = 'PAUSED';
+		expect( await picker.play( 'Cory Walker' ) ).toBe( null );
+		await settle();
+		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( JIG, { play: true } );
+		expect( useListenStore().asking ).toBe( null );
+		expect( picker.following ).toBe( 'Cory Walker' );
+	} );
+
+	it( 'a picker with nothing to play is no question either: the chase as it was, which cuts nothing off', async () => {
+		const w = world( { plays: { 'Harry Clark': [ 'Song:August' ] } } );
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		expect( await picker.play( 'Nobody Recorded' ) ).toBe( null );
+		await settle();
+		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+		expect( useListenStore().asking ).toBe( null );
+		expect( picker.following ).toBe( 'Nobody Recorded' );
 	} );
 } );

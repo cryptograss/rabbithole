@@ -345,8 +345,9 @@ export function drawerDoes( d ) {
 		return way.length ? { way, ...( WHOLE_WHY.includes( d.why ) ? { why: d.why } : {} ) } : null;
 	}
 	if ( typeof d.rabbit === 'string' && d.rabbit.trim() ) {
-		// `now`: the play button on a picker's own graph, their music at once, the rabbit on them (Justin,
-		// #connectome, 15 Dec 2026, 23:12Z: "I see a bunch of green lines! ... OK, but there's no play button").
+		// `now`: the play button on a picker's own graph, their music, the rabbit on them (Justin, #connectome,
+		// 15 Dec 2026, 23:12Z: "I see a bunch of green lines! ... OK, but there's no play button"): at once with
+		// nothing on, and asked about first where a song is playing (stores/picker.js play).
 		return { rabbit: d.rabbit.trim().slice( 0, 200 ), auto: d.auto === true, ...( d.now === true ? { now: true } : {} ) };
 	}
 	if ( d.play ) {

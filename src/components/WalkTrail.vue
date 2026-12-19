@@ -124,7 +124,8 @@ function onMessage( e ) {
 		if ( does.auto ) {
 			picker.toAuto();
 		} else {
-			picker.chase( does.rabbit, null, { now: !! does.now } ).catch( ( err ) => console.warn( 'Could not send the rabbit there:', err ) );
+			// `now`: the play button by their name, which asks first where a song is on (picker.js play)
+			( does.now ? picker.play( does.rabbit ) : picker.chase( does.rabbit ) ).catch( ( err ) => console.warn( 'Could not send the rabbit there:', err ) );
 		}
 	}
 	if ( does.way ) {

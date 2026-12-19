@@ -15,6 +15,7 @@
 import { computed, ref } from 'vue';
 
 import { useListenStore } from '../stores/listen.js';
+import { usePickerStore } from '../stores/picker.js';
 import { useSongStore } from '../stores/song.js';
 import { useWalkStore } from '../stores/walk.js';
 import { playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
@@ -29,9 +30,18 @@ const wanted = computed( () => ( listen.asking && listen.asking.song ) || 'that 
 // A show or a record asked for whole by its first song: what follows it, whichever answer (queue.js playWay).
 const after = computed( () => ( listen.asking && listen.asking.about ) || '' );
 
+/*
+ * Asked by the play button beside a picker (stores/picker.js play): now and next are the chase of them, the rabbit
+ * on them and the song asked about played at once or lined up after this one. Chase to here is the trail to that
+ * song, as for any other.
+ */
 async function playNow() {
-	const { cid, via, rest, restWhy } = listen.asking;
+	const { cid, via, rest, restWhy, rabbit } = listen.asking;
 	listen.close();
+	if ( rabbit ) {
+		await usePickerStore().chase( rabbit.name, null, { now: true, pick: rabbit.pick } );
+		return;
+	}
 	// Reached by following somebody (a road in a connectome): the walk says
 	// so, as it would have had the track played without being asked about.
 	if ( via ) {
@@ -43,10 +53,14 @@ async function playNow() {
 }
 
 async function playNext() {
-	const { cid, rest, restWhy } = listen.asking;
+	const { cid, rest, restWhy, rabbit } = listen.asking;
 	busy.value = 'next';
-	await queueTrack( cid );
-	await queueBehind( rest, restWhy );
+	if ( rabbit ) {
+		await usePickerStore().chase( rabbit.name, null, { pick: rabbit.pick } );
+	} else {
+		await queueTrack( cid );
+		await queueBehind( rest, restWhy );
+	}
 	busy.value = '';
 	listen.close();
 }

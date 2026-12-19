@@ -141,9 +141,11 @@ onBeforeUnmount( () => window.removeEventListener( 'keydown', onKey ) );
 						<template v-if="on">
 							<button type="button" :disabled="!!busy" :title="row.rest ? 'Skip to the next song of the night, and the rest after it' : 'Play it now'" @click="playNow( row )">now</button>
 							<button type="button" :disabled="!!busy" :title="row.rest ? 'Keep playing this show to its end, after this song' : 'Play it next, after this song'" @click="playNext( row )">next</button>
-							<button v-if="! onShow" type="button" :disabled="!!busy"
+							<!-- Chase is the rabbit's: a white button, the rabbit in outline in it (Justin, #connectome,
+							     18 Dec 2026, 23:39Z). The outline is the automatic rabbit's own (App.vue's filters). -->
+							<button v-if="! onShow" type="button" class="show-menu-chase" :disabled="!!busy" aria-label="Chase to here"
 								title="Chase to here: find a rabbithole from here to there, through the people who played on both, and queue every song on the way"
-								@click="chaseHere( row )">chase</button>
+								@click="chaseHere( row )"><span class="show-menu-rabbit" aria-hidden="true">🐇</span></button>
 						</template>
 						<button v-else type="button" :disabled="!!busy" title="Play it" aria-label="Play it" @click="playNow( row )">▶</button>
 					</span>
