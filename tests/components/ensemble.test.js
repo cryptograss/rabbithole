@@ -26,6 +26,7 @@ import { useShowMenuStore } from '../../src/stores/showmenu.js';
 const SWORDS = {
 	title: 'Swords to Ploughshares',
 	audioFile: 'swords.ogg',
+	_state: 'production',                                         // charted and in production: played with its animations
 	ensemble: { 'Justin Holmes': [ 'guitar' ], 'Harry Clark': [ 'mandolin' ], 'Maddie Denton': [ 'fiddle' ], 'Lauren Luz': [ 'vocals' ] },
 	timeline: {
 		0: { part: 'intro', pickup: 'Maddie Denton', musicians: { band: 'in' } },

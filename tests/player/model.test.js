@@ -7,10 +7,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock( '../../src/player/webamp-global.js', () => ( { default: () => class {} } ) );
 
 import { WebampPlayer, sameRecording } from '../../src/player/model.js';
+import { animates } from '../../src/player/timeline.js';
 
 const SWORDS = {
 	title: 'Swords to Ploughshares',
 	audioFile: 'swords.ogg',
+	_state: 'production',                                         // charted and in production: played with its animations
 	ensemble: { 'Justin Holmes': [ 'guitar' ], 'Harry Clark': [ 'mandolin' ] },
 	timeline: { 0: { part: 'intro', musicians: { 'Justin Holmes': 'in' } }, 10: { part: 'A', solo: 'Harry Clark', musicians: { band: 'in' }, flourish: 'Harry Clark' } },
 };
@@ -291,5 +293,21 @@ describe( 'sameRecording', () => {
 	} );
 	it( 'is the file when there is no CID', () => {
 		expect( sameRecording( { audioFile: 'a.ogg' }, { audioFile: 'a.ogg' } ) ).toBe( true );
+	} );
+} );
+
+describe( 'a song not in production', () => {
+	it( 'plays with no animations: no soloist, no effects, no scenes on the cards; its parts and the editor\'s view stay', () => {
+		// (a timeline of its own: the editor's test above hands SWORDS' song a new one)
+		const { model } = wired( { ...SWORDS, _state: null, timeline: { 0: { part: 'intro', musicians: { 'Justin Holmes': 'in' } }, 10: { part: 'A', solo: 'Harry Clark', musicians: { band: 'in' }, flourish: 'Harry Clark' } } } );
+		const seen = [];
+		model.onTimeUpdate( ( time, arrangement ) => seen.push( [ time, arrangement && arrangement.part ] ) );
+		model._tick( 12 );
+		expect( model.state.currentSolo ).toBe( null );
+		expect( model.effects.value ).toEqual( [] );
+		expect( model.cards.value.map( ( c ) => c.scene ) ).toEqual( [ null, null ] );
+		expect( model.parts.value ).toEqual( [ 'intro', 'A' ] );
+		expect( seen.at( -1 ) ).toEqual( [ 12, 'A' ] );
+		expect( animates( { _state: 'production' } ) && ! animates( { _state: 'beta' } ) && ! animates( null ) ).toBe( true );
 	} );
 } );

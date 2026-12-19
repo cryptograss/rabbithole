@@ -531,3 +531,11 @@ export function formatTime( seconds ) {
 	const secs = Math.floor( s % 60 );
 	return `${ mins }:${ secs.toString().padStart( 2, '0' ) }`;
 }
+
+/**
+ * Whether a song plays with its chart's animations: who solos (and the traverse to them), flourishes, spotlights,
+ * the cards' scenes. Only one in production (Justin, #connectome, 19 Dec 2026, 07:02Z). Pure.
+ */
+export function animates( song ) {
+	return !! song && song._state === 'production';
+}

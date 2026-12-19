@@ -2,7 +2,7 @@
  * What the wiki says, read right.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { interpretEditResponse, extractMetadata, pickEncoding, audioInFolder, metadataYaml, sameOrigin, isCharted, songPageFrom, cidFromRedirect, recordPageOf, recordPagesOf } from '../../src/wiki/api.js';
+import { interpretEditResponse, extractMetadata, pickEncoding, audioInFolder, metadataYaml, sameOrigin, isCharted, songPageFrom, cidFromRedirect, recordPageOf, recordPagesOf, readyTracks } from '../../src/wiki/api.js';
 
 /*
  * "Saved" means the wiki made a revision. MediaWiki answers result: Success
@@ -188,5 +188,18 @@ describe( 'the page a record goes by', () => {
 		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { backlinks: [] } } ) } ) );
 		expect( await recordPageOf( 'QmRecordTwo' ) ).toBeNull();
 		expect( await recordPageOf( null ) ).toBeNull();
+	} );
+} );
+
+describe( 'readyTracks', () => {
+	it( 'hands out a track in production and every track a Song page plays, and no other', () => {
+		const list = [
+			{ cid: 'Qa', title: 'August', state: 'production', cut: true },
+			{ cid: 'Qr', title: "Reuben's Train", state: 'production', cut: false },
+			{ cid: 'Ql', title: 'Lost', state: null, cut: true },
+			{ cid: 'Qd', title: 'August', state: null, cut: false },        // an upload of it no Song page plays
+			{ cid: '', title: 'nothing', state: 'production', cut: true },
+		];
+		expect( readyTracks( list ).map( ( t ) => t.cid ) ).toEqual( [ 'Qa', 'Qr', 'Ql' ] );
 	} );
 } );
