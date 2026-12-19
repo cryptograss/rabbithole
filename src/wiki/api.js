@@ -455,11 +455,27 @@ export function isCharted( metadataText ) {
 }
 
 /**
- * Every track with a chart on the wiki, as {cid, title, album, state}, by
- * album then title. A song is on it once its /Metadata page has a
- * timeline. What the rabbithole hands out is the part of it in production
- * (readyTracks): the song selector's list, and what a chase, a quest and
- * the floor may reach for.
+ * The tracks a Song page plays: each cut's Release CID (Template:Studio cut writes it as Has release on the
+ * cut's appearance), as a Set. What the bacon graphs play, so what the rabbithole may hand out too.
+ */
+export async function cutReleases() {
+	const d = await api( { action: 'ask', query: '[[Has release::+]][[Has record::+]]|?Has release|limit=1000' } );
+	const out = new Set();
+	for ( const row of Object.values( ( d.query && d.query.results ) || {} ) ) {
+		for ( const v of ( row.printouts && row.printouts[ 'Has release' ] ) || [] ) {
+			const title = typeof v === 'string' ? v : v && v.fulltext;
+			if ( title && title.startsWith( 'Release:' ) ) {
+				out.add( title.slice( 'Release:'.length ) );
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * Every track on the wiki with a /Metadata page, as {cid, title, album, state, charted, cut}, by album then
+ * title: charted, its page has a timeline; cut, a Song page plays it (cutReleases). What the rabbithole hands
+ * out (readyTracks): the song selector's list, and what a chase, a quest and the floor may reach for.
  */
 export async function chartedTracks() {
 	const metadataTitles = [];
@@ -483,14 +499,16 @@ export async function chartedTracks() {
 			return {};
 		}
 	};
-	const metadata = await pageTexts( metadataTitles );
-	const states = {};
-	const cids = metadataTitles.filter( ( t ) => metadata[ t ] && isCharted( metadata[ t ] ) )
+	const [ metadata, cut ] = await Promise.all( [ pageTexts( metadataTitles ), cutReleases().catch( () => new Set() ) ] );
+	const states = {}, charted = {};
+	const cids = metadataTitles.filter( ( t ) => metadata[ t ] )
 		.map( ( t ) => {
 			const cid = t.slice( 'Release:'.length, -'/Metadata'.length );
 			states[ cid ] = stateOf( load( metadata[ t ] ) );
+			charted[ cid ] = isCharted( metadata[ t ] );
 			return cid;
-		} );
+		} )
+		.filter( ( cid ) => charted[ cid ] || cut.has( cid ) || states[ cid ] === 'production' );
 
 	const releases = await pageTexts( cids.map( ( cid ) => 'Release:' + cid ) );
 	const tracks = cids.map( ( cid ) => ( { cid, release: load( releases[ 'Release:' + cid ] || '' ) } ) );
@@ -502,12 +520,19 @@ export async function chartedTracks() {
 		title: release.title || cid,
 		album: ( release.parent_release && load( albums[ 'Release:' + release.parent_release ] || '' ).title ) || '',
 		state: states[ cid ],
+		charted: charted[ cid ],
+		cut: cut.has( cid ),
 	} ) ).sort( ( a, b ) => a.album.localeCompare( b.album ) || a.title.localeCompare( b.title ) );
 }
 
-/** The tracks of a list the rabbithole may hand out: those in production. Pure. */
+/**
+ * The tracks of a list the rabbithole may hand out: those in production, and every track a Song page plays.
+ * Until 19 Dec 2026 only those in production, three on the whole wiki, so a chase to Justin always played August,
+ * Paint Exchange and Reuben's Train (Justin, #connectome, 07:02Z: "only those in state: production have ensemble
+ * animations"): the rest play now, plain (player/model.js, animated). Pure.
+ */
 export function readyTracks( tracks ) {
-	return ( tracks || [] ).filter( ( t ) => t && t.cid && t.state === 'production' );
+	return ( tracks || [] ).filter( ( t ) => t && t.cid && ( t.state === 'production' || t.cut ) );
 }
 
 /** The record a track belongs to: title and running order, from the parent Release. */

@@ -126,9 +126,17 @@ export class WebampPlayer {
 		this.parts = computed( () => timeline.songParts( this.processed.value ) );
 		this.partTimes = computed( () => timeline.songPartTimes( this.processed.value ) );
 		this.partIndex = computed( () => timeline.currentPartIndex( this.processed.value, s.time ) );
-		this.arrangement = computed( () => timeline.currentArrangement( this.processed.value, s.time ) );
-		this.cards = computed( () => timeline.cards( s.song, this.processed.value, s.time ) );
-		this.effects = computed( () => timeline.effectsAt( s.song, this.processed.value, s.time ) );
+		// Only a song in production is played with its chart's animations: who solos (and so the traverse to
+		// them), flourishes, spotlights, a band's flash, the cards' scenes (Justin, #connectome, 19 Dec 2026,
+		// 07:02Z: "only those in state: production have ensemble animations ... don't even attempt to do the solos,
+		// flourishes, traversal, etc., for those that aren't marked production-ready"). Its parts still mark the
+		// strip under the player, and the editor still follows the chart (arrangement, onTimeUpdate).
+		this.animated = computed( () => timeline.animates( s.song ) );
+		this.arrangement = computed( () => timeline.currentArrangement( this.processed.value, s.time ) );     // the editor's
+		// (with no chart read, everyone on the song simply plays: nobody is out, or out front)
+		this.cards = computed( () => ( this.animated.value ? timeline.cards( s.song, this.processed.value, s.time )
+			: timeline.cards( s.song, {}, s.time ).map( ( c ) => ( { ...c, scene: null, star: false } ) ) ) );
+		this.effects = computed( () => ( this.animated.value ? timeline.effectsAt( s.song, this.processed.value, s.time ) : [] ) );
 
 		this._timeUpdateCallback = null;
 		this._lastArrangement = undefined;
@@ -401,7 +409,7 @@ export class WebampPlayer {
 		}
 		this.state.time = time;
 		const arrangement = this.arrangement.value;
-		this.state.currentSolo = timeline.soloistOf( arrangement );
+		this.state.currentSolo = this.animated.value ? timeline.soloistOf( arrangement ) : null;
 		this._lastArrangement = arrangement;
 
 		if ( this._timeUpdateCallback ) {
@@ -686,7 +694,7 @@ export class WebampPlayer {
 		this.state.song.timeline = { ...newTimeline };
 		const time = this.state.time;
 		this._lastArrangement = this.arrangement.value;
-		this.state.currentSolo = timeline.soloistOf( this._lastArrangement );
+		this.state.currentSolo = this.animated.value ? timeline.soloistOf( this._lastArrangement ) : null;
 		if ( this._timeUpdateCallback ) {
 			this._timeUpdateCallback( time, this._lastArrangement );
 		}
