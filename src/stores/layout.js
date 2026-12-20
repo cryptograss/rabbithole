@@ -90,7 +90,9 @@ function writeTraverseKind( kind ) {
 	}
 }
 
-const TIMELINE_KEY = 'rabbitholeTimelineView';
+// A key of its own since 19 Dec 2026: the old one kept "open" for whoever had never folded it, and it is folded now
+// until asked for.
+const TIMELINE_KEY = 'rabbitholeTimelineOpen';
 const LABELS_KEY = 'rabbitholeTimelineLabels';
 
 function readFlag( key, fallback ) {
@@ -180,11 +182,13 @@ export const useLayoutStore = defineStore( 'layout', () => {
 
 	/*
 	 * The timeline beside the page, read-only, with the rabbit running down
-	 * it (TimelineView.vue): open unless folded away, and the choice kept.
+	 * it (TimelineView.vue): folded to its tab until it is asked for, and the
+	 * choice kept (Justin, #connectome, 19 Dec 2026, 23:07Z: "the 'timeline'
+	 * pane on the right needs to be collapsed by default").
 	 * Shown in the sidebar layout while the editor is closed; the bar and a
 	 * phone have no room for a column (Justin, 13 Nov 2026).
 	 */
-	const timelineView = ref( readFlag( TIMELINE_KEY, true ) );
+	const timelineView = ref( readFlag( TIMELINE_KEY, false ) );
 	watch( timelineView, ( v ) => writeFlag( TIMELINE_KEY, v ) );
 	// Under 1000px the page beside it would be squeezed below ~540px.
 	const roomy = useMediaQuery( '(min-width: 1000px)' );

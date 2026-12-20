@@ -40,6 +40,7 @@ import ListenChoice from './components/ListenChoice.vue';
 import ShowMenu from './components/ShowMenu.vue';
 import VideoStage from './components/VideoStage.vue';
 import { reportPlays } from './player/play-report.js';
+import { animates } from './player/timeline.js';
 
 const layout = useLayoutStore();
 const songs = useSongStore();
@@ -47,6 +48,9 @@ const songs = useSongStore();
 useTogetherStore();
 const pane = usePaneStore();
 const player = usePlayerStore();
+// The timeline is there only for a song in production: a chart not yet checked has no business beside the page
+// (Justin, #connectome, 19 Dec 2026, 23:07Z: "really it needs to only be available for state: production tracks").
+const timelineHere = computed( () => layout.showTimeline && animates( player.song || songs.current ) );
 // How long each play takes to be heard, to delivery-kid while we look into slow starts (play-report.js).
 reportPlays( songs, player );
 const deliveries = useDeliveriesStore();
@@ -361,7 +365,7 @@ onBeforeUnmount( () => {
 
 <template>
 	<div class="layout" :class="{ minimized: !layout.isBar && layout.minimized, 'with-editor': layout.editorOpen,
-		'with-timeline': layout.showTimeline && layout.timelineView, 'with-timeline-tab': layout.showTimeline && !layout.timelineView }">
+		'with-timeline': timelineHere && layout.timelineView, 'with-timeline-tab': timelineHere && !layout.timelineView }">
 		<!-- The automatic rabbit is the rabbit in outline (styles/ensemble.css, .rabbit-btn): whatever a browser
 		     draws for it, with only its edge left, a hair outside the shape; dark for a card at rest, light for
 		     a lit one and for night. -->
@@ -446,7 +450,7 @@ onBeforeUnmount( () => {
 		<EditorPanel v-if="layout.editorOpen" />
 		<!-- There before a song is on, too, and empty: the page beside it keeps the width it will have
 		     once one plays, so the first play moves nothing (Justin, 21 Nov 2026: "It needs to feel identical"). -->
-		<TimelineView v-else-if="layout.showTimeline" />
+		<TimelineView v-else-if="timelineHere" />
 
 		<!-- Asked for a track while another one is playing (item 15). -->
 		<ListenChoice />
