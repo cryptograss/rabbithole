@@ -612,10 +612,28 @@ body.bottom-bar .rh-account { margin-left: 0; max-width: 100%; font-size: 10px; 
     opacity: 0.4;
 }
 
+/* What they play: the wiki's own picture of it, on a plate of paper so that a picture drawn in black (a dobro, a
+   microphone, a tin whistle) shows by night as by day; a plain note where the wiki keeps none (MiniPlayer.vue). */
 .mini-musician .icon {
-    font-size: 17px;
-    line-height: 1.15;
-    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #f6f3ec;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+    font-size: 15px;
+    line-height: 1;
+    color: #52514e;
+}
+
+.mini-musician .icon img {
+    display: block;
+    max-width: 20px;
+    max-height: 24px;
+    object-fit: contain;
+    pointer-events: none;
 }
 
 .mini-musician .name {

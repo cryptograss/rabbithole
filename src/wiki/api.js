@@ -26,6 +26,26 @@ const api = ( params, init ) => fetch( '/api.php?' + new URLSearchParams( { form
 		return r.json();
 	} );
 
+let iconsAsked = null;
+
+/**
+ * The instruments the wiki keeps an icon for: the names after "Instrument-icon-" among its files ("mandolin",
+ * "tin_whistle"), as a Set. Asked once for a visit; an answer that failed is asked for again the next time.
+ * (instruments.js, instrumentIcon: the folded strip draws these, and no emoji.)
+ */
+export function fetchInstrumentIcons() {
+	if ( ! iconsAsked ) {
+		iconsAsked = api( { action: 'query', list: 'allimages', aiprefix: 'Instrument-icon-', ailimit: '100' } )
+			.then( ( j ) => new Set( ( ( j.query || {} ).allimages || [] )
+				.map( ( i ) => String( i.name || '' ).replace( /^Instrument-icon-/, '' ).replace( /\.png$/i, '' ) ).filter( Boolean ) ) )
+			.catch( ( e ) => {
+				iconsAsked = null;
+				throw e;
+			} );
+	}
+	return iconsAsked;
+}
+
 /** The YAML on a page, parsed, or null when there is no such page. */
 export async function fetchYamlPage( title, { signal } = {} ) {
 	const j = await api( {

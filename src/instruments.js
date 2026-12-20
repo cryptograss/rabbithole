@@ -1,32 +1,51 @@
-/** An emoji for an instrument list's first entry, a person's initials, and what the folded strip calls each of a band. */
+/** The wiki's own icon for what somebody plays, a person's initials, and what the folded strip calls each of a band. */
 
-const ICONS = {
-	guitar: '🎸',
-	mandolin: '🎸',
-	banjo: '🪕',
-	'5-string banjo': '🪕',
-	fiddle: '🎻',
-	violin: '🎻',
-	bass: '🎸',
-	dobro: '🎸',
-	cello: '🎻',
-	'tin whistle': '🎵',
-	vocals: '🎤',
-	throatsinging: '🎤',
-};
+/** Where the wiki keeps an instrument's icon, by its name there: File:Instrument-icon-<name>.png. */
+export const iconUrl = ( name ) => '/index.php?title=Special:Redirect/file/Instrument-icon-' + encodeURIComponent( name ) + '.png';
 
-export function instrumentIcon( instruments ) {
+/** What a player's instrument is filed under, where the wiki files it under another name: a violin is a fiddle here. */
+const FILED_AS = { violin: 'fiddle', 'six-whistle': 'tin_whistle' };
+
+/**
+ * The wiki's icon for what somebody has in hand: its name ("mandolin", "tin_whistle"), or '' where the wiki keeps
+ * none for it.
+ *
+ * Justin, #connectome, 20 Dec 2026, 05:28Z, of the folded strip: "if we left the collapsed left pane to local
+ * emojis, we get electrics guitars, which is a buzzkill for a bluegrass graph." The strip drew an emoji for each
+ * of a band, and one emoji, a guitar, for a guitar, a mandolin, a bass and a dobro alike; whose guitar that is,
+ * the reader's own computer decides, and on his it is electric. The wiki keeps a picture of each instrument a
+ * bluegrass band plays, and the bacon graphs already draw those: so does the strip, and nothing here is left to a
+ * font.
+ *
+ * The first of what they have in hand that the wiki has an icon for, found as the bacon graphs' build finds it
+ * (pickipedia's tools/connectome_graph.py, icon_for): the instrument as named; then without how many strings it
+ * has ("5-string banjo" is a banjo); then the longest tail of its words ("upright bass" is a bass, "harmony
+ * vocals" vocals); then what it is filed as (FILED_AS). A voice, however it is written, is vocals.
+ *
+ * @param {string|string[]} instruments What they have in hand, as the song's ensemble says it.
+ * @param {Set<string>} icons The names the wiki keeps an icon for (wiki/api.js, fetchInstrumentIcons).
+ */
+export function instrumentIcon( instruments, icons ) {
 	const list = Array.isArray( instruments ) ? instruments : ( instruments ? [ instruments ] : [] );
-	if ( ! list.length ) {
-		return '🎵';
+	if ( ! icons || ! icons.size ) {
+		return '';
 	}
-	const inst = String( list[ 0 ] ).toLowerCase();
-	for ( const [ key, icon ] of Object.entries( ICONS ) ) {
-		if ( inst.includes( key ) ) {
-			return icon;
+	for ( const said of list ) {
+		for ( const one of String( said ).split( /[/,&+]|\band\b/ ) ) {
+			const role = one.trim().toLowerCase();
+			if ( ! role ) {
+				continue;
+			}
+			const words = role.replace( /^\d+-string\s+/, '' ).split( /[\s-]+/ );
+			const tries = [ role.replace( /\s+/g, '_' ), ...words.map( ( _, i ) => words.slice( i ).join( '_' ) ), FILED_AS[ role ] || '',
+				isVoice( role ) ? 'vocals' : '' ];
+			const found = tries.find( ( name ) => name && icons.has( name ) );
+			if ( found ) {
+				return found;
+			}
 		}
 	}
-	return '🎵';
+	return '';
 }
 
 /**

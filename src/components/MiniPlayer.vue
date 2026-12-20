@@ -20,12 +20,13 @@
  *
  * And with no song on, the carrot picks one and plays it (playSomething).
  */
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { usePlayerStore } from '../stores/player.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { formatTime } from '../player/timeline.js';
-import { instrumentIcon, stripNames } from '../instruments.js';
+import { iconUrl, instrumentIcon, stripNames } from '../instruments.js';
+import { fetchInstrumentIcons } from '../wiki/api.js';
 import { fxColor } from '../player/glow.js';
 import { playSomething } from '../wiki/queue.js';
 import { useSongStore } from '../stores/song.js';
@@ -61,11 +62,24 @@ const band = computed( ( was ) => {
 } );
 const called = computed( () => new Map( stripNames( band.value ).map( ( said, i ) => [ band.value[ i ], said ] ) ) );
 
+/*
+ * What each of them plays is drawn with the wiki's own icon for it (instruments.js, instrumentIcon), never an emoji:
+ * whose guitar an emoji is, the reader's computer decides (Justin, #connectome, 20 Dec 2026, 05:28Z: "we get
+ * electrics guitars, which is a buzzkill for a bluegrass graph"). Which instruments the wiki has an icon for is
+ * asked of it once the strip is up; until it answers, and for an instrument it keeps none for, a plain note.
+ */
+const icons = ref( new Set() );
+onMounted( () => {
+	fetchInstrumentIcons().then( ( found ) => {
+		icons.value = found;
+	} ).catch( () => {} );
+} );
+
 const musicians = computed( () => player.cards.filter( ( c ) => ! c.engineer ).map( ( c ) => {
 	const fx = lightOf( c );
 	return {
 		name: c.name,
-		icon: c.singing ? '🎤' : instrumentIcon( player.song && player.song.ensemble ? player.song.ensemble[ c.name ] : [] ),
+		icon: instrumentIcon( c.singing ? [ 'vocals' ] : ( player.song && player.song.ensemble ? player.song.ensemble[ c.name ] : [] ), icons.value ),
 		said: called.value.get( c.name ) || c.name,
 		classes: [ c.scene && SCENES.includes( c.scene ) ? c.scene : ( c.scene ? 'featured' : null ), {
 			singing: c.singing,
@@ -104,7 +118,7 @@ function go( name ) {
 		<div id="mini-musicians" class="mini-musicians">
 			<div v-for="m in musicians" :key="m.name" class="mini-musician" :class="m.classes" :style="m.style"
 				:data-musician="m.name" :data-scene="m.scene || null" :title="m.name + ( m.scene && m.scene !== 'out' ? ' (' + m.scene + ')' : '' )" @click="go( m.name )">
-				<span class="icon">{{ m.icon }}</span>
+				<span class="icon" :class="{ none: ! m.icon }"><img v-if="m.icon" :src="iconUrl( m.icon )" alt="" draggable="false"><template v-else>♪</template></span>
 				<span class="name">{{ m.said }}</span>
 			</div>
 		</div>

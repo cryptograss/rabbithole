@@ -183,6 +183,7 @@ const STANDS = {
 	'.rh-account-dot': 'a pale dot on the green header, which is green by night too',
 	'.rabbithole-header .rh-bar-home img': 'PickiPedia\'s mark is drawn for paper and keeps a disc of it on the green bar, which is green by night too',
 	'.rh-home-dk.on': 'delivery-kid\'s button at the deliveries\' front is a disc of paper on the green bar, as PickiPedia\'s mark beside it is, and the bar is green by night too',
+	'.mini-musician .icon': 'the wiki\'s pictures of the instruments are drawn for paper, some of them in black: each keeps a plate of it in the folded strip, by night too, and the note that stands where there is no picture is on that plate',
 	'.spot-hero .musician-card .mc-plate': 'the card under the spotlight is lit, and the room around it is blacked out by day too',
 	'.spot-hero .musician-card .musician-name': 'on the lit card',
 	'.spot-hero .musician-card .musician-instrument': 'on the lit card',
