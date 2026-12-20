@@ -29,6 +29,9 @@ const TAPE = {
 describe( 'the folded strip\'s band', () => {
 	let player;
 	beforeEach( () => {
+		// the wiki's answer to which instruments it keeps an icon for (wiki/api.js, fetchInstrumentIcons)
+		vi.stubGlobal( 'fetch', vi.fn( async () => ( { ok: true, json: async () => ( { query: { allimages:
+			[ 'banjo', 'mandolin', 'guitar', 'fiddle', 'vocals' ].map( ( n ) => ( { name: `Instrument-icon-${ n }.png` } ) ) } } ) } ) ) );
 		setActivePinia( createPinia() );
 		player = usePlayerStore();
 		player.create( TAPE );
@@ -40,6 +43,19 @@ describe( 'the folded strip\'s band', () => {
 		expect( said( w ) ).toEqual( {
 			'Jerry Garcia': 'Jerry', 'David Grisman': 'David', 'Peter Rowan': 'Peter', 'Vassar Clements': 'Vassar', 'John Kahn': 'John',
 		} );
+	} );
+	it( 'draws what each plays with the wiki\'s own icon, a plain note where it keeps none, and never an emoji', async () => {
+		// Justin, #connectome, 20 Dec 2026, 05:28Z: "if we left the collapsed left pane to local emojis, we get
+		// electrics guitars, which is a buzzkill for a bluegrass graph."
+		const w = mount( MiniPlayer );
+		await new Promise( ( r ) => setTimeout( r ) );
+		await w.vm.$nextTick();
+		const drawn = Object.fromEntries( w.findAll( '.mini-musician' ).map( ( m ) => [ m.attributes( 'data-musician' ),
+			m.find( '.icon img' ).exists() ? m.find( '.icon img' ).attributes( 'src' ) : m.find( '.icon' ).text() ] ) );
+		const at = ( name ) => '/index.php?title=Special:Redirect/file/Instrument-icon-' + name + '.png';
+		expect( drawn ).toEqual( { 'Jerry Garcia': at( 'banjo' ), 'David Grisman': at( 'mandolin' ), 'Peter Rowan': at( 'guitar' ),
+			'Vassar Clements': at( 'fiddle' ), 'John Kahn': '♪' } );              // the answer above keeps no bass
+		expect( w.find( '#mini-musicians' ).text() ).not.toMatch( /\p{Extended_Pictographic}/u );
 	} );
 	it( 'keeps the whole name as the tooltip', () => {
 		const w = mount( MiniPlayer );
