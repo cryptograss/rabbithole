@@ -6,7 +6,7 @@
  * each. That shape is what makes plain shortest-path give a boring answer.
  */
 import { describe, it, expect } from 'vitest';
-import { buildGraph, findTrail, reach, recordsOn, trailSongs, widened } from '../../src/trail.js';
+import { buildGraph, findTrail, reach, recordsOn, saysOmit, trailSongs, widened } from '../../src/trail.js';
 
 function subobject( song, person, instrument, cut = null ) {
 	return [
@@ -151,5 +151,36 @@ describe( 'a graph with more places in it', () => {
 		const wide = widened( graph, { 'Song:A': { Stranger: [] }, 'archive.org/empty': {} } );
 		expect( Object.keys( wide.band[ 'Song:A' ] ) ).not.toContain( 'Stranger' );
 		expect( wide.band[ 'archive.org/empty' ] ).toBe( undefined );
+	} );
+} );
+
+// A cut its Song page leaves off Rabbithole (Justin, #connectome, 21 Dec 2026, 02:10Z: "I'd like to omit the version
+// of Bank Run from the Nanny State Fiddler single entirely. Can we have an omit_on_rabbithole setting?").
+describe( 'a cut left off Rabbithole', () => {
+	const left = ( song, cut, record, says ) => {
+		const [ key, value ] = appearance( song, cut, record );
+		return [ key, { printouts: { ...value.printouts, 'Omit on Rabbithole': [ says ] } } ];
+	};
+	it( 'puts nobody on the song by it, and leaves the song\'s other cut as it was', () => {
+		const g = buildGraph( Object.fromEntries( [
+			subobject( 'Song:Bank Run', 'Dani Jaye', 'fiddle', 'Nanny State Fiddler' ),
+			subobject( 'Song:Bank Run', 'Cory Walker', '5-string banjo', 'Nanny State Fiddler' ),
+			left( 'Song:Bank Run', 'Nanny State Fiddler', 'Nanny State Fiddler', true ),
+			subobject( 'Song:Bank Run', 'Cory Walker', '5-string banjo', 'Vowel Sounds' ),
+			subobject( 'Song:Bank Run', 'Harry Clark', 'mandolin', 'Vowel Sounds' ),
+			appearance( 'Song:Bank Run', 'Vowel Sounds', 'Vowel Sounds' ),
+			subobject( 'Song:Nanny State Fiddler', 'Dani Jaye', 'fiddle', 'Nanny State Fiddler' ),
+			appearance( 'Song:Nanny State Fiddler', 'Nanny State Fiddler', 'Nanny State Fiddler' ),
+		] ) );
+		expect( Object.keys( g.band[ 'Song:Bank Run' ] ).sort() ).toEqual( [ 'Cory Walker', 'Harry Clark' ] );
+		expect( g.plays[ 'Dani Jaye' ] ).toEqual( [ 'Song:Nanny State Fiddler' ] );
+	} );
+	it( 'is said by a Boolean property, or by a page "True" while the property has no type', () => {
+		expect( saysOmit( { 'Omit on Rabbithole': [ true ] } ) ).toBe( true );
+		expect( saysOmit( { 'Omit on Rabbithole': [ 't' ] } ) ).toBe( true );
+		expect( saysOmit( { 'Omit on Rabbithole': [ { fulltext: 'True' } ] } ) ).toBe( true );
+		expect( saysOmit( { 'Omit on Rabbithole': [ false ] } ) ).toBe( false );
+		expect( saysOmit( { 'Omit on Rabbithole': [] } ) ).toBe( false );
+		expect( saysOmit( {} ) ).toBe( false );
 	} );
 } );
