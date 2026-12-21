@@ -22,6 +22,15 @@
  *   they are on; records maps a song to each player's records of it, so a
  *   credit on one cut is never taken for a credit on another.
  */
+/**
+ * Whether a subobject's printouts say Omit on Rabbithole: true as a Boolean property gives it, or "True" as a page
+ * where the property has no type of its own yet.
+ */
+export function saysOmit( printouts ) {
+	return ( ( printouts && printouts[ 'Omit on Rabbithole' ] ) || [] ).some( ( v ) =>
+		v === true || v === 't' || /^(true|t|yes|1)$/i.test( String( ( v && v.fulltext ) || v ) ) );
+}
+
 export function buildGraph( results ) {
 	const band = {};
 	const plays = {};
@@ -32,6 +41,9 @@ export function buildGraph( results ) {
 	// is named after its record anyway, so a cut nobody matched is its own
 	// record.
 	const recordOfCut = {};
+	// A cut its Song page leaves off Rabbithole ({{Studio cut|omit_on_rabbithole=yes}}: Justin, #connectome, 21 Dec
+	// 2026, 02:10Z, of Bank Run on the Nanny State Fiddler single) says so on its appearance: nobody is on the song by it.
+	const omitted = {};
 	const text = ( v ) => ( typeof v === 'string' ? v : v && v.fulltext ) || null;
 
 	for ( const [ key, value ] of Object.entries( results || {} ) ) {
@@ -42,6 +54,10 @@ export function buildGraph( results ) {
 		if ( song && record && cut ) {
 			recordOfCut[ song ] = recordOfCut[ song ] || {};
 			recordOfCut[ song ][ cut ] = record;
+			if ( saysOmit( printouts ) ) {
+				omitted[ song ] = omitted[ song ] || new Set();
+				omitted[ song ].add( cut );
+			}
 		}
 	}
 
@@ -55,6 +71,9 @@ export function buildGraph( results ) {
 		const printouts = value.printouts || {};
 		const instruments = printouts[ 'Has instrument' ] || [];
 		const cut = text( ( printouts[ 'Has cut' ] || [] )[ 0 ] );
+		if ( cut && omitted[ song ] && omitted[ song ].has( cut ) ) {
+			continue;
+		}
 		const record = cut ? ( ( recordOfCut[ song ] || {} )[ cut ] || cut ) : null;
 
 		for ( const performer of printouts[ 'Has performer' ] || [] ) {

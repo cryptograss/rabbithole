@@ -10,6 +10,7 @@
 import jsYaml from 'js-yaml';
 
 import { normalizeTimeline } from '../player/timeline.js';
+import { saysOmit } from '../trail.js';
 // archive.js imports this module in turn; each reaches for the other only inside a function.
 import { baconGraph, isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
 import { CID_SHAPE, cidFrom, isCidStart } from '../cid.js';
@@ -475,21 +476,29 @@ export function isCharted( metadataText ) {
 }
 
 /**
- * The tracks a Song page plays: each cut's Release CID (Template:Studio cut writes it as Has release on the
- * cut's appearance), as a Set. What the bacon graphs play, so what the rabbithole may hand out too.
+ * The tracks the Song pages' cuts name: each cut's Release CID (Template:Studio cut writes it as Has release on the
+ * cut's appearance). played: those a Song page plays, what the bacon graphs play, so what the rabbithole may hand
+ * out too; left: those of a cut its page leaves off Rabbithole ({{Studio cut|omit_on_rabbithole=yes}}: Justin,
+ * #connectome, 21 Dec 2026, 02:10Z, "I'd like to omit the version of Bank Run from the Nanny State Fiddler single
+ * entirely"), which the rabbithole never hands out or lists, whatever their state.
  */
-export async function cutReleases() {
-	const d = await api( { action: 'ask', query: '[[Has release::+]][[Has record::+]]|?Has release|limit=1000' } );
-	const out = new Set();
+async function cutTracks() {
+	const d = await api( { action: 'ask', query: '[[Has release::+]][[Has record::+]]|?Has release|?Omit on Rabbithole|limit=1000' } );
+	const played = new Set(), left = new Set();
 	for ( const row of Object.values( ( d.query && d.query.results ) || {} ) ) {
 		for ( const v of ( row.printouts && row.printouts[ 'Has release' ] ) || [] ) {
 			const title = typeof v === 'string' ? v : v && v.fulltext;
 			if ( title && title.startsWith( 'Release:' ) ) {
-				out.add( title.slice( 'Release:'.length ) );
+				( saysOmit( row.printouts ) ? left : played ).add( title.slice( 'Release:'.length ) );
 			}
 		}
 	}
-	return out;
+	return { played, left };
+}
+
+/** The tracks a Song page plays (cutTracks' played), as a Set. */
+export async function cutReleases() {
+	return ( await cutTracks() ).played;
 }
 
 /**
@@ -519,7 +528,8 @@ export async function chartedTracks() {
 			return {};
 		}
 	};
-	const [ metadata, cut ] = await Promise.all( [ pageTexts( metadataTitles ), cutReleases().catch( () => new Set() ) ] );
+	const [ metadata, cuts ] = await Promise.all( [ pageTexts( metadataTitles ), cutTracks().catch( () => ( { played: new Set(), left: new Set() } ) ) ] );
+	const cut = cuts.played;
 	const states = {}, charted = {};
 	const cids = metadataTitles.filter( ( t ) => metadata[ t ] )
 		.map( ( t ) => {
@@ -528,7 +538,7 @@ export async function chartedTracks() {
 			charted[ cid ] = isCharted( metadata[ t ] );
 			return cid;
 		} )
-		.filter( ( cid ) => charted[ cid ] || cut.has( cid ) || states[ cid ] === 'production' );
+		.filter( ( cid ) => !cuts.left.has( cid ) && ( charted[ cid ] || cut.has( cid ) || states[ cid ] === 'production' ) );
 
 	const releases = await pageTexts( cids.map( ( cid ) => 'Release:' + cid ) );
 	const tracks = cids.map( ( cid ) => ( { cid, release: load( releases[ 'Release:' + cid ] || '' ) } ) );
@@ -738,7 +748,7 @@ export async function search( text ) {
 export async function performerResults() {
 	const d = await api( {
 		action: 'ask',
-		query: '[[Has performer::+]] OR [[Has record::+]]|?Has cut|?Has performer|?Has instrument|?Has record|limit=1000',
+		query: '[[Has performer::+]] OR [[Has record::+]]|?Has cut|?Has performer|?Has instrument|?Has record|?Omit on Rabbithole|limit=1000',
 	} );
 	return d.query && d.query.results;
 }
