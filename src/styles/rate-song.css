@@ -13,10 +13,17 @@
 	white-space: nowrap;
 }
 
+/* In the sidebar it stands in the bare strip under the skin (its box is 126px tall, the skin 116, then a 4px margin),
+   so it costs the cards 12px and not 28 (Justin, #connectome, 23 Dec 2026, 15:25Z: "The area under winamp is already
+   cramped"). Rolled up, Webamp's box has no such strip. */
 body:not(.bottom-bar) .player-container > .rate-song {
-	padding-top: 2px;
-	padding-bottom: 2px;
+	position: relative;
+	z-index: 1;
+	padding-top: 0;
+	padding-bottom: 0;
 }
+
+body:not(.bottom-bar) .webamp-wrapper:not(.shaded) + .rate-song { margin-top: -12px; }
 
 .rate-dial {
 	display: flex;
