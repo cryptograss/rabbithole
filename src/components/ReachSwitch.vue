@@ -1,6 +1,6 @@
 <script setup>
 /*
- * The rocker that says where the rabbithole's next song comes from: records, shows, or both (Justin, #connectome,
+ * The rocker that says where the rabbithole's next song comes from: records, both, or shows (Justin, #connectome,
  * 23 Dec 2026, 01:05Z; reach.js). Shaped as the traverse rocker is, and smaller.
  */
 import { usePickerStore } from '../stores/picker.js';
@@ -10,8 +10,8 @@ const picker = usePickerStore();
 
 const TIPS = {
 	records: 'What plays next comes from records.',
-	shows: 'What plays next comes from live shows.',
 	both: 'What plays next comes from records first, then live shows.',
+	shows: 'What plays next comes from live shows.',
 };
 </script>
 

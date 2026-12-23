@@ -14,8 +14,11 @@
  * plays whatever it is.
  */
 
-/** The rocker, left to right, in Justin's order. */
-export const REACHES = [ 'records', 'shows', 'both' ];
+/**
+ * The rocker, left to right: both between the two it takes in, and where it starts until it is pressed (Justin,
+ * #connectome, 23 Dec 2026, 16:01Z: "It oughta be "both" by default (and let's put "both" in the middle)").
+ */
+export const REACHES = [ 'records', 'both', 'shows' ];
 
 const KEY = 'rabbitholeReach';
 
