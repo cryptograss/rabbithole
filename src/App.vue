@@ -323,7 +323,7 @@ function openPaneForStart() {
 	}
 }
 
-// A Listen button, or the link of a track's own graph, brought them here: the
+// A Listen button, or a graph's link copied to play, brought them here: the
 // song plays as soon as the player stands (cameToListen and shell.js's arrival
 // say which addresses do).
 const arriving = arrivesPlaying();
