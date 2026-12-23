@@ -32,6 +32,17 @@
   named as the map's fourth field, cards/<md5>.png under /assets/connectome/. Only a name of that shape is
   written; anything else in that field, and the picture stays the Oracle's.
 
+  A show with one of its songs asked for (?m=<the show>&track=archive.org/<a tape>/<a file>) says the song: "Loser -
+  The Travelin' McCourys (Live)", and under it "The Travelin' McCourys (Live) - Loser - Sandy Point Park ~ Annapolis
+  Baygrass 21 Sep 2025" (Justin, #connectome, 23 Dec 2026, 23:20Z; with the site's name, "Instead of the site name
+  being "PickiPedia" it can be "The Oracle of Bluegrass Bacon""). Whose the night was, and where and when, are the
+  map's sixth and seventh fields; the fifth is the night's number, the same for every tape of it, and the song is
+  said only where its tape is of the night the link names: the music may have gone on to another. The song's name is
+  in card-songs.json, {item: {file: name}}, or is the file's own less its number ("08 Loser"), which pickipedia's
+  tools/song_index.py (files_of) leaves out of it. A file nobody named ("gd77-05-08d1t01": one word, with a digit)
+  and a tape that map has nothing on keep the show's card. The map comes of the same deploy as the longer rows, so
+  it is asked for only where the row is one.
+
   Every word that comes from the address is cut to a length and escaped (html) before it is written.
 */ -}}
 {{- $path := .OriginalReq.URL.Path -}}
@@ -42,6 +53,7 @@
 {{- $s := $q.Get "s" | trunc 80 -}}
 {{- $pg := $q.Get "page" | trunc 80 -}}
 {{- $m := $q.Get "m" | trunc 120 -}}
+{{- $track := $q.Get "track" | trunc 300 -}}
 {{- $title := "The Oracle of Bluegrass Bacon" -}}
 {{- $say := "...like the six degrees thing. For bluegrass. Made by PickiPedians and other unsavory types." -}}
 {{- $pic := "oracle" -}}
@@ -67,7 +79,8 @@
 	{{- $title = printf "Bluegrass Bacon: %s" $pg -}}
 	{{- $say = printf "The pickers of %s, and who they have played with." $pg -}}
 {{- else if $m -}}
-	{{- $it := index ( httpInclude "/assets/connectome/card-titles.json" | fromJson ) $m -}}
+	{{- $map := httpInclude "/assets/connectome/card-titles.json" | fromJson -}}
+	{{- $it := index $map $m -}}
 	{{- if $it -}}
 		{{- $title = printf "Bluegrass Bacon: %s" ( index $it 1 ) -}}
 		{{- if eq ( index $it 0 ) "show" -}}
@@ -75,6 +88,30 @@
 			{{- if and ( gt ( len $it ) 3 ) ( regexMatch "^cards/[0-9a-f]{32}\\.png$" ( index $it 3 ) ) -}}
 				{{- $own = index $it 3 -}}
 				{{- $alt = printf "%s: who was on its stage, and a line between any two who have played together elsewhere." ( index $it 2 ) -}}
+			{{- end -}}
+			{{- if and ( gt ( len $it ) 6 ) ( regexMatch "^archive\\.org/[^/]+/." $track ) -}}
+				{{- $on := splitn "/" 3 $track -}}
+				{{- $tape := index $map ( printf "lma:%s" $on._1 ) -}}
+				{{- if and $tape ( gt ( len $tape ) 6 ) -}}
+					{{- if and ( index $it 5 ) ( eq ( index $tape 4 ) ( index $it 4 ) ) -}}
+						{{- $songs := httpInclude "/assets/connectome/card-songs.json" | fromJson -}}
+						{{- if hasKey $songs $on._1 -}}
+							{{- $song := index ( index $songs $on._1 ) $on._2 | default "" -}}
+							{{- if not $song -}}
+								{{- $song = regexReplaceAll "^[0-9]+[ ._-]+" ( $on._2 | splitList "/" | last ) "" -}}
+								{{- if regexMatch "^\\S*[0-9]\\S*$" $song -}}{{- $song = "" -}}{{- end -}}
+							{{- end -}}
+							{{- if $song -}}
+								{{- $who := printf "%s (Live)" ( index $it 5 ) -}}
+								{{- $title = printf "%s - %s" $song $who -}}
+								{{- $say = printf "%s - %s" $who $song -}}
+								{{- if index $it 6 -}}
+									{{- $say = printf "%s - %s" $say ( index $it 6 ) -}}
+								{{- end -}}
+							{{- end -}}
+						{{- end -}}
+					{{- end -}}
+				{{- end -}}
 			{{- end -}}
 		{{- else if eq ( index $it 0 ) "track" -}}
 			{{- $say = printf "Who played %s, and who they have played with." ( index $it 2 ) -}}
@@ -94,7 +131,7 @@
 {{- end -}}
 {{- $head := printf `<title>%s</title>
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="PickiPedia">
+    <meta property="og:site_name" content="The Oracle of Bluegrass Bacon">
     <meta property="og:title" content="%s">
     <meta property="og:description" content="%s">
     <meta property="og:url" content="%s">
