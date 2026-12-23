@@ -354,6 +354,48 @@ body:not(.bottom-bar) .player-container > .drawer-brand {
     white-space: nowrap;
 }
 
+/* Where what plays next comes from: records, shows or both (ReachSwitch.vue; Justin, 23 Dec 2026). The traverse
+   rocker's places (.traverse-pos), smaller, at the far end of Rabbithole's own line. */
+.reach-rocker {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 1px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.22);
+    font-size: 10px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.reach-rocker .reach-pos {
+    padding: 1px 5px;
+}
+
+body:not(.bottom-bar) .drawer-brand {
+    gap: 5px;
+}
+
+/* In the bar, stood on end: on a dark ground of its own, the bar being white. */
+.reach-rocker.in-bar {
+    order: 85;
+    flex-direction: column;
+    align-self: center;
+    margin: 0 6px 0 0;
+    border-radius: 9px;
+    background: var(--rh-bar-green-deep);
+    color: #fff;
+    text-align: center;
+}
+
+.reach-rocker.in-bar .reach-pos {
+    border-radius: 8px;
+}
+
+body.bar-collapsed .reach-rocker.in-bar {
+    display: none;
+}
+
 .rabbithole-header .alpha {
     /* A dark chip, not a pale one: white on a paler green was 1.8 to 1. */
     background: rgba(0,0,0,0.25);
@@ -1684,11 +1726,20 @@ body.bottom-bar:has(.parts-chart.two-rows) {
         height: 116px;
     }
 
-    body.bottom-bar .walk-trail {
+    body.bottom-bar .player-container .walk-trail {
         grid-area: hops;
         justify-self: end;
-        align-self: center;
-        padding: 0 4px;
+        align-self: end;
+        padding: 0 4px 4px;
+    }
+
+    /* The same corner by the player: the rocker over the rabbithole's tab. */
+    .reach-rocker.in-bar {
+        grid-area: hops;
+        justify-self: end;
+        align-self: start;
+        margin: 4px 4px 0 0;
+        font-size: 11px;
     }
 
     /* The whole ensemble, three across and two deep, under the player. */

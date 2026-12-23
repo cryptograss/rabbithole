@@ -169,7 +169,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 	 * @param {boolean} [options.reload] This place, loaded afresh: the frame goes there even if it is the page it
 	 *   already holds and has been taken elsewhere by word since (the Oracle's name in the bar).
 	 */
-	function openGraph( src, traverse = {}, { step = false, write = true, inPlace = false, reload = false } = {} ) {
+	function openGraph( src, traverse = {}, { step = false, write = true, inPlace = false, reload = false, autoplay = false } = {} ) {
 		const at = src ? graphAt( src, window.location.origin ) : null;
 		if ( ! at ) {
 			return;
@@ -194,7 +194,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 		if ( ! reload && graphSrc.value && movesByWord( graphNow || graphSrc.value, at ) ) {
 			to = at.slice( at.indexOf( '?' ) );
 		} else {
-			graphSrc.value = frameSrc( at, useLayoutStore().traverse === 'off', reload ? ++reloads : 0 );
+			graphSrc.value = frameSrc( at, useLayoutStore().traverse === 'off', reload ? ++reloads : 0, autoplay );
 		}
 		graphNow = at;
 		// `fresh`: moved by word into an entry of its own, the frame gives the view a number of its own, and the

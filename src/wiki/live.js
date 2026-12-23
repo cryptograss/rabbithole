@@ -139,6 +139,25 @@ export async function hasGreen( name ) {
 export async function liveFor( name, { skip = new Set(), featuring = null, choose, shuffle } = {} ) {
 	const other = ( tape ) => ( featuring ? tape.cast.find( ( c ) => ! sameName( c, name ) && featuring.some( ( f ) => sameName( f, c ) ) ) : null );
 	const tapes = greenTapes( await baconGraph(), name ).filter( ( tape ) => ! featuring || other( tape ) );
+	const found = await songFrom( tapes, { skip, choose, shuffle } );
+	return found && { ...found.song, with: other( found.tape ) || null };
+}
+
+/**
+ * A song of any Permanent Release's tape: where the rabbithole reaches for shows alone (reach.js) and nobody on the
+ * song on now has one left. As liveFor's, with nobody named.
+ *
+ * @param {Object} [how] skip, choose and shuffle, as liveFor's.
+ * @return {Promise<?{song: string, cid: string, live: true, item: string}>}
+ */
+export async function liveAny( { skip = new Set(), choose, shuffle } = {} ) {
+	const tapes = Object.keys( greenNodes( await baconGraph() ) ).map( ( name ) => ( { item: archiveParts( name ).item } ) );
+	const found = await songFrom( tapes, { skip, choose, shuffle } );
+	return found && found.song;
+}
+
+/** The first of these tapes, in tapeOrder's order, with a song not in `skip`; and that song. */
+async function songFrom( tapes, { skip, choose, shuffle } ) {
 	const played = [ ...skip ].filter( isArchiveTrack ).map( archiveParts );
 	const order = tapeOrder( tapes, new Set( played.map( ( p ) => p.item ) ), shuffle );
 	for ( const tape of order.slice( 0, TAPES_ASKED ) ) {
@@ -153,7 +172,7 @@ export async function liveFor( name, { skip = new Set(), featuring = null, choos
 			...( choose ? { choose } : {} ),
 		} );
 		if ( track ) {
-			return { song: track.title, cid: archiveName( tape.item, track.file ), live: true, item: tape.item, with: other( tape ) || null };
+			return { tape, song: { song: track.title, cid: archiveName( tape.item, track.file ), live: true, item: tape.item } };
 		}
 	}
 	return null;

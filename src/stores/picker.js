@@ -50,7 +50,8 @@ import { computed, ref, watch } from 'vue';
 import { recordsOn } from '../trail.js';
 import { recordsOf, parsePage } from '../wiki/api.js';
 import { cardOf } from '../wiki/infobox.js';
-import { hasGreen, liveFor } from '../wiki/live.js';
+import { REACHES, reachesRecords, reachesShows, readReach, writeReach } from '../reach.js';
+import { hasGreen, liveAny, liveFor } from '../wiki/live.js';
 import { interrupts, performerGraph, songCid } from '../wiki/queue.js';
 import { useLayoutStore } from './layout.js';
 import { useListenStore } from './listen.js';
@@ -256,6 +257,8 @@ export const usePickerStore = defineStore( 'picker', () => {
 
 	/** 'chase' once you have chosen a picker, 'quest' the rest of the time. */
 	const mode = ref( 'quest' );
+	/** Where the next song may come from: 'records', 'shows' or 'both' (reach.js; the rocker, ReachSwitch.vue). */
+	const reach = ref( readReach() );
 	/** Who is being followed to the next song: your pick, or the song's. */
 	const following = ref( null );
 	/** What following them has queued: {song, cid}, or null. */
@@ -325,6 +328,9 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * own pick where it is about to stand aside (play()).
 	 */
 	async function studioFor( name, { featuring = null, free = null } = {} ) {
+		if ( ! reachesRecords( reach.value ) ) {
+			return null;
+		}
 		const graph = await performerGraph();
 		const also = ( song ) => ( featuring ? featuring.find( ( f ) => f !== name && ( ( graph.band && graph.band[ song ] ) || {} )[ f ] ) : null );
 		const passed = [];
@@ -343,12 +349,20 @@ export const usePickerStore = defineStore( 'picker', () => {
 	}
 
 	/** A song of one of a picker's tapes this rabbithole has not played: the green lines (wiki/live.js). */
-	function liveNext( name, { free = null, ...how } = {} ) {
-		const skip = new Set( [ ...playedCids.value, currentCid(), ...songs.queuedCids.filter( ( cid ) => cid !== free ) ].filter( Boolean ) );
-		return liveFor( name, { skip, ...how } ).catch( () => null );
+	async function liveNext( name, { free = null, ...how } = {} ) {
+		if ( ! reachesShows( reach.value ) ) {
+			return null;
+		}
+		return liveFor( name, { skip: heardOrLinedUp( free ), ...how } ).catch( () => null );
 	}
 
-	/** What a picker has to play next, in the order it is reached for: studio work, then the green lines. */
+	/** What this rabbithole has played, plays now or has lined up; `free`, as studioFor's. */
+	function heardOrLinedUp( free = null ) {
+		return new Set( [ ...playedCids.value, currentCid(), ...songs.queuedCids.filter( ( cid ) => cid !== free ) ].filter( Boolean ) );
+	}
+
+	/** What a picker has to play next, in the order it is reached for: studio work, then the green lines; or the one
+	 *  of the two the rocker says (studioFor and liveNext each stand aside where it says the other). */
 	async function nextFor( name, how = {} ) {
 		return ( await studioFor( name, how ) ) || liveNext( name, how );
 	}
@@ -707,7 +721,9 @@ export const usePickerStore = defineStore( 'picker', () => {
 		// Only what is in production: the floor is the one that reaches for a
 		// song nobody on this one led to, so it is the last that may reach
 		// for one that is not ready. With none, the song ends and that is that.
-		const track = anotherTrack( await songs.readyList(), {
+		// With the rocker on shows, a song of any show first: nobody on this one had another.
+		const live = reachesRecords( reach.value ) ? null : await liveAny( { skip: heardOrLinedUp() } ).catch( () => null );
+		const track = ( live && { cid: live.cid, title: live.song } ) || anotherTrack( await songs.readyList(), {
 			currentCid: currentCid(), playedCids: playedCids.value,
 		} );
 		if ( track && ! songs.queuedCids.length ) {
@@ -974,6 +990,33 @@ export const usePickerStore = defineStore( 'picker', () => {
 		await chase( await pageOfCard( card ), card );
 	}
 
+	/**
+	 * The rocker, pressed: what the rabbithole lined up by itself was picked by the old setting, so it stands aside
+	 * and is picked again by the new one. A song a person queued, the rest of a record or a show playing through, and
+	 * the walk's own next song stay as they are.
+	 */
+	async function setReach( to ) {
+		if ( ! REACHES.includes( to ) || to === reach.value ) {
+			return;
+		}
+		reach.value = to;
+		writeReach( to );
+		if ( ! player.model || ! currentCid() || standingBack() ) {
+			return;
+		}
+		if ( ours.value ) {
+			giveWay();
+		}
+		if ( ! songs.queuedCids.length && ! songs.recordRest.length && ! songs.wayComing ) {
+			moved.value = null;
+			await ( mode.value === 'chase' && following.value ? chaseOn() : quest() );
+			await lineUpSomething();
+		}
+		if ( offer.value ) {
+			await look( offer.value.name );
+		}
+	}
+
 	/** Stop chasing: the songs choose again, starting with this one. */
 	function stop() {
 		giveWay();
@@ -1032,5 +1075,5 @@ export const usePickerStore = defineStore( 'picker', () => {
 		moved.value = null;
 	}
 
-	return { mode, following, next, ours, offer, moved, passedOver, rabbitCard, look, chase, play, stop, toAuto, toggleOn, giveWay, forward, back, playHop, heardMoved };
+	return { mode, reach, setReach, following, next, ours, offer, moved, passedOver, rabbitCard, look, chase, play, stop, toAuto, toggleOn, giveWay, forward, back, playHop, heardMoved };
 } );

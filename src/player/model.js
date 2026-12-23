@@ -119,6 +119,8 @@ export class WebampPlayer {
 			// (Justin, #connectome, 15 Dec 2026, 21:13Z: "Any time we're loading an audio file but the audio
 			// hasn't begun yet, we need a loading graphic over webamp").
 			sounding: false,
+			// Asked to play, the file here, and the browser keeping it quiet until the page is pressed (_checkHeld).
+			held: false,
 		} );
 
 		const s = this.state;
@@ -288,12 +290,51 @@ export class WebampPlayer {
 		for ( const kind of [ 'loadstart', 'emptied', 'waiting' ] ) {
 			el.addEventListener( kind, quiet );
 		}
+		for ( const kind of [ 'loadstart', 'canplay', 'playing', 'pause' ] ) {
+			el.addEventListener( kind, () => this._checkHeld() );
+		}
 		el.addEventListener( 'playing', () => {
 			this.state.sounding = true;
 		} );
 		for ( const kind of [ 'timeupdate', 'seeked', 'canplay' ] ) {
 			el.addEventListener( kind, under );
 		}
+	}
+
+	/**
+	 * Whether the browser is what keeps the song quiet: come to by a link, with nothing pressed on this page yet,
+	 * most of them let no sound out (Justin, #connectome, 23 Dec 2026, 01:05Z, an autoplay for bacon graphs). Webamp
+	 * says PLAYING and waits for good: its audio context stays suspended, or its element paused with the song in
+	 * hand. Looked at a moment after anything that could change it, since both are so for an instant in any start.
+	 */
+	_checkHeld() {
+		clearTimeout( this._heldCheck );
+		const el = this._audio;
+		if ( ! el || this.state.status !== 'PLAYING' || this.state.sounding ) {
+			this.state.held = false;
+			return;
+		}
+		this._heldCheck = setTimeout( () => {
+			const ctx = this.webamp && this.webamp.media && this.webamp.media._context;
+			this.state.held = this.state.status === 'PLAYING' && ! this.state.sounding && el.paused &&
+				( el.readyState >= 3 || !! ( ctx && ctx.state === 'suspended' ) );
+		}, 600 );
+	}
+
+	/** The page was pressed, anywhere: a song the browser was holding starts, asked for again now it may be. */
+	pressed() {
+		if ( ! this.state.held || ! this.webamp ) {
+			return false;
+		}
+		this.state.held = false;
+		// The context by name: Webamp wakes it at a press on its own document, and the press may be the graph frame's.
+		const ctx = this.webamp.media && this.webamp.media._context;
+		if ( ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function' ) {
+			Promise.resolve( ctx.resume() ).catch( () => {} );
+		}
+		this.webamp.pause();
+		this.webamp.play();
+		return true;
 	}
 
 	/** Everything the app mirrors from Webamp's store, on every change of it. */
@@ -311,7 +352,10 @@ export class WebampPlayer {
 			this.webamp.pause();
 			return;
 		}
-		this.state.status = status;
+		if ( status !== this.state.status ) {
+			this.state.status = status;
+			this._checkHeld();
+		}
 		this.state.volume = wa.media.volume;
 		const main = wa.windows && wa.windows.genWindows && wa.windows.genWindows.main;
 		this.state.shaded = !! ( main && main.shade );

@@ -8,7 +8,7 @@
  * into it by the model, and Vue must never try to reconcile around a node
  * it did not make. The loading and error lines are siblings of the box.
  */
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import PlayerWait from './PlayerWait.vue';
 import { usePlayerStore } from '../stores/player.js';
 import { useSongStore } from '../stores/song.js';
@@ -61,7 +61,30 @@ const waitSays = computed( () => {
 	if ( ! player.ready ) {
 		return songs.initial || songs.loading ? 'Starting the player' : '';
 	}
+	if ( player.held ) {
+		return 'Press anywhere to hear it';
+	}
 	return player.waiting ? 'Loading the audio' : '';
+} );
+
+/*
+ * A song the browser holds until the page is pressed starts at the first press, wherever it lands: here, or in the
+ * graph's frame, which says so (WikiPane.vue, `pressed`). A press that is a play button's own does its work after.
+ */
+function onPress() {
+	if ( player.held ) {
+		player.model.pressed();
+	}
+}
+onMounted( () => {
+	for ( const kind of [ 'pointerup', 'keydown' ] ) {
+		window.addEventListener( kind, onPress, true );
+	}
+} );
+onBeforeUnmount( () => {
+	for ( const kind of [ 'pointerup', 'keydown' ] ) {
+		window.removeEventListener( kind, onPress, true );
+	}
 } );
 
 onMounted( build );
