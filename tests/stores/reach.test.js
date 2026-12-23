@@ -34,6 +34,7 @@ vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => globalThis.__
 vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => globalThis.__walk } ) );
 
 import { usePickerStore } from '../../src/stores/picker.js';
+import { REACHES } from '../../src/reach.js';
 
 const AUGUST = 'QmAugust';
 const PAINT = 'QmPaint';
@@ -110,6 +111,10 @@ describe( 'where the next song comes from', () => {
 		window.localStorage.clear();
 		globalThis.__live = { 'Harry Clark': HARRYS, 'Cory Walker': TAPE };
 		globalThis.__any = null;
+	} );
+
+	it( 'stands with both in the middle (Justin, 23 Dec 2026, 16:01Z)', () => {
+		expect( REACHES ).toEqual( [ 'records', 'both', 'shows' ] );
 	} );
 
 	it( 'is both to start with: a chase reaches for the studio song first', async () => {
