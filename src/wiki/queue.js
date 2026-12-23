@@ -29,6 +29,7 @@ import { useWalkStore, WHOLE_WHY } from '../stores/walk.js';
 // Both sides reach for the other only inside a function, by which time
 // each module has finished loading.
 import { usePickerStore } from '../stores/picker.js';
+import { useRatingsStore } from '../stores/ratings.js';
 
 let graphPromise = null;
 
@@ -103,10 +104,10 @@ export async function playTrackInDock( cid ) {
  * and start playing it, and go into bacon traverse mode (of course they can
  * 'back' if they want to keep exploring from where they were)").
  *
- * @param {Function} [choose] One of a list; random by default.
+ * @param {Function} [choose] One of a list; by default at random, the ones the listener rates likelier (ratings.js).
  * @return {Promise<?string>} The track it played, or null where none is ready.
  */
-export async function playSomething( choose = ( list ) => list[ Math.floor( Math.random() * list.length ) ] ) {
+export async function playSomething( choose = useRatingsStore().choose ) {
 	const songs = useSongStore();
 	const ready = ( await songs.readyList() ).filter( ( t ) => t && t.cid );
 	if ( ! ready.length ) {

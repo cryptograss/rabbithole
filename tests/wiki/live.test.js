@@ -90,6 +90,11 @@ describe( 'a live song to play next', () => {
 		expect( await liveFor( 'Kyle Tuttle', how ) ).toEqual( { song: 'Dust in a Baggie', cid: 'archive.org/green-one/g1t01', live: true, item: 'green-one', with: null } );
 		expect( globalThis.__asked ).toEqual( [ 'green-one' ] );      // archive.org is asked about one tape, not all of them
 	} );
+	it( 'is chosen by one who is told whose tape it is', async () => {
+		const choose = vi.fn( first );
+		await liveFor( 'Kyle Tuttle', { ...how, choose } );
+		expect( choose.mock.calls[ 0 ][ 1 ] ).toBe( 'green-one' );
+	} );
 	it( 'is from a tape this rabbithole has heard nothing of, where there is one', async () => {
 		const found = await liveFor( 'Kyle Tuttle', { ...how, skip: new Set( [ 'archive.org/green-one/g1t01', 'QmSomeStudioTrack' ] ) } );
 		expect( found.cid ).toBe( 'archive.org/green-two/g2t01' );

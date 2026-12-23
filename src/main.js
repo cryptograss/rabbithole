@@ -7,6 +7,7 @@ import './styles/app.css';
 import './styles/ensemble.css';
 import './styles/editor.css';
 import './styles/night.css';
+import './styles/rate-song.css';
 
 /*
  * The iOS Web Audio bypass patches AudioContext before any Webamp is made.

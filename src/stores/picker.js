@@ -56,6 +56,7 @@ import { interrupts, performerGraph, songCid } from '../wiki/queue.js';
 import { useLayoutStore } from './layout.js';
 import { useListenStore } from './listen.js';
 import { usePlayerStore } from './player.js';
+import { useRatingsStore } from './ratings.js';
 import { useSongStore } from './song.js';
 import { useWalkStore } from './walk.js';
 
@@ -254,6 +255,8 @@ export const usePickerStore = defineStore( 'picker', () => {
 	const player = usePlayerStore();
 	const songs = useSongStore();
 	const walk = useWalkStore();
+	/** What the listener has rated, which is what the rabbit goes by where it has a choice (ratings.js). */
+	const ratings = useRatingsStore();
 
 	/** 'chase' once you have chosen a picker, 'quest' the rest of the time. */
 	const mode = ref( 'quest' );
@@ -325,16 +328,17 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * A picker's next studio recording the rabbithole may hand out. With
 	 * `featuring`, only one that one of those is on too, and `with` says who.
 	 * `free`: a queued recording that counts as not queued, the rabbithole's
-	 * own pick where it is about to stand aside (play()).
+	 * own pick where it is about to stand aside (play()). `anyway`: the ones
+	 * the listener called not awesome at all, too, which are passed over.
 	 */
-	async function studioFor( name, { featuring = null, free = null } = {} ) {
+	async function studioFor( name, { featuring = null, free = null, anyway = false } = {} ) {
 		if ( ! reachesRecords( reach.value ) ) {
 			return null;
 		}
 		const graph = await performerGraph();
 		const also = ( song ) => ( featuring ? featuring.find( ( f ) => f !== name && ( ( graph.band && graph.band[ song ] ) || {} )[ f ] ) : null );
 		const passed = [];
-		const found = await firstPlayable( ( graph.plays[ name ] || [] ).filter( ( song ) => ! featuring || also( song ) ), {
+		const found = await firstPlayable( await bestFirst( ( graph.plays[ name ] || [] ).filter( ( song ) => ! featuring || also( song ) ), anyway ), {
 			currentCid: currentCid(), playedCids: playedCids.value, queuedCids: songs.queuedCids.filter( ( cid ) => cid !== free ), cidOf: songCid,
 			recordsOf, recordsOn: ( song ) => recordsOn( graph, song, name ), ready: songs.isReady,
 			passed: ( p ) => {
@@ -348,12 +352,25 @@ export const usePickerStore = defineStore( 'picker', () => {
 		return found && featuring ? { ...found, with: also( found.song ) || null } : found;
 	}
 
+	/** A picker's songs, the ones the listener rates higher first and the rest in the order they stood in. */
+	async function bestFirst( list, anyway ) {
+		if ( ! ratings.any ) {
+			return list;
+		}
+		const found = [];
+		for ( let i = 0; i < list.length; i += 6 ) {               // (a cold page asks the wiki for each song's track)
+			found.push( ...await Promise.all( list.slice( i, i + 6 ).map( async ( song ) => ( { song, cid: await songCid( song ) } ) ) ) );
+		}
+		return found.filter( ( s ) => anyway || ! ratings.passedOver( s.cid ) )
+			.sort( ( a, b ) => ratings.weight( b.cid ) - ratings.weight( a.cid ) ).map( ( s ) => s.song );
+	}
+
 	/** A song of one of a picker's tapes this rabbithole has not played: the green lines (wiki/live.js). */
-	async function liveNext( name, { free = null, ...how } = {} ) {
+	async function liveNext( name, { free = null, featuring = null } = {} ) {
 		if ( ! reachesShows( reach.value ) ) {
 			return null;
 		}
-		return liveFor( name, { skip: heardOrLinedUp( free ), ...how } ).catch( () => null );
+		return liveFor( name, { skip: heardOrLinedUp( free ), featuring, ...ratings.live } ).catch( () => null );
 	}
 
 	/** What this rabbithole has played, plays now or has lined up; `free`, as studioFor's. */
@@ -362,9 +379,10 @@ export const usePickerStore = defineStore( 'picker', () => {
 	}
 
 	/** What a picker has to play next, in the order it is reached for: studio work, then the green lines; or the one
-	 *  of the two the rocker says (studioFor and liveNext each stand aside where it says the other). */
+	 *  of the two the rocker says (studioFor and liveNext each stand aside where it says the other). A record the
+	 *  listener called not awesome at all is the last thing left. */
 	async function nextFor( name, how = {} ) {
-		return ( await studioFor( name, how ) ) || liveNext( name, how );
+		return ( await studioFor( name, how ) ) || ( await liveNext( name, how ) ) || ( ratings.any ? studioFor( name, { ...how, anyway: true } ) : null );
 	}
 
 	let asked = 0;
@@ -722,9 +740,9 @@ export const usePickerStore = defineStore( 'picker', () => {
 		// song nobody on this one led to, so it is the last that may reach
 		// for one that is not ready. With none, the song ends and that is that.
 		// With the rocker on shows, a song of any show first: nobody on this one had another.
-		const live = reachesRecords( reach.value ) ? null : await liveAny( { skip: heardOrLinedUp() } ).catch( () => null );
+		const live = reachesRecords( reach.value ) ? null : await liveAny( { skip: heardOrLinedUp(), ...ratings.live } ).catch( () => null );
 		const track = ( live && { cid: live.cid, title: live.song } ) || anotherTrack( await songs.readyList(), {
-			currentCid: currentCid(), playedCids: playedCids.value,
+			currentCid: currentCid(), playedCids: playedCids.value, choose: ratings.choose,
 		} );
 		if ( track && ! songs.queuedCids.length ) {
 			// Still at the end of the walk when the track comes back.
