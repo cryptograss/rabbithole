@@ -90,7 +90,8 @@ on the wiki. As the pane moves, the address keeps up:
 `/rabbithole/?track=<cid>&page=<title>` opens the player on that page with
 that song, so it can be reloaded or sent to somebody. A bare `?track=<cid>`
 is what the Listen and Play buttons on the wiki send, and it starts playing;
-an address that names a page opens quiet. `?layout=bar|sidebar|auto` picks a layout for one visit;
+an address that names a page opens quiet. A bacon graph's address (`/bacon?...`) opens quiet too, unless it
+says `play=1`, which the graph's 🔗 offers. `?layout=bar|sidebar|auto` picks a layout for one visit;
 `?enc=flac|ogg` forces an encoding; `?webaudio=off|on` forces the iOS bypass.
 
 `?soundcheck`, on a development address only, lays a fifty-second chart over
