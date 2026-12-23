@@ -27,7 +27,9 @@ describe( 'the deliveries\' social card', () => {
 	} );
 
 	it( 'writes the same head the bacon card does, so a fix to one is a fix to both', () => {
-		const tail = ( t ) => t.slice( t.indexOf( '{{- $head := printf' ) );
+		// All but the site's own name: the Oracle's cards go by the Oracle's (Justin, #connectome, 23 Dec 2026, 23:20Z).
+		const tail = ( t ) => t.slice( t.indexOf( '{{- $head := printf' ) )
+			.replace( /(<meta property="og:site_name" content=")[^"]*/, '$1' );
 		expect( tail( template ) ).toBe( tail( bacon ) );
 	} );
 
