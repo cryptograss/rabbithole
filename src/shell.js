@@ -72,7 +72,7 @@ export const PANE_KEYS = [ 'page', 'feed', 'v' ];
 /** What in an address is the shell's own, and not the graph's. `page` is the graph's at /bacon: a page's own graph. */
 export const SHELL_KEYS = [ 'track', 'tracks', 'record', 'rabbit', 'whole', 'play', 'layout', 'enc', 'action', 'webaudio', 'rhdiag', 'soundcheck' ];
 /** What the frame's own address carries to say it is hosted: never part of the shell's. */
-const FRAME_KEYS = [ 'host', 'shell', 'steer', 'bar', 'again' ];
+const FRAME_KEYS = [ 'host', 'shell', 'steer', 'bar', 'again', 'autoplay' ];
 
 /**
  * Where the graph is, out of an address of either kind (the shell's own,
@@ -112,8 +112,11 @@ export function graphAt( href, origin = 'https://pickipedia.xyz' ) {
  * frame loads the place again (Justin, #connectome, 22 Nov 2026, 00:55Z: the Oracle's name in the bar "needs to
  * always return you to the beginning of /bacon/"). It is the frame's own word, so it is no part of the shell's
  * address (graphAt strips it).
+ *
+ * `autoplay=1`: this visit came by a link to one thing to hear (arrival, below), and the graph says what its
+ * middle plays, once.
  */
-export function frameSrc( at, steering = false, again = 0 ) {
+export function frameSrc( at, steering = false, again = 0, autoplay = false ) {
 	const url = new URL( at, 'https://pickipedia.xyz' );
 	url.searchParams.set( 'host', 'rabbithole' );
 	url.searchParams.set( 'shell', '1' );
@@ -123,6 +126,9 @@ export function frameSrc( at, steering = false, again = 0 ) {
 	}
 	if ( again > 0 ) {
 		url.searchParams.set( 'again', String( again ) );
+	}
+	if ( autoplay ) {
+		url.searchParams.set( 'autoplay', '1' );
 	}
 	return url.pathname + url.search;
 }
@@ -239,8 +245,60 @@ export function startsFolded( graphStart, params ) {
 	return !! graphStart && ! params.get( 'track' ) && ! params.get( 'record' ) && ! params.get( 'tracks' );
 }
 
-/** A Listen link's play=1, which at /bacon is the only thing that starts a song on arrival: a reload opens quiet. */
-export function graphStartPlays() {
-	const asked = INITIAL_PARAMS.get( 'play' );
-	return asked !== null && asked !== '0' && asked !== 'no';
+/**
+ * What a visit to /bacon starts playing by itself.
+ *
+ * Justin, #connectome, 23 Dec 2026, 01:05Z: "I think we need an autoplay for bacon graphs, wherein a link to a
+ * particular track plays that track (obvioulsy) and a link to a record or show starts it from the top". So a graph
+ * whose middle is one thing to hear plays it when somebody comes by its link:
+ *
+ * 'track': the track the address names, which the shell has loaded: at that track's own graph, at the graph of
+ * a record or a show (copied while a song of it was on), or with a Listen link's play=1 anywhere.
+ * 'graph': no track named, and the middle is a cut, a record or a show: only the graph knows what of it plays, so
+ * it is asked (frameSrc's autoplay=1) and says (WikiPane.vue, `auto`).
+ * null: quiet. A picker's graph, a way between two, the front: places to look about in. And whatever the address, a
+ * reload or a Back into the page, which nobody asked music of, and play=0.
+ *
+ * Whether it is let to make a sound is the browser's to say. Pure.
+ *
+ * @param {?string} at Where in the graph (graphAt's).
+ * @param {URLSearchParams} params The address's query.
+ * @param {string} [how] How the page was come to: the browser's navigation type (cameHow).
+ * @return {?('track'|'graph')}
+ */
+export function arrival( at, params, how = 'navigate' ) {
+	const asked = params.get( 'play' );
+	if ( asked === '0' || asked === 'no' ) {
+		return null;
+	}
+	const named = params.get( 'track' ) || params.get( 'record' ) || params.get( 'tracks' );
+	if ( asked !== null ) {
+		return named ? 'track' : 'graph';
+	}
+	if ( ! at || how !== 'navigate' ) {
+		return null;
+	}
+	const url = new URL( at, 'https://pickipedia.xyz' ), q = url.searchParams;
+	if ( url.pathname !== '/bacon' || [ 'p', 'a', 'b', 'from', 'to', 'm2', 'x', 'band', 'page', 'walk', 'way' ].some( ( key ) => q.get( key ) ) ) {
+		return null;
+	}
+	if ( named ) {
+		return isSongsOwnGraph( at, params.get( 'track' ) ) || q.get( 'm' ) ? 'track' : null;
+	}
+	return q.get( 'm' ) || q.get( 'cut' ) || q.get( 's' ) ? 'graph' : null;
 }
+
+/** How this page was come to: 'navigate', 'reload' or 'back_forward', as the browser has it. */
+export function cameHow() {
+	try {
+		return window.performance.getEntriesByType( 'navigation' )[ 0 ].type || 'navigate';
+	} catch ( err ) {
+		return 'navigate';
+	}
+}
+
+/** What this visit starts playing by itself (arrival), come by /bacon. */
+export function arrivesPlaying() {
+	return GRAPH_START ? arrival( graphAt( window.location.href, window.location.origin ), INITIAL_PARAMS, ARRIVED ) : null;
+}
+const ARRIVED = typeof window !== 'undefined' ? cameHow() : 'navigate';

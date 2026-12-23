@@ -9,6 +9,10 @@
  * Dec 2026 (Justin, #rabbithole, 20:07Z: "Tick both beta badges to beta 3").
  */
 import rabbit from '../images/rabbit.png';
+import ReachSwitch from './ReachSwitch.vue';
+import { useLayoutStore } from '../stores/layout.js';
+
+const layout = useLayoutStore();
 </script>
 
 <template>
@@ -16,5 +20,7 @@ import rabbit from '../images/rabbit.png';
 		<img :src="rabbit" alt="" width="20" height="20">
 		<span class="drawer-brand-name">rabbithole</span>
 		<span class="alpha">BETA 3</span>
+		<!-- Where what plays next comes from, at the line's far end: the drawer's own setting, there before a song is on. -->
+		<ReachSwitch v-if="!layout.isBar" />
 	</div>
 </template>

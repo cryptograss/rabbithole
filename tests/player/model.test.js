@@ -286,6 +286,47 @@ describe( 'sounding: asked to play, and the audio under way', () => {
 	} );
 } );
 
+describe( 'held: come to by a link, and the browser keeping it quiet until the page is pressed', () => {
+	it( 'says so once the song is here and paused by nobody, and a press asks for it again', () => {
+		vi.useFakeTimers();
+		const { model, webamp } = wired();
+		const el = new EventTarget();
+		Object.assign( el, { paused: true, readyState: 4 } );
+		const ctx = { state: 'suspended', resume: vi.fn( async () => {} ) };
+		webamp.media = { _source: { _audio: el }, _context: ctx };
+		model._watchAudio();
+		webamp.set( { media: { status: 'PLAYING' } } );
+		expect( model.state.held ).toBe( false );                    // so for an instant in any start
+		vi.advanceTimersByTime( 700 );
+		expect( model.state.held ).toBe( true );
+		webamp.calls.length = 0;
+		expect( model.pressed() ).toBe( true );
+		expect( ctx.resume ).toHaveBeenCalled();
+		expect( webamp.calls ).toEqual( [ 'pause', 'play' ] );
+		expect( model.state.held ).toBe( false );
+		vi.useRealTimers();
+	} );
+
+	it( 'is not said of a song that plays, or one still coming, and a press then changes nothing', () => {
+		vi.useFakeTimers();
+		const { model, webamp } = wired();
+		const el = new EventTarget();
+		Object.assign( el, { paused: false, readyState: 1 } );
+		webamp.media = { _source: { _audio: el }, _context: { state: 'running' } };
+		model._watchAudio();
+		webamp.set( { media: { status: 'PLAYING' } } );
+		vi.advanceTimersByTime( 700 );
+		expect( model.state.held ).toBe( false );
+		el.dispatchEvent( new Event( 'playing' ) );
+		vi.advanceTimersByTime( 700 );
+		expect( model.state.held ).toBe( false );
+		webamp.calls.length = 0;
+		expect( model.pressed() ).toBe( false );
+		expect( webamp.calls ).toEqual( [] );
+		vi.useRealTimers();
+	} );
+} );
+
 describe( 'sameRecording', () => {
 	it( 'is the CID when both have one, whatever the file', () => {
 		expect( sameRecording( { _trackCid: 'Qb', audioFile: 'a.ogg' }, { _trackCid: 'Qb', audioFile: 'a.flac' } ) ).toBe( true );

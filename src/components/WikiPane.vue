@@ -178,6 +178,9 @@ function heardFromTraverse( d ) {
 	}
 }
 
+/** What the visit's link names has been started, once: a frame loaded again says it again. */
+let arrived = false;
+
 /** What a graph in the pane asks of the player: the drawer's own words. */
 function onGraphMessage( e ) {
 	if ( e.origin !== window.location.origin ) {
@@ -198,8 +201,25 @@ function onGraphMessage( e ) {
 		heardFromTraverse( e.data );
 		return;
 	}
+	if ( e.data && e.data.connectome === true && e.data.pressed === true ) {
+		// The graph was pressed: a song the browser was holding for a press may start (WebampDock.vue).
+		if ( player.held ) {
+			player.model.pressed();
+		}
+		return;
+	}
 	const does = drawerDoes( e.data );
 	if ( ! does ) {
+		return;
+	}
+	if ( e.data.auto === true && ( does.play || does.way ) ) {
+		// The visit came by a link to one thing to hear, and the graph says what that is (shell.js arrival): played
+		// without a question or a menu, and only as the first thing this visit plays.
+		if ( ! songs.current && ! arrived ) {
+			arrived = true;
+			( does.way ? playWay( does.way, { why: does.why || null, menu: false } ) : askOrPlay( does.play, null, does.song ) )
+				.catch( ( err ) => console.warn( 'Could not start what the link names:', err ) );
+		}
 		return;
 	}
 	if ( does.play ) {

@@ -39,6 +39,9 @@ export const usePlayerStore = defineStore( 'player', () => {
 	/** Asked to play, and nothing to hear yet: the audio is still coming (model.js state.sounding). */
 	const waiting = computed( () => status.value === 'PLAYING' && ! ( state.value && state.value.sounding ) );
 
+	/** Asked to play, and the browser keeping it quiet until the page is pressed (model.js _checkHeld). */
+	const held = computed( () => waiting.value && !! state.value.held );
+
 	const cards = computed( () => ( model.value ? model.value.cards.value : [] ) );
 	const parts = computed( () => ( model.value ? model.value.parts.value : [] ) );
 	const partIndex = computed( () => ( model.value ? model.value.partIndex.value : -1 ) );
@@ -80,7 +83,7 @@ export const usePlayerStore = defineStore( 'player', () => {
 
 	return {
 		model, create,
-		song, status, playing, time, duration, upNext, currentSolo, effects, ready, error, shaded, waiting,
+		song, status, playing, time, duration, upNext, currentSolo, effects, ready, error, shaded, waiting, held,
 		cards, parts, partIndex, eaten,
 		togglePlay, pause, seekToPart, seekToFraction,
 	};

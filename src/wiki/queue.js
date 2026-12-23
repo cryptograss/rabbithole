@@ -248,10 +248,11 @@ const WHOLE_CAP = 60;
  * @param {Object} [how]
  * @param {?string} [how.why] What joins each song to the one before it, played whole: 'record' or 'show'
  *   (walk.js WHOLE_WHY); without it, the way walked ('trail').
+ * @param {boolean} [how.menu] A show's menu may open; false, the show plays (a visit by its link, WikiPane.vue).
  * @return {Promise<?{played: string, queued: number}>} Null when none of it would play. A show or a record played
  *   whole over a song that is on is asked about instead: {asked: cid, queued: 0}; a show's tape opens its menu: {menu: item, queued: 0}.
  */
-export async function playWay( plays, { why = null } = {} ) {
+export async function playWay( plays, { why = null, menu = true } = {} ) {
 	const songs = useSongStore();
 	const walk = useWalkStore();
 	// A record played whole (or a show with no tape to list), while a song is on: the question first, as every other play button puts it,
@@ -262,7 +263,7 @@ export async function playWay( plays, { why = null } = {} ) {
 	// A show: its menu, the full show, the rest of it and each song, each with now, next and chase (Justin,
 	// #connectome, 17 Dec 2026, 04:50Z: "for full shows, wherever they appear, let's have a dropdown menu";
 	// components/ShowMenu.vue). With nothing on, its rows only play.
-	const tape = why === 'show' ? ( plays || [] ).find( ( s ) => s && s.whole && isArchiveTrack( s.play ) && ! archiveParts( s.play ).file ) : null;
+	const tape = menu && why === 'show' ? ( plays || [] ).find( ( s ) => s && s.whole && isArchiveTrack( s.play ) && ! archiveParts( s.play ).file ) : null;
 	if ( tape ) {
 		await useShowMenuStore().open( tape.play );
 		return { menu: archiveParts( tape.play ).item, queued: 0 };

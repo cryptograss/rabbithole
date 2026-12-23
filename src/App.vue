@@ -12,7 +12,7 @@ import { computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 
 import { INITIAL_PARAMS, cameToListen } from './initial-params.js';
 import { traverseTo, comesBackToTheMusic, musicKind, aSongStarts, videoGraph, tapeGraph } from './traverse.js';
-import { GRAPH_START, FEED_DOOR, QUIET_START, startAt, startsOnSong, isSongsOwnGraph, graphStartPlays, startsFolded } from './shell.js';
+import { GRAPH_START, FEED_DOOR, QUIET_START, startAt, startsOnSong, isSongsOwnGraph, arrivesPlaying, startsFolded } from './shell.js';
 import { useLayoutStore } from './stores/layout.js';
 import { useSongStore } from './stores/song.js';
 import { usePaneStore } from './stores/pane.js';
@@ -34,6 +34,7 @@ import DrawerStart from './components/DrawerStart.vue';
 import DrawerGrip from './components/DrawerGrip.vue';
 import DrawerBrand from './components/DrawerBrand.vue';
 import WalkTrail from './components/WalkTrail.vue';
+import ReachSwitch from './components/ReachSwitch.vue';
 import WikiPane from './components/WikiPane.vue';
 import EditorPanel from './components/EditorPanel.vue';
 import ListenChoice from './components/ListenChoice.vue';
@@ -298,7 +299,7 @@ function openPaneForStart() {
 		// for the whole of it, now the track is known.
 		const track = INITIAL_PARAMS.get( 'track' ) && song ? song._trackCid : null;
 		pane.openGraph( startAt( track ), startsOnSong() && layout.traverse === 'bacon'
-			? { traverse: true, to: null, card: null, cid: track || INITIAL_PARAMS.get( 'track' ) } : {} );
+			? { traverse: true, to: null, card: null, cid: track || INITIAL_PARAMS.get( 'track' ) } : {}, { autoplay: arriving === 'graph' } );
 	} else if ( songs.startRelease ) {
 		// One release's own page, by the address delivery-kid's front end gave it.
 		pane.openRelease( songs.startRelease, { push: false } );
@@ -322,9 +323,11 @@ function openPaneForStart() {
 	}
 }
 
-// A Listen button brought them here: the song plays as soon as the player
-// stands (cameToListen says which addresses are a button's).
-if ( GRAPH_START ? graphStartPlays() : cameToListen( INITIAL_PARAMS ) ) {
+// A Listen button, or the link of a track's own graph, brought them here: the
+// song plays as soon as the player stands (cameToListen and shell.js's arrival
+// say which addresses do).
+const arriving = arrivesPlaying();
+if ( GRAPH_START ? arriving === 'track' : cameToListen( INITIAL_PARAMS ) ) {
 	const stop = watch( () => player.ready, ( ready ) => {
 		if ( ready ) {
 			player.model.play();
@@ -410,6 +413,8 @@ onBeforeUnmount( () => {
 				     2026). The hops open in a drawer over the page; in the
 				     bar the line is a tab at the right end. -->
 				<WalkTrail />
+				<!-- In the bar Rabbithole's own line is put away, and the rocker on it stands here, by the tab. -->
+				<ReachSwitch v-if="layout.isBar && !quiet" class="in-bar" />
 
 				<!-- The song parts at the bottom, with whatever space is
 				     spare left under the cards rather than under the strip
