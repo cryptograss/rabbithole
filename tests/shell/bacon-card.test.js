@@ -45,7 +45,7 @@ describe( 'the bacon graph\'s social card', () => {
 		// pickipedia: tools/card_titles.mjs writes this file beside graph.json, every music key ->
 		// [ kind, the name the graph's page gives it, that name alone ]. Both sides have to say the same path.
 		const reads = [ ...template.matchAll( /httpInclude "([^"]+)"/g ) ].map( ( m ) => m[ 1 ] );
-		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json' ] );
+		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json', '/assets/connectome/card-songs.json' ] );
 		expect( template ).toContain( '{{- $m := $q.Get "m" | trunc 120 -}}' );
 		// Asked for only where the address names a piece: every other card is written from the address alone.
 		expect( template.slice( template.indexOf( 'httpInclude' ) - 200, template.indexOf( 'httpInclude' ) ) )
@@ -67,6 +67,20 @@ describe( 'the bacon graph\'s social card', () => {
 		expect( branch ).toContain( '{{- $own = index $it 3 -}}' );
 		expect( template ).toContain( '{{- $own := "" -}}' );
 		expect( template ).toContain( '{{- $img = printf "%s/assets/connectome/%s" $site $own -}}' );
+	} );
+
+	it( 'says the song a link plays only where its tape is of the night the link names, and only off the longer rows', () => {
+		// Justin, #connectome, 23 Dec 2026, 23:20Z. card_titles.mjs: 4 the night's number, 5 whose, 6 where and when;
+		// song_index.py: card-songs.json, which comes of the same deploy, so a 404 there waits behind the row's length.
+		const branch = template.slice( template.indexOf( '( regexMatch "^archive' ) - 40, template.indexOf( '{{- else if eq ( index $it 0 ) "track" -}}' ) );
+		expect( branch ).toContain( '{{- if and ( gt ( len $it ) 6 ) ( regexMatch "^archive\\\\.org/[^/]+/." $track ) -}}' );
+		const read = branch.indexOf( 'httpInclude "/assets/connectome/card-songs.json"' );
+		expect( branch.indexOf( '( eq ( index $tape 4 ) ( index $it 4 ) )' ) ).toBeGreaterThan( 0 );
+		expect( read ).toBeGreaterThan( branch.indexOf( '( eq ( index $tape 4 ) ( index $it 4 ) )' ) );
+		expect( branch ).toContain( '$title = printf "%s - %s" $song $who' );
+		expect( branch ).toContain( '$say = printf "%s - %s" $who $song' );
+		expect( template ).toContain( '<meta property="og:site_name" content="The Oracle of Bluegrass Bacon">' );
+		expect( template ).not.toContain( 'content="PickiPedia"' );
 	} );
 
 	it( 'escapes every word it takes from the address', () => {
