@@ -6,6 +6,7 @@
       /bacon                      The Oracle of Bluegrass Bacon
       /bacon/challenge[/<name>]   The Six Degrees of Bluegrass Bacon
       /bacon?a=<a>&b=<b>          Bluegrass Bacon from <a> to <b>
+                                  and under it, "How baconated are <a> and <b>?" (his too, 24 Dec 2026)
 
   and, mine: ?p= a picker, ?s= a song and ?page= a page are "Bluegrass Bacon: <which>", and a kept graph
   (/bacon/<id>) says that it is one. The graph's own page gives its tab the same names once it runs
@@ -71,7 +72,7 @@
 	{{- $alt = "A bacon graph: two pickers who never played together, and the ways from one to the other by those who did." -}}
 {{- else if and $a $b -}}
 	{{- $title = printf "Bluegrass Bacon from %s to %s" $a $b -}}
-	{{- $say = printf "Every way from %s to %s: the music they share, and the pickers who played with both." $a $b -}}
+	{{- $say = printf "How baconated are %s and %s?" $a $b -}}
 {{- else if or $a $p -}}
 	{{- $who := $p | default $a -}}
 	{{- $title = printf "Bluegrass Bacon: %s" $who -}}
