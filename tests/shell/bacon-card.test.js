@@ -45,11 +45,22 @@ describe( 'the bacon graph\'s social card', () => {
 		// pickipedia: tools/card_titles.mjs writes this file beside graph.json, every music key ->
 		// [ kind, the name the graph's page gives it, that name alone ]. Both sides have to say the same path.
 		const reads = [ ...template.matchAll( /httpInclude "([^"]+)"/g ) ].map( ( m ) => m[ 1 ] );
-		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json', '/assets/connectome/card-songs.json' ] );
+		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json', '/assets/connectome/card-titles.json', '/assets/connectome/card-songs.json', '/assets/connectome/card-titles.json' ] );
 		expect( template ).toContain( '{{- $m := $q.Get "m" | trunc 120 -}}' );
 		// Asked for only where the address names a piece: every other card is written from the address alone.
-		expect( template.slice( template.indexOf( 'httpInclude' ) - 200, template.indexOf( 'httpInclude' ) ) )
-			.toContain( '{{- else if $m -}}' );
+		const calls = [ ...template.matchAll( /httpInclude "/g ) ].map( ( m ) => template.slice( m.index - 200, m.index ) );
+		expect( calls[ 0 ] ).toContain( '{{- else if and $m $m2 ' );
+		expect( calls[ 1 ] ).toContain( '{{- else if $m -}}' );
+	} );
+
+	it( 'asks how baconated any two ends are: pickers, two pieces, or those of a more complex relationship', () => {
+		// Justin, #connectome, 24 Dec 2026, 18:17Z and 18:30Z.
+		expect( template ).toContain( '$say = printf "How baconated are %s and %s?" ( initial $ends | join ", " ) ( last $ends )' );
+		expect( template ).toContain( '{{- $ends = list $a $b -}}' );
+		expect( template ).toContain( '{{- $ends = list $n $n2 -}}' );
+		expect( template ).toContain( '{{- $ends = uniq $ends -}}' );
+		// Before ?s= and ?m= alone, which two tracks and two records have as well.
+		expect( template.indexOf( '{{- else if gt ( len $ends ) 1 -}}' ) ).toBeLessThan( template.indexOf( '{{- else if $s -}}' ) );
 	} );
 
 	it( 'reads that map as card_titles.mjs writes it: kind, name, and the name alone', () => {
@@ -60,13 +71,25 @@ describe( 'the bacon graph\'s social card', () => {
 		expect( branch.match( /\$say = printf "[^"]+" \( index \$it 2 \)/g ) ).toHaveLength( 3 );
 	} );
 
-	it( 'gives a show the picture the map names, of one shape only, and the rest the Oracle\'s', () => {
-		// pickipedia: tools/card_picture.py draws a show's card to cards/<md5>.png; card_titles.mjs names it fourth.
+	it( 'gives whatever is shared the picture the map names, of one shape only, and the rest the Oracle\'s', () => {
+		// pickipedia: tools/card_picture.py draws a card to cards/<md5>.png; card_titles.mjs names it fourth.
+		const shape = 'regexMatch "^cards/[0-9a-f]{32}\\\\.png$" ( index $it 3 )';
 		const branch = template.slice( template.indexOf( '{{- else if $m -}}' ), template.indexOf( '{{- else if and (hasPrefix "/bacon/"' ) );
-		expect( branch ).toContain( 'regexMatch "^cards/[0-9a-f]{32}\\\\.png$" ( index $it 3 )' );
-		expect( branch ).toContain( '{{- $own = index $it 3 -}}' );
+		expect( branch ).toContain( shape );
+		// Before the show's own branch, so that a record has its picture too.
+		expect( branch.indexOf( shape ) ).toBeLessThan( branch.indexOf( 'eq ( index $it 0 ) "show"' ) );
+		expect( template.split( shape ) ).toHaveLength( 3 );
+		expect( template.split( '{{- $own = index $it 3 -}}' ) ).toHaveLength( 3 );
 		expect( template ).toContain( '{{- $own := "" -}}' );
 		expect( template ).toContain( '{{- $img = printf "%s/assets/connectome/%s" $site $own -}}' );
+	} );
+
+	it( 'looks a picker, a song and a page up by the key pickipedia files each under, and asks for no other', () => {
+		// pickipedia: tools/connectome_card.py, to_picture.
+		const keys = [ ...template.matchAll( /\$key = printf "(\w+:)%s" (\$\w+)/g ) ].map( ( m ) => [ m[ 1 ], m[ 2 ] ] );
+		expect( keys ).toEqual( [ [ 'p:', '$who' ], [ 's:', '$s' ], [ 'page:', '$pg' ] ] );
+		const after = template.slice( template.indexOf( '{{- if $key -}}' ) );
+		expect( after ).toContain( '{{- $it := index ( httpInclude "/assets/connectome/card-titles.json" | fromJson ) $key -}}' );
 	} );
 
 	it( 'says the song a link plays only where its tape is of the night the link names, and only off the longer rows', () => {
