@@ -27,10 +27,13 @@
   and a 404 is an error, which is a 500 for the reader. pickipedia's repo holds an empty one for that reason,
   so any deploy of it puts a map on the server; deploy pickipedia before this app.
 
-  A show with a page of its own has a picture too (Justin, #interfaces, 29 Nov 2026: "doesn't show a pic of the
-  show graph"): its connectome card, drawn to a 1200 by 630 PNG by pickipedia's build (tools/card_picture.py),
-  named as the map's fourth field, cards/<md5>.png under /assets/connectome/. Only a name of that shape is
-  written; anything else in that field, and the picture stays the Oracle's.
+  Whatever is shared shows its own graph (Justin, #interfaces, 29 Nov 2026: "doesn't show a pic of the show graph";
+  #connectome, 24 Dec 2026: "every card getting its own picture is a good idea"): its connectome card, drawn to a
+  1200 by 630 PNG by pickipedia's build (tools/card_picture.py), named as the map's fourth field, cards/<md5>.png
+  under /assets/connectome/. A picker, a song and a page are in the same map, for that field alone, as p:<the
+  picker>, s:<the song> and page:<the page>. Only a name of that shape is written; anything else in that field, or a
+  name the map hasn't got, and the picture stays the Oracle's: so it does for two pickers, a band and a kept graph,
+  whose graphs no build draws ahead.
 
   A show with one of its songs asked for (?m=<the show>&track=archive.org/<a tape>/<a file>) says the song: "Loser -
   The Travelin' McCourys (Live)", and under it "The Travelin' McCourys (Live) - Loser - Sandy Point Park ~ Annapolis
@@ -59,6 +62,7 @@
 {{- $pic := "oracle" -}}
 {{- $alt := "A bacon graph: two pickers, and a strand between them for every record, show and picker they share." -}}
 {{- $own := "" -}}
+{{- $key := "" -}}
 {{- if or (eq $path "/bacon/challenge") (hasPrefix "/bacon/challenge/" $path) -}}
 	{{- $goal := trimPrefix "/bacon/challenge" $path | trimPrefix "/" | replace "_" " " | trunc 80 -}}
 	{{- $title = "The Six Degrees of Bluegrass Bacon" -}}
@@ -72,23 +76,26 @@
 	{{- $who := $p | default $a -}}
 	{{- $title = printf "Bluegrass Bacon: %s" $who -}}
 	{{- $say = printf "Who %s has played with, on which records and at which shows." $who -}}
+	{{- $key = printf "p:%s" $who -}}
 {{- else if $s -}}
 	{{- $title = printf "Bluegrass Bacon: %s" $s -}}
 	{{- $say = printf "Who played on %s, and who they have played with." $s -}}
+	{{- $key = printf "s:%s" $s -}}
 {{- else if $pg -}}
 	{{- $title = printf "Bluegrass Bacon: %s" $pg -}}
 	{{- $say = printf "The pickers of %s, and who they have played with." $pg -}}
+	{{- $key = printf "page:%s" $pg -}}
 {{- else if $m -}}
 	{{- $map := httpInclude "/assets/connectome/card-titles.json" | fromJson -}}
 	{{- $it := index $map $m -}}
 	{{- if $it -}}
 		{{- $title = printf "Bluegrass Bacon: %s" ( index $it 1 ) -}}
+		{{- if and ( gt ( len $it ) 3 ) ( regexMatch "^cards/[0-9a-f]{32}\\.png$" ( index $it 3 ) ) -}}
+			{{- $own = index $it 3 -}}
+			{{- $alt = printf "%s: who played, and a line between any two who have played together elsewhere." ( index $it 2 ) -}}
+		{{- end -}}
 		{{- if eq ( index $it 0 ) "show" -}}
 			{{- $say = printf "Who played at %s, and who they have played with." ( index $it 2 ) -}}
-			{{- if and ( gt ( len $it ) 3 ) ( regexMatch "^cards/[0-9a-f]{32}\\.png$" ( index $it 3 ) ) -}}
-				{{- $own = index $it 3 -}}
-				{{- $alt = printf "%s: who was on its stage, and a line between any two who have played together elsewhere." ( index $it 2 ) -}}
-			{{- end -}}
 			{{- if and ( gt ( len $it ) 6 ) ( regexMatch "^archive\\.org/[^/]+/." $track ) -}}
 				{{- $on := splitn "/" 3 $track -}}
 				{{- $tape := index $map ( printf "lma:%s" $on._1 ) -}}
@@ -122,6 +129,15 @@
 {{- else if and (hasPrefix "/bacon/" $path) (ne $path "/bacon/") -}}
 	{{- $title = "Bluegrass Bacon: a graph kept as it was drawn" -}}
 	{{- $say = "Who played with whom, on which records and at which shows, with its sources as they stood the day it was kept." -}}
+{{- end -}}
+{{- if $key -}}
+	{{- $it := index ( httpInclude "/assets/connectome/card-titles.json" | fromJson ) $key -}}
+	{{- if $it -}}
+		{{- if and ( gt ( len $it ) 3 ) ( regexMatch "^cards/[0-9a-f]{32}\\.png$" ( index $it 3 ) ) -}}
+			{{- $own = index $it 3 -}}
+			{{- $alt = printf "The bacon graph of %s: the pickers, and a line between any two who have played together." ( index $it 2 ) -}}
+		{{- end -}}
+	{{- end -}}
 {{- end -}}
 {{- $site := printf "%s://%s" (placeholder "http.request.scheme") (placeholder "http.request.hostport") -}}
 {{- $here := printf "%s%s" $site .OriginalReq.URL.RequestURI -}}
