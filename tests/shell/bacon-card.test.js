@@ -45,11 +45,22 @@ describe( 'the bacon graph\'s social card', () => {
 		// pickipedia: tools/card_titles.mjs writes this file beside graph.json, every music key ->
 		// [ kind, the name the graph's page gives it, that name alone ]. Both sides have to say the same path.
 		const reads = [ ...template.matchAll( /httpInclude "([^"]+)"/g ) ].map( ( m ) => m[ 1 ] );
-		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json', '/assets/connectome/card-songs.json', '/assets/connectome/card-titles.json' ] );
+		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json', '/assets/connectome/card-titles.json', '/assets/connectome/card-songs.json', '/assets/connectome/card-titles.json' ] );
 		expect( template ).toContain( '{{- $m := $q.Get "m" | trunc 120 -}}' );
 		// Asked for only where the address names a piece: every other card is written from the address alone.
-		expect( template.slice( template.indexOf( 'httpInclude' ) - 200, template.indexOf( 'httpInclude' ) ) )
-			.toContain( '{{- else if $m -}}' );
+		const calls = [ ...template.matchAll( /httpInclude "/g ) ].map( ( m ) => template.slice( m.index - 200, m.index ) );
+		expect( calls[ 0 ] ).toContain( '{{- else if and $m $m2 ' );
+		expect( calls[ 1 ] ).toContain( '{{- else if $m -}}' );
+	} );
+
+	it( 'asks how baconated any two ends are: pickers, two pieces, or those of a more complex relationship', () => {
+		// Justin, #connectome, 24 Dec 2026, 18:17Z and 18:30Z.
+		expect( template ).toContain( '$say = printf "How baconated are %s and %s?" ( initial $ends | join ", " ) ( last $ends )' );
+		expect( template ).toContain( '{{- $ends = list $a $b -}}' );
+		expect( template ).toContain( '{{- $ends = list $n $n2 -}}' );
+		expect( template ).toContain( '{{- $ends = uniq $ends -}}' );
+		// Before ?s= and ?m= alone, which two tracks and two records have as well.
+		expect( template.indexOf( '{{- else if gt ( len $ends ) 1 -}}' ) ).toBeLessThan( template.indexOf( '{{- else if $s -}}' ) );
 	} );
 
 	it( 'reads that map as card_titles.mjs writes it: kind, name, and the name alone', () => {
