@@ -135,6 +135,8 @@ describe( 'no timers coordinate the shell', () => {
 	// marker (model.js), the flash on a Listen button (queue.js) is a
 	// label, and a shared rabbithole's line to its relay waits to open again
 	// after a 502, since nothing else says the relay is back (together-link.js).
+	// A listener's ratings are written once the taps have stopped (wiki/ratings.js):
+	// that is an edit to the wiki, and nothing in the shell waits on it.
 	const files = [ 'src/App.vue', ...filesUnder( 'src/components' ), ...filesUnder( 'src/stores' ) ];
 
 	it.each( files )( '%s has no setTimeout, setInterval or MutationObserver', ( file ) => {

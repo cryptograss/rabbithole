@@ -132,7 +132,7 @@ export async function hasGreen( name ) {
  * @param {Object} [how]
  * @param {Set<string>} [how.skip] Track names to pass over.
  * @param {?string[]} [how.featuring] Only a tape one of these is on too.
- * @param {Function} [how.choose] One song of a list; random by default.
+ * @param {Function} [how.choose] One song of a list, told whose tape it is (its item); random by default.
  * @param {Function} [how.shuffle] The tapes' order; random by default.
  * @return {Promise<?{song: string, cid: string, live: true, item: string, with: ?string}>}
  */
@@ -169,7 +169,7 @@ async function songFrom( tapes, { skip, choose, shuffle } ) {
 		}
 		const track = songOfTape( tracks, {
 			skip: new Set( played.filter( ( p ) => p.item === tape.item && p.file ).map( ( p ) => p.file ) ),
-			...( choose ? { choose } : {} ),
+			...( choose ? { choose: ( list ) => choose( list, tape.item ) } : {} ),
 		} );
 		if ( track ) {
 			return { tape, song: { song: track.title, cid: archiveName( tape.item, track.file ), live: true, item: tape.item } };

@@ -34,6 +34,7 @@ import DrawerStart from './components/DrawerStart.vue';
 import DrawerGrip from './components/DrawerGrip.vue';
 import DrawerBrand from './components/DrawerBrand.vue';
 import WalkTrail from './components/WalkTrail.vue';
+import RateSong from './components/RateSong.vue';
 import ReachSwitch from './components/ReachSwitch.vue';
 import WikiPane from './components/WikiPane.vue';
 import EditorPanel from './components/EditorPanel.vue';
@@ -405,6 +406,8 @@ onBeforeUnmount( () => {
 				<!-- Webamp at the very top of the player pane: the bar above
 				     holds what used to stand between them. -->
 				<WebampDock />
+				<!-- What the listener makes of it: sound, and awesomeness. -->
+				<RateSong />
 
 				<Ensemble />
 

@@ -1,0 +1,166 @@
+/*
+ * The two dials on the song that is playing (RateSong.vue): a line under Webamp in the sidebar; in the wide bar, one
+ * over the other beside it; on a phone a row of its own across the dock, a thumb's width to a dot.
+ */
+.rate-song {
+	--rate-dot: 11px;
+	--rate-off: #b9c2b4;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 11px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+/* In the sidebar it stands in the bare strip under the skin (its box is 126px tall, the skin 116, then a 4px margin),
+   so it costs the cards 12px and not 28 (Justin, #connectome, 23 Dec 2026, 15:25Z: "The area under winamp is already
+   cramped"). Rolled up, Webamp's box has no such strip. */
+body:not(.bottom-bar) .player-container > .rate-song {
+	position: relative;
+	z-index: 1;
+	padding-top: 0;
+	padding-bottom: 0;
+}
+
+body:not(.bottom-bar) .webamp-wrapper:not(.shaded) + .rate-song { margin-top: -12px; }
+
+.rate-dial {
+	display: flex;
+	align-items: center;
+	--rate-on: #1976d2;
+}
+
+.rate-dial.awesome { --rate-on: #d9541e; }
+
+.rate-mark { margin-right: 2px; }
+
+/* The dot is what is seen; the button around it is what is pressed. */
+.rate-dial button {
+	flex: 0 1 auto;
+	width: 18px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.rate-dial button::before {
+	content: "";
+	display: block;
+	box-sizing: border-box;
+	width: var(--rate-dot);
+	height: var(--rate-dot);
+	margin: auto;
+	border: 1.5px solid var(--rate-off);
+	border-radius: 50%;
+}
+
+.rate-dial button.on::before {
+	border-color: var(--rate-on);
+	background: var(--rate-on);
+}
+
+.rate-dial button:focus-visible {
+	outline: 2px solid var(--rate-on);
+	outline-offset: -2px;
+	border-radius: 4px;
+}
+
+/* Under a mouse, what a press would leave. */
+@media ( hover: hover ) {
+	.rate-dial:hover button::before { border-color: var(--rate-on); }
+}
+
+.rate-end {
+	margin-left: auto;
+	padding: 6px 0;
+	border: 0;
+	background: none;
+	color: #4a7c59;
+	font: inherit;
+	font-size: 10px;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.rate-end.wrong { color: #b3401f; }
+
+:root.rh-night .rate-song { --rate-off: #6f6472; }
+:root.rh-night .rate-dial { --rate-on: #6aaef5; }
+:root.rh-night .rate-dial.awesome { --rate-on: #ff8a4c; }
+:root.rh-night .rate-end { color: var(--night-green); }
+:root.rh-night .rate-end.wrong { color: var(--night-red); }
+
+/* The wide bar: beside the player. */
+body.bottom-bar .rate-song {
+	order: 20;
+	flex: 0 0 auto;
+	flex-direction: column;
+	align-items: flex-start;
+	align-self: center;
+	gap: 2px;
+}
+
+body.bottom-bar .rate-song .rate-end { margin-left: 0; }
+
+body.bar-collapsed .rate-song { display: none; }
+
+/* A phone upright: a row of its own between the player and the cards, and the dock taller by it. */
+@media ( max-width: 1100px ) and ( min-height: 521px ) {
+	body.bottom-bar:has( .rate-song ) {
+		--rh-rate: 34px;
+		--rh-dock-body: calc(118px + var(--rh-rate) + var(--rh-cards));
+	}
+
+	body.bottom-bar #rabbithole-sidebar:has( .rate-song ) {
+		grid-template-rows: 116px var(--rh-rate) var(--rh-cards);
+		grid-template-areas:
+			"player hops"
+			"rate   rate"
+			"cards  cards";
+	}
+
+	body.bottom-bar .rate-song {
+		--rate-dot: 15px;
+		grid-area: rate;
+		flex-direction: row;
+		align-items: center;
+		align-self: center;
+		justify-self: start;
+		width: min( 100%, 420px );
+		padding: 0 8px;
+		gap: 10px;
+		font-size: 14px;
+	}
+
+	body.bottom-bar .rate-dial { flex: 0 1 164px; min-width: 0; }
+	body.bottom-bar .rate-dial button { flex: 1 1 28px; min-width: 0; height: 34px; }
+	body.bottom-bar .rate-song .rate-end { margin-left: auto; font-size: 11px; }
+}
+
+/* And on its side: over the cards, beside the player. */
+@media ( max-height: 520px ) and ( max-width: 1100px ) {
+	body.bottom-bar #rabbithole-sidebar:has( .rate-song ) {
+		grid-template-rows: 32px 84px;
+		grid-template-areas:
+			"player rate  hops"
+			"player cards hops";
+	}
+
+	body.bottom-bar .rate-song {
+		--rate-dot: 14px;
+		grid-area: rate;
+		flex-direction: row;
+		align-items: center;
+		align-self: center;
+		padding: 0 6px;
+		gap: 10px;
+	}
+
+	body.bottom-bar .rate-dial button { width: 26px; height: 32px; }
+	body.bottom-bar #rabbithole-sidebar:has( .rate-song ) #ensemble-display { max-height: 84px; }
+}
