@@ -10,6 +10,7 @@
  */
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import PlayerWait from './PlayerWait.vue';
+import PlayerPress from './PlayerPress.vue';
 import { usePlayerStore } from '../stores/player.js';
 import { useSongStore } from '../stores/song.js';
 import { usePickerStore } from '../stores/picker.js';
@@ -62,7 +63,7 @@ const waitSays = computed( () => {
 		return songs.initial || songs.loading ? 'Starting the player' : '';
 	}
 	if ( player.held ) {
-		return 'Press anywhere to hear it';
+		return '';                               // the play button's to say (PlayerPress.vue)
 	}
 	return player.waiting ? 'Loading the audio' : '';
 } );
@@ -70,8 +71,16 @@ const waitSays = computed( () => {
 /*
  * A song the browser holds until the page is pressed starts at the first press, wherever it lands: here, or in the
  * graph's frame, which says so (WikiPane.vue, `pressed`). A press that is a play button's own does its work after.
+ * The play button over Webamp waits for its own click: gone at the pointerup, it would leave the click of a tap to
+ * fall on the time bar under it.
  */
-function onPress() {
+function onPress( e ) {
+	if ( e && e.type === 'pointerup' && e.target && e.target.closest && e.target.closest( '.player-press' ) ) {
+		return;
+	}
+	play();
+}
+function play() {
 	if ( player.held ) {
 		player.model.pressed();
 	}
@@ -98,5 +107,8 @@ watch( () => songs.initial, build );
 		<p v-else-if="songs.loadError && !songs.initial" class="player-error">Could not load the track: {{ songs.loadError }}</p>
 		<!-- No song asked for yet (come by /bacon): there is no player to wait for, and DrawerStart says so. -->
 		<PlayerWait v-if="waitSays" :says="waitSays" />
+		<Transition name="player-press">
+			<PlayerPress v-if="player.held && ! player.error" @play="play" />
+		</Transition>
 	</div>
 </template>
