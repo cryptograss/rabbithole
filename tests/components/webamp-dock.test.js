@@ -7,7 +7,7 @@
  * happen is "Loading player..." forever: that is how the jsDelivr failure
  * of October 2026 sat unseen in production. The error goes on screen.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 
@@ -32,5 +32,44 @@ describe( 'the dock without Webamp', () => {
 		expect( player.error ).toMatch( /window\.Webamp is missing/ );
 		expect( wrapper.text() ).toContain( 'Could not start the player' );
 		expect( wrapper.text() ).not.toContain( 'Loading player' );
+	} );
+} );
+
+describe( 'a song the browser holds for a press', () => {
+	let wrapper, player, model;
+	beforeEach( async () => {
+		setActivePinia( createPinia() );
+		player = usePlayerStore();
+		model = player.create( SONG );
+		Object.assign( model.state, { ready: true, status: 'PLAYING', sounding: false, held: true } );
+		model.pressed = vi.fn( () => {
+			model.state.held = false;
+			return true;
+		} );
+		wrapper = mount( WebampDock, { attachTo: document.body } );
+		await flushPromises();
+	} );
+
+	it( 'has a play button over the player, and no words that let the press through', () => {
+		expect( wrapper.find( 'button.player-press' ).text() ).toBe( 'Play' );
+		expect( wrapper.find( '.player-wait' ).exists() ).toBe( false );
+		wrapper.unmount();
+	} );
+
+	it( 'starts at the click on it, not at the pointer coming up, which would bare the time bar to the click', async () => {
+		const button = wrapper.find( 'button.player-press' );
+		button.element.dispatchEvent( new Event( 'pointerup', { bubbles: true } ) );
+		expect( model.pressed ).not.toHaveBeenCalled();
+		await button.trigger( 'click' );
+		expect( model.pressed ).toHaveBeenCalledTimes( 1 );
+		wrapper.unmount();
+	} );
+
+	it( 'still starts at a press anywhere else, and the button goes', async () => {
+		document.body.dispatchEvent( new Event( 'pointerup', { bubbles: true } ) );
+		await flushPromises();
+		expect( model.pressed ).toHaveBeenCalledTimes( 1 );
+		expect( wrapper.find( 'button.player-press' ).exists() ).toBe( false );
+		wrapper.unmount();
 	} );
 } );
