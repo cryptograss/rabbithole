@@ -16,7 +16,6 @@ import { computed } from 'vue';
 import { usePlayerStore } from '../stores/player.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
-import { useShowMenuStore } from '../stores/showmenu.js';
 import { usePickerStore } from '../stores/picker.js';
 import MusicianCard from './MusicianCard.vue';
 import SpotlightStage from './SpotlightStage.vue';
@@ -70,22 +69,24 @@ function whereIs( name ) {
 
 /*
  * A band nobody has stood behind: a tape's, read from the taper's notes by
- * Artificial Dumb (wiki/archive.js). The list says so, over the cards, and
- * offers the editor, where a person's word replaces it (Justin,
- * #rabbithole, 1 Dec 2026: "on a track where we don't have human entered
- * metadata ... a little text over the ensemble that says, 'Is this
- * ensemble incorrect? Edit here', and take that to a place where we can
- * edit").
+ * Artificial Dumb (wiki/archive.js). The list says so and offers the
+ * editor, where a person's word replaces it (Justin, #rabbithole, 1 Dec
+ * 2026: "on a track where we don't have human entered metadata ... a
+ * little text over the ensemble that says, 'Is this ensemble incorrect?
+ * Edit here', and take that to a place where we can edit").
  *
- * The tape's name and its way to archive.org are not part of that doubt:
- * they say what is playing and where a reader can check it, so they stay
- * once a person has saved an ensemble. Only the ask goes (Skyler saved
- * Samson Grisman's bass on Red Rocking Chair, 2 Dec 2026, and the tape's
- * name left the page with the question).
+ * It was over the cards, under the tape's name and its way to archive.org.
+ * The show's graph says which show it is, and where, and when, so the
+ * drawer no longer does; and the question goes under the band, which then
+ * stands right under Webamp with more of "Your rabbithole" in sight
+ * (Justin, #connectome, 26 Dec 2026, 18:04Z: "the text immediately under
+ * the ratings ... is no longer needed, since it's right there in the bacon
+ * graph. And then the next line, 'Is this ensemble incorrect' - can go
+ * under the ensemble. So that way we can get the ensemble tightly stacked
+ * right under the webamp"). The show's menu is on the show's own play
+ * button in the graph (components/ShowMenu.vue).
  */
 const unverified = computed( () => !! player.song && !! player.song._unverified );
-const tape = computed( () => ( player.song && player.song._archive ) || null );
-const shows = useShowMenuStore();
 const nobody = computed( () => unverified.value && ! Object.keys( player.song.ensemble || {} ).length );
 
 function select( name ) {
@@ -103,24 +104,6 @@ function select( name ) {
 		class="musician-list ensemble"
 		:class="{ paused: ! player.playing }"
 	>
-		<!-- Over the cards, in the list itself, so the sidebar, the bar and a phone each place it with them. -->
-		<p v-if="tape || unverified" key="ensemble-unverified" class="ensemble-unverified">
-			<!-- The show's name opens its menu: the full show, the rest of it from here, any song of it (Justin,
-			     #connectome, 17 Dec 2026, 04:50Z; components/ShowMenu.vue); archive.org stays a link. -->
-			<span v-if="tape" class="ensemble-tape"><button
-				type="button" class="ensemble-show" :title="'This show: play it from the top, the rest of it, or any song of it'"
-				@click="shows.open( player.song._trackCid, { title: tape.show } )"
-			>{{ tape.show || 'This tape' }} ▾</button> <a
-				class="ensemble-tape-host" :href="tape.source" target="_blank" rel="noopener"
-				:title="'This tape on archive.org: ' + tape.show"
-			>(archive.org)</a></span>
-			<span
-				v-if="unverified"
-				class="ensemble-ask"
-				title="This ensemble was read from the taper's notes by Artificial Dumb, and nobody has checked it. What you save in the editor takes its place."
-			>{{ nobody ? 'Nobody is named on this tape yet.' : 'Is this ensemble incorrect?' }}
-				<button type="button" class="ensemble-edit" @click="layout.editorOpen = true">{{ nobody ? 'Add them here' : 'Edit here' }}</button></span>
-		</p>
 		<MusicianCard
 			v-for="( name, i ) in order"
 			:key="name"
@@ -133,6 +116,14 @@ function select( name ) {
 			@select="select( name )"
 			@rabbit="picker.toggleOn( name )"
 		/>
+		<!-- Under the cards, in the list itself, so the sidebar, the bar and a phone each place it with them. -->
+		<p v-if="unverified" key="ensemble-unverified" class="ensemble-unverified">
+			<span
+				class="ensemble-ask"
+				title="This ensemble was read from the taper's notes by Artificial Dumb, and nobody has checked it. What you save in the editor takes its place."
+			>{{ nobody ? 'Nobody is named on this tape yet.' : 'Is this ensemble incorrect?' }}
+				<button type="button" class="ensemble-edit" @click="layout.editorOpen = true">{{ nobody ? 'Add them here' : 'Edit here' }}</button></span>
+		</p>
 	</TransitionGroup>
 	<!-- The rabbit went from one card to another, or had nowhere to go: said under the cards (RabbitMoved.vue). -->
 	<RabbitMoved />

@@ -93,6 +93,19 @@ describe( 'walkMessage', () => {
 		expect( walkMessage( { hops } ).nowNight ).toBe( null );
 	} );
 
+	// Justin, #connectome, 26 Dec 2026, 18:04Z: "let's move the ratings ... right under the song in the middle of the graph"
+	it( 'says what the listener has said of the song on now, for the dials the graph draws', () => {
+		const m = walkMessage( { hops, rate: { track: 'archive.org/a-tape/t06', sound: 4, awesome: 0, end: 'mine', href: '/wiki/User:Doc/Ratings', more: 'x' } } );
+		expect( m.rate ).toEqual( { track: 'archive.org/a-tape/t06', sound: 4, awesome: 0, end: 'mine', href: '/wiki/User:Doc/Ratings' } );
+	} );
+
+	it( 'says no rating where the song is one nobody can rate, and nothing a dial cannot hold', () => {
+		expect( walkMessage( { hops } ).rate ).toBe( null );
+		expect( walkMessage( { hops, rate: { track: '', sound: 3 } } ).rate ).toBe( null );
+		expect( walkMessage( { hops, rate: { track: 'bafyx', sound: 9, awesome: '3', end: 'delete', href: 7 } } ).rate )
+			.toEqual( { track: 'bafyx', sound: 0, awesome: 0, end: null, href: null } );
+	} );
+
 	it( 'carries who is chased and in which mode, for the graph to mark them', () => {
 		const m = walkMessage( { hops, chasing: 'Harry Clark', chaseMode: 'chase', now: 'Qc', playing: true } );
 		expect( m.chasing ).toBe( 'Harry Clark' );

@@ -21,10 +21,48 @@ export const DIALS = [
 export const MOST = 5;
 
 export const ratingsPage = ( user ) => `User:${ user }/Ratings`;
+/** The way to that page, as a link has it. */
+export const ratingsPath = ( user ) => '/wiki/' + encodeURIComponent( ratingsPage( user ).replace( / /g, '_' ) ).replace( /%2F/g, '/' ).replace( /%3A/g, ':' );
 
 /** A track that can be rated: a recording by its CID, or one song of a tape. Not a whole tape, nor a draft. */
 export function rateable( key ) {
 	return !! key && ( isArchiveTrack( key ) ? !! archiveParts( key ).file : CID_SHAPE.test( key ) );
+}
+
+/**
+ * What the graph in the pane says of the dials it draws under the song on now (Justin, #connectome, 26 Dec 2026,
+ * 18:04Z: "let's move the ratings - sound qual and show qual - over to there, right under the song in the middle of
+ * the graph"). The graph only draws them and says what was pressed; what a press is worth is still decided here. A
+ * frame's word is not to be trusted: a press counts only for the track that is on now, on a dial there is, at a
+ * number a dial has.
+ *
+ *  - `{ connectome: true, rate: { track, dial, n } }`: a dot pressed -> `{ rate: { track, dial, n } }`
+ *  - `{ connectome: true, rate: { retry: true } }`: "retry" pressed -> `{ retry: true }`
+ *  - `{ connectome: true, dials: <track>|null }`: whose dials it has on screen now -> `{ dials: <track>|null }`
+ *
+ * @param {*} d The frame's message.
+ * @param {?string} now The track on now.
+ * @return {?Object} What it asks, or null: not one of these, or not to be believed.
+ */
+export function rateWord( d, now ) {
+	if ( ! d || typeof d !== 'object' || d.connectome !== true ) {
+		return null;
+	}
+	if ( 'dials' in d ) {
+		return { dials: typeof d.dials === 'string' && d.dials && d.dials === now ? d.dials : null };
+	}
+	const r = d.rate;
+	if ( ! r || typeof r !== 'object' ) {
+		return null;
+	}
+	if ( r.retry === true ) {
+		return { retry: true };
+	}
+	if ( typeof r.track !== 'string' || r.track !== now || ! rateable( now ) || ! DIALS.some( ( k ) => k.key === r.dial ) ||
+		! ( Number.isInteger( r.n ) && r.n >= 1 && r.n <= MOST ) ) {
+		return null;
+	}
+	return { rate: { track: r.track, dial: r.dial, n: r.n } };
 }
 
 const grade = ( value ) => {

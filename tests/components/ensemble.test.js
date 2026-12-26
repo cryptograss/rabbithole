@@ -21,7 +21,7 @@ vi.mock( '../../src/player/webamp-global.js', () => ( { default: () => class {} 
 
 import { usePlayerStore } from '../../src/stores/player.js';
 import Ensemble from '../../src/components/Ensemble.vue';
-import { useShowMenuStore } from '../../src/stores/showmenu.js';
+import { useLayoutStore } from '../../src/stores/layout.js';
 
 const SWORDS = {
 	title: 'Swords to Ploughshares',
@@ -224,41 +224,58 @@ describe( 'the ensemble', () => {
 		expect( w.vm.order[ 0 ] ).toBe( 'Lauren Luz' );
 	} );
 
+	// Justin, #connectome, 26 Dec 2026, 18:04Z: the tape's line "is no longer needed, since it's right there in the bacon
+	// graph", and "'Is this ensemble incorrect' - can go under the ensemble. So that way we can get the ensemble tightly
+	// stacked right under the webamp".
 	describe( 'a tape', () => {
-		it( 'names the tape over the cards, and asks whether the ensemble is right while nobody has checked it', async () => {
+		it( 'asks under the cards whether the ensemble is right, while nobody has checked it', async () => {
 			const w = mount( Ensemble, still );
 			player.model.showSong( TAPE );
 			await settled( w );
-			const tape = w.find( '.ensemble-tape' );
-			expect( tape.text() ).toContain( 'Sam Grisman Project Live at Tico Time' );
-			expect( w.find( '.ensemble-tape-host' ).attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
+			const kids = [ ...w.find( '#ensemble-display' ).element.children ];
+			const ask = w.find( '.ensemble-unverified' ).element;
 			expect( w.find( '.ensemble-ask' ).text() ).toContain( 'Is this ensemble incorrect?' );
+			expect( kids.filter( ( el ) => el.classList.contains( 'musician-card' ) ).length ).toBeGreaterThan( 0 );
+			// the cards first, right under Webamp; the question last of the list
+			expect( kids[ 0 ].classList.contains( 'musician-card' ) ).toBe( true );
+			expect( kids[ kids.length - 1 ] ).toBe( ask );
 		} );
 
-		// Justin, #connectome, 17 Dec 2026, 04:50Z: a show's menu wherever a show appears (components/ShowMenu.vue)
-		it( 'opens the show\'s menu from its name: the tape the song on now is of', async () => {
-			globalThis.fetch = vi.fn( () => new Promise( () => {} ) );   // archive.org's answer never comes: the menu waits, listing
+		it( 'does not name the tape, or lead to archive.org: the show\'s graph does', async () => {
 			const w = mount( Ensemble, still );
-			player.model.showSong( { ...TAPE, _trackCid: 'archive.org/a-tape/t-11' } );
+			player.model.showSong( TAPE );
 			await settled( w );
-			await w.find( '.ensemble-show' ).trigger( 'click' );
-			const menu = useShowMenuStore().menu;
-			expect( menu.item ).toBe( 'a-tape' );
-			expect( menu.title ).toBe( 'Sam Grisman Project Live at Tico Time' );
-			expect( menu.loading ).toBe( true );
+			expect( w.find( '.ensemble-tape' ).exists() ).toBe( false );
+			expect( w.find( '.ensemble-show' ).exists() ).toBe( false );
+			expect( w.text() ).not.toContain( 'Sam Grisman Project Live at Tico Time' );
+			expect( w.html() ).not.toContain( 'archive.org' );
 		} );
 
-		it( 'keeps the tape named once a person has saved its ensemble, and stops asking', async () => {
+		it( 'opens the editor from the question', async () => {
+			const w = mount( Ensemble, still );
+			player.model.showSong( TAPE );
+			await settled( w );
+			await w.find( '.ensemble-edit' ).trigger( 'click' );
+			expect( useLayoutStore().editorOpen ).toBe( true );
+		} );
+
+		it( 'says so where the tape names nobody, with no card over it', async () => {
+			const w = mount( Ensemble, still );
+			player.model.showSong( { ...TAPE, ensemble: {} } );
+			await settled( w );
+			expect( w.findAll( '.musician-card' ).length ).toBe( 0 );
+			expect( w.find( '.ensemble-ask' ).text() ).toContain( 'Nobody is named on this tape yet.' );
+			expect( w.find( '.ensemble-edit' ).text() ).toBe( 'Add them here' );
+		} );
+
+		it( 'says nothing once a person has saved its ensemble', async () => {
 			const w = mount( Ensemble, still );
 			player.model.showSong( { ...TAPE, ensemble: { 'Samson Grisman': [ 'bass' ], 'Peter Rowan': [] }, _unverified: false } );
 			await settled( w );
-			const tape = w.find( '.ensemble-tape' );
-			expect( tape.exists() ).toBe( true );
-			expect( w.find( '.ensemble-tape-host' ).attributes( 'href' ) ).toBe( 'https://archive.org/details/a-tape' );
-			expect( w.find( '.ensemble-ask' ).exists() ).toBe( false );
+			expect( w.find( '.ensemble-unverified' ).exists() ).toBe( false );
 		} );
 
-		it( 'says nothing over a record that is not a tape', () => {
+		it( 'says nothing under a record that is not a tape', () => {
 			const w = mountEnsemble();
 			expect( w.find( '.ensemble-unverified' ).exists() ).toBe( false );
 		} );
