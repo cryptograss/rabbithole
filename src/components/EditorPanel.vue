@@ -20,6 +20,7 @@ import { usePlayerStore } from '../stores/player.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useAccountStore } from '../stores/account.js';
+import { useSignInStore } from '../stores/signin.js';
 import { EditableTrackData } from '../editor/EditableTrackData.js';
 import { TimelineEditor } from '../editor/TimelineEditor.js';
 import { KeyboardShortcuts } from '../editor/keyboard-shortcuts.js';
@@ -124,11 +125,13 @@ async function save() {
 	try {
 		const result = await saveMetadata( current._metadataTitle, metadataYaml( data.savingData(), current ) );
 		if ( result.kind === 'login' ) {
-			// The edits are kept in this browser, and Special:UserLogin
-			// returns into Rabbithole with the editor open: sign in and
-			// press Save again.
+			// The edits are kept in this browser, and the sign-in comes up
+			// over the app (SignIn.vue): sign in and press Save again. The
+			// link is the wiki's own page, which returns into Rabbithole
+			// with the editor open.
 			data.backupNow();
 			account.refresh();
+			useSignInStore().open( 'chart' );
 			const url = loginHref( {
 				track: current._alias || current._trackCid,
 				page: pane.shown || pane.wanted,

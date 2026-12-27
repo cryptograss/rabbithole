@@ -40,6 +40,7 @@ import WikiPane from './components/WikiPane.vue';
 import EditorPanel from './components/EditorPanel.vue';
 import ListenChoice from './components/ListenChoice.vue';
 import ShowMenu from './components/ShowMenu.vue';
+import SignIn from './components/SignIn.vue';
 import VideoStage from './components/VideoStage.vue';
 import { reportPlays } from './player/play-report.js';
 import { animates } from './player/timeline.js';
@@ -463,5 +464,7 @@ onBeforeUnmount( () => {
 		<!-- Asked for a track while another one is playing (item 15). -->
 		<ListenChoice />
 		<ShowMenu />
+		<!-- Signing in to the wiki, over the pane: nobody leaves the song to say who they are (Justin, 27 Dec 2026). -->
+		<SignIn />
 	</div>
 </template>

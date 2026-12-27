@@ -10,6 +10,7 @@ import RateSong from '../../src/components/RateSong.vue';
 import { useAccountStore } from '../../src/stores/account.js';
 import { useRatingsStore } from '../../src/stores/ratings.js';
 import { usePaneStore } from '../../src/stores/pane.js';
+import { useSignInStore } from '../../src/stores/signin.js';
 
 const DREAM = 'archive.org/travelinmccourys2026-07-03/11 Running Down a Dream';
 const song = ( cid ) => ( { _trackCid: cid, title: "Runnin' Down a Dream", artist: "Travelin' McCourys", _archive: { date: '2026-07-03' } } );
@@ -63,6 +64,15 @@ describe( 'the dials', () => {
 		await nextTick();
 		expect( root.querySelector( '.rate-end' ).textContent ).toBe( 'sign in' );
 		expect( decodeURIComponent( decodeURIComponent( root.querySelector( '.rate-end' ).getAttribute( 'href' ) ) ).replace( /\+/g, ' ' ) ).toContain( DREAM );
+	} );
+	it( 'sign them in over the app when that is pressed, not on a page of the wiki', async () => {
+		await show( null, DREAM );
+		root.querySelector( '.rate-dial button' ).click();
+		await nextTick();
+		const press = new MouseEvent( 'click', { bubbles: true, cancelable: true } );
+		root.querySelector( '.rate-end' ).dispatchEvent( press );
+		expect( press.defaultPrevented ).toBe( true );
+		expect( useSignInStore().asking ).toEqual( { why: 'ratings' } );
 	} );
 	it( 'lead to the listener\'s own page', async () => {
 		await show( 'Doc Fiddler', DREAM );

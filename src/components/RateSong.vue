@@ -14,10 +14,12 @@ import { DIALS, MOST, rateable } from '../ratings.js';
 import { usePaneStore } from '../stores/pane.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useRatingsStore } from '../stores/ratings.js';
+import { useSignInStore } from '../stores/signin.js';
 
 const pane = usePaneStore();
 const player = usePlayerStore();
 const ratings = useRatingsStore();
+const signin = useSignInStore();
 
 const track = computed( () => ( player.song && rateable( player.song._trackCid ) ? player.song._trackCid : null ) );
 // The graph's frame is kept behind a wiki page in the pane, still saying it has them: only the graph in sight counts.
@@ -41,7 +43,7 @@ const end = computed( () => ratings.endOf( track.value ) );
 				@click="ratings.tap( player.song, d.key, n )"></button>
 		</div>
 		<a v-if="end.end === 'signin'" class="rate-end" :href="end.href"
-			title="Kept in this browser. Sign in, and it goes on your ratings page.">sign in</a>
+			title="Kept in this browser. Sign in, and it goes on your ratings page." @click="signin.fromLink( $event, 'ratings' )">sign in</a>
 		<button v-else-if="end.end === 'retry'" type="button" class="rate-end wrong"
 			:title="'Kept in this browser; the wiki did not take it: ' + ratings.trouble + '. Press to try again.'" @click="ratings.save()">retry</button>
 		<a v-else-if="end.end === 'mine'" class="rate-end" :href="end.href" target="_blank" rel="noopener"
