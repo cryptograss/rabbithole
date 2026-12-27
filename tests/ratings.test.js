@@ -1,6 +1,6 @@
 /** What a ratings page says, how it is written, and what a rating is worth when the rabbithole picks (src/ratings.js). */
 import { describe, it, expect } from 'vitest';
-import { disliked, rateable, readRatings, tapeWeights, trackWeight, weightedOrder, writeRatings } from '../src/ratings.js';
+import { disliked, rateable, rateWord, ratingsPath, readRatings, tapeWeights, trackWeight, weightedOrder, writeRatings } from '../src/ratings.js';
 
 const AUGUST = 'QmS3QEZFa1c7S3QEZFa1c7S3QEZFa1c7S3QEZFa1c7S3QE';
 const DREAM = 'archive.org/travelinmccourys2026-07-03/11 Running Down a Dream';
@@ -95,5 +95,49 @@ describe( 'what a rating is worth', () => {
 		expect( Math.abs( loved.a / 6000 - 4 / 5.02 ) ).toBeLessThan( 0.03 );
 		expect( loved.b ).toBeGreaterThan( 900 );
 		expect( loved.c ).toBeLessThan( 80 );
+	} );
+} );
+
+// Justin, #connectome, 26 Dec 2026, 18:04Z: the dials are drawn in the graph, which says back what was pressed
+describe( 'what the graph says of its dials', () => {
+	const DREAM = 'archive.org/travelinmccourys2026-07-03/11 Running Down a Dream';
+	const word = ( rate ) => ( { connectome: true, rate } );
+
+	it( 'takes a dot pressed on the song on now', () => {
+		expect( rateWord( word( { track: DREAM, dial: 'sound', n: 4, more: 1 } ), DREAM ) ).toEqual( { rate: { track: DREAM, dial: 'sound', n: 4 } } );
+		expect( rateWord( word( { track: DREAM, dial: 'awesome', n: 1 } ), DREAM ) ).toEqual( { rate: { track: DREAM, dial: 'awesome', n: 1 } } );
+	} );
+	it( 'drops a press for another track than the one on, or with none on', () => {
+		expect( rateWord( word( { track: DREAM + ' (reprise)', dial: 'sound', n: 4 } ), DREAM ) ).toBe( null );
+		expect( rateWord( word( { track: DREAM, dial: 'sound', n: 4 } ), null ) ).toBe( null );
+	} );
+	it( 'drops a press on a track nobody can rate', () => {
+		expect( rateWord( word( { track: 'archive.org/a-whole-tape', dial: 'sound', n: 4 } ), 'archive.org/a-whole-tape' ) ).toBe( null );
+	} );
+	it( 'drops a dial there is not, and a number no dial has', () => {
+		expect( rateWord( word( { track: DREAM, dial: 'loud', n: 4 } ), DREAM ) ).toBe( null );
+		for ( const n of [ 0, 6, 2.5, '3', null, undefined, NaN ] ) {
+			expect( rateWord( word( { track: DREAM, dial: 'sound', n } ), DREAM ) ).toBe( null );
+		}
+	} );
+	it( 'hears the ask to try the wiki again', () => {
+		expect( rateWord( word( { retry: true } ), DREAM ) ).toEqual( { retry: true } );
+		expect( rateWord( word( { retry: 'yes' } ), DREAM ) ).toBe( null );
+	} );
+	it( 'hears whose dials are on screen: the track on now, or none', () => {
+		expect( rateWord( { connectome: true, dials: DREAM }, DREAM ) ).toEqual( { dials: DREAM } );
+		expect( rateWord( { connectome: true, dials: null }, DREAM ) ).toEqual( { dials: null } );
+		expect( rateWord( { connectome: true, dials: 'archive.org/another/song' }, DREAM ) ).toEqual( { dials: null } );
+		expect( rateWord( { connectome: true, dials: 7 }, DREAM ) ).toEqual( { dials: null } );
+	} );
+	it( 'is not for any other word, or from anything that is not the graph', () => {
+		expect( rateWord( { connectome: true, play: DREAM }, DREAM ) ).toBe( null );
+		expect( rateWord( { connectome: 'close', rate: { track: DREAM, dial: 'sound', n: 4 } }, DREAM ) ).toBe( null );
+		expect( rateWord( { rate: { track: DREAM, dial: 'sound', n: 4 } }, DREAM ) ).toBe( null );
+		expect( rateWord( null, DREAM ) ).toBe( null );
+		expect( rateWord( 'rate', DREAM ) ).toBe( null );
+	} );
+	it( 'knows the way to a listener\'s page', () => {
+		expect( ratingsPath( 'Doc Fiddler' ) ).toBe( '/wiki/User:Doc_Fiddler/Ratings' );
 	} );
 } );

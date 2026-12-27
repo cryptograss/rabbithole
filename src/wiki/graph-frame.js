@@ -80,6 +80,9 @@ export function isGraphFrame( frame ) {
 	}
 }
 
+/** A dial as a frame is told it: 0, not rated, to 5. */
+const dial = ( n ) => ( Number.isInteger( n ) && n >= 1 && n <= 5 ? n : 0 );
+
 /**
  * What the player tells a graph: the walk, the song on now, whether it
  * plays, who is being chased and in which mode, and how much room the
@@ -93,7 +96,7 @@ export function isGraphFrame( frame ) {
  * @param {Object} state
  * @return {Object} The message.
  */
-export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false } = {} ) {
+export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false, rate = null } = {} ) {
 	return {
 		rabbithole: 'walk',
 		hops: hops.map( ( h ) => ( {
@@ -120,6 +123,18 @@ export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode 
 		// above the show name").
 		nowSong: nowSong || null,
 		nowNight: nowNight || null,
+		// What the listener has said of the song on now, for the dials the graph draws under its name (Justin,
+		// #connectome, 26 Dec 2026, 18:04Z: "let's move the ratings ... right under the song in the middle of the
+		// graph"); null where it is no track anybody can rate, or the frame is not the pane's. `end` is how their line
+		// ends -- 'signin', 'retry', 'mine' or null -- and `href` where that leads (stores/ratings.js forGraph). The
+		// graph says back what was pressed (ratings.js rateWord); it keeps nothing itself.
+		rate: rate && typeof rate.track === 'string' && rate.track ? {
+			track: rate.track,
+			sound: dial( rate.sound ),
+			awesome: dial( rate.awesome ),
+			end: [ 'signin', 'retry', 'mine' ].includes( rate.end ) ? rate.end : null,
+			href: typeof rate.href === 'string' && rate.href ? rate.href : null,
+		} : null,
 		playing: !! playing,
 		mode,
 		// Where in the walk the listener is standing, as an index into the

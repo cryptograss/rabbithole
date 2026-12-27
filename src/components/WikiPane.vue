@@ -24,6 +24,8 @@ import { useListenStore } from '../stores/listen.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useWalkStore, drawerDoes } from '../stores/walk.js';
 import { useSongStore } from '../stores/song.js';
+import { useRatingsStore } from '../stores/ratings.js';
+import { rateWord } from '../ratings.js';
 import { wikiPath } from '../wiki/urls.js';
 import { adoptPaneStyles } from '../wiki/pane-styles.js';
 import { night } from '../night.js';
@@ -52,6 +54,7 @@ const listen = useListenStore();
 const player = usePlayerStore();
 const walk = useWalkStore();
 const songs = useSongStore();
+const ratings = useRatingsStore();
 const host = ref( null );
 /* Where Vue renders: a div of our own inside the shadow root, made once. */
 const inside = ref( null );
@@ -129,6 +132,8 @@ function tellGraphs() {
 		now: ( player.song && player.song._trackCid ) || null,
 		nowSong: ( player.song && player.song.title ) || null,
 		nowNight: ( player.song && player.song._night ) || null,
+		// what the listener has said of it: the graph draws the dials under the song's name (stores/ratings.js)
+		rate: ratings.forGraph( player.song ),
 		playing: player.playing,
 		mode: 'full',
 		night: night.value,
@@ -199,6 +204,24 @@ function onGraphMessage( e ) {
 	}
 	if ( e.data && e.data.connectome === true && ( e.data.missing || e.data.moved ) ) {
 		heardFromTraverse( e.data );
+		return;
+	}
+	// The dials under the song's name in the graph (ratings.js rateWord): a dot pressed there is a dot pressed under
+	// Webamp, and the graph says whose dials it has on screen, so the drawer's own are put away meanwhile
+	// (RateSong.vue). Heard from the pane's own graph only, not from one a wiki page carries.
+	const now = ( player.song && player.song._trackCid ) || null;
+	const rated = rateWord( e.data, now );
+	if ( rated ) {
+		const own = paneFrame();
+		if ( own && own.contentWindow === e.source ) {
+			if ( rated.dials !== undefined ) {
+				ratings.heardDials( rated.dials, now );
+			} else if ( rated.retry ) {
+				ratings.save();
+			} else {
+				ratings.tap( player.song, rated.rate.dial, rated.rate.n );
+			}
+		}
 		return;
 	}
 	if ( e.data && e.data.connectome === true && e.data.pressed === true ) {
@@ -386,7 +409,9 @@ watch( () => JSON.stringify( fxNow.value ), () => nextTick( tellFx ) );
 // the way come stayed hidden there and showed for the same graph opened from a page (blu, 11 Dec 2026).
 watch(
 	() => [ view.value, walk.hops, picker.following, picker.mode,
-		player.song && player.song._trackCid, player.playing, night.value, walk.at, layout.traverse ],
+		player.song && player.song._trackCid, player.playing, night.value, walk.at, layout.traverse,
+		// and what the listener has said of the song on now: the graph's dials are drawn from it
+		ratings.forGraph( player.song ) ],
 	() => nextTick( tellGraphs ),
 	{ deep: true, immediate: true }
 );

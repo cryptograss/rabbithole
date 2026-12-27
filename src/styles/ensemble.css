@@ -953,24 +953,14 @@ body.bottom-bar {
 	}
 }
 
-/* Over the cards, where the band is one nobody has stood behind: a tape's, read by Artificial Dumb (Ensemble.vue).
-   Small, and quiet until it is wanted. In the bar and on a phone it is one line across the cards' room: the ask, and
-   the tape's name only where there is width for it. */
+/* Under the cards, where the band is one nobody has stood behind: a tape's, read by Artificial Dumb (Ensemble.vue).
+   One small line, quiet until it is wanted; in the bar and on a phone it has a row of its own under the cards. */
 .ensemble-unverified {
-	margin: 2px 4px 6px;
+	margin: 3px 4px 2px;
 	font-size: 11.5px;
 	line-height: 1.35;
 	color: #8c8577;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
 }
-.ensemble-unverified .ensemble-tape { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.ensemble-unverified .ensemble-tape-host { white-space: nowrap; opacity: .8; color: inherit; text-decoration: none; }
-/* The show's name opens its menu (ShowMenu.vue); it reads as the line it was, a link's underline on hover. */
-.ensemble-unverified .ensemble-show { appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.ensemble-unverified .ensemble-show:hover,
-.ensemble-unverified .ensemble-tape-host:hover { text-decoration: underline; }
 .ensemble-unverified .ensemble-edit {
 	appearance: none;
 	border: 0;
@@ -982,13 +972,18 @@ body.bottom-bar {
 	text-decoration: underline;
 	cursor: pointer;
 }
+/* The band right under Webamp, with nothing between (Justin, #connectome, 26 Dec 2026, 18:04Z: "get the ensemble
+   tightly stacked right under the webamp"): the first card stands in the bare strip under the skin, as the dials did
+   (rate-song.css: Webamp's box is 126px tall, its skin 116). Rolled up, the box has no such strip; and while the
+   drawer's own dials are out they are what follows Webamp, and the cards follow them as they did. */
+body:not(.bottom-bar) .webamp-wrapper:not(.shaded) + #ensemble-display {
+	position: relative;
+	z-index: 1;
+	margin-top: -8px;
+}
 body.bottom-bar .ensemble-unverified {
 	flex: 0 0 100%;
-	flex-direction: row;
-	gap: 10px;
 	margin: 0 2px;
 	white-space: nowrap;
 	overflow: hidden;
 }
-body.bottom-bar .ensemble-unverified .ensemble-ask { order: -1; flex: none; }
-body.bottom-bar .ensemble-unverified .ensemble-tape { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }

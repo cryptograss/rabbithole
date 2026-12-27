@@ -11,7 +11,8 @@ import { computed, ref, watch } from 'vue';
 
 import { archiveName } from '../wiki/archive.js';
 import { afterTaps, fetchRatings, putRatings } from '../wiki/ratings.js';
-import { DIALS, MOST, disliked, readRatings, rateable, tapeWeights, trackWeight, weightedOrder, writeRatings } from '../ratings.js';
+import { DIALS, MOST, disliked, readRatings, rateable, ratingsPath, tapeWeights, trackWeight, weightedOrder, writeRatings } from '../ratings.js';
+import { loginHref } from '../wiki/urls.js';
 import { useAccountStore } from './account.js';
 
 const KEY = 'rabbithole-ratings-unsaved';
@@ -80,6 +81,66 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 		state.value = 'saving';
 		write.soon();
 	}
+
+	/**
+	 * A dot pressed on the song that is playing: under Webamp (RateSong.vue), or under the song's name in the graph
+	 * (WikiPane.vue hears the frame). One way in for both, so a press is worth the same wherever it lands.
+	 */
+	function tap( song, dial, n ) {
+		if ( ! song ) {
+			return;
+		}
+		const tape = song._archive;
+		rate( {
+			track: song._trackCid,
+			title: song.title,
+			by: [ song.artist, tape && tape.date ].filter( Boolean ).join( ', ' ),
+		}, dial, n );
+	}
+
+	/**
+	 * How the dials' line ends for a track: the sign-in, for a listener nobody knows with something to keep; a way
+	 * to try again, where the wiki did not take it; or the way to their own page. The drawer's dials and the
+	 * graph's end the same way.
+	 */
+	function endOf( track ) {
+		const said = of( track ) || {};
+		if ( account.name === null && ( said.sound || said.awesome ) ) {
+			return { end: 'signin', href: loginHref( { track } ) };
+		}
+		if ( state.value === 'error' ) {
+			return { end: 'retry', href: null };
+		}
+		if ( account.name && any.value ) {
+			return { end: 'mine', href: ratingsPath( account.name ) };
+		}
+		return { end: null, href: null };
+	}
+
+	/** What the graph is told of the song on now, to draw its dials by (graph-frame.js walkMessage `rate`); null: none to draw. */
+	function forGraph( song ) {
+		const track = song && rateable( song._trackCid ) ? song._trackCid : null;
+		if ( ! track ) {
+			return null;
+		}
+		const said = of( track ) || {};
+		return { track, sound: said.sound || 0, awesome: said.awesome || 0, ...endOf( track ) };
+	}
+
+	/*
+	 * Whose dials the pane's graph says it has on screen, and which track was on when it said so. The drawer's own
+	 * are put away while the graph has them (RateSong.vue). A graph that had the last song's is taken to have the
+	 * next one's until it says: else the drawer's would come out and go back in at every song of a show. One that
+	 * has never said (an explorer from before this) leaves the drawer's where they were.
+	 */
+	const graphDials = ref( null );
+	function heardDials( track, now ) {
+		graphDials.value = { track: track || null, of: now || null };
+	}
+	const inGraph = ( track ) => {
+		const g = graphDials.value;
+		return !! track && !! g && ( g.track === track || ( g.track !== null && g.of !== track ) );
+	};
 
 	/** Put what the wiki does not have yet on it. */
 	function save() {
@@ -180,5 +241,5 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 		shuffle: ( list ) => weightedOrder( list, ( t ) => tapes.value[ t.item ] ?? 1 ),
 	};
 
-	return { mine, any, state, trouble, of, rate, save, weight, passedOver, choose, live };
+	return { mine, any, state, trouble, of, rate, tap, endOf, forGraph, heardDials, inGraph, save, weight, passedOver, choose, live };
 } );
