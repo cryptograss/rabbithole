@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 /**
- * The rocker: records, shows or both, and what it does to the rabbithole's own picks (src/reach.js).
+ * The mix of records, shows and talks, and what it does to the rabbithole's own picks (src/reach.js).
  *
  * Justin, #connectome, 23 Dec 2026, 01:05Z: "I'd also like a rocker, "records / shows / both", that will direct track
- * selection". Stubs as in rabbit-moves.test.js.
+ * selection"; 27 Dec 2026, 19:37Z: "let's make records - shows - both a slider, with 7 levels. And then if you click
+ * on it, I actually want it to pull up a triangle, with records-shows-talks." Stubs as in rabbit-moves.test.js.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
@@ -23,6 +24,15 @@ vi.mock( '../../src/wiki/live.js', () => ( {
 		return found && ! skip.has( found.cid ) && ( ! featuring || ( found.with && featuring.includes( found.with ) ) ) ? { live: true, ...found } : null;
 	},
 } ) );
+// no talks unless a test says so: { [picker]: { song, cid } }, and one about anybody
+vi.mock( '../../src/wiki/talks.js', () => ( {
+	hasTalk: async ( name ) => !! ( globalThis.__talks || {} )[ name ],
+	talkFor: async ( name, { skip = new Set() } = {} ) => {
+		const found = ( globalThis.__talks || {} )[ name ] || null;
+		return found && ! skip.has( found.cid ) ? { talk: true, ...found } : null;
+	},
+	talkAny: async ( { skip } ) => ( globalThis.__anyTalk && ! skip.has( globalThis.__anyTalk.cid ) ? globalThis.__anyTalk : null ),
+} ) );
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
@@ -34,7 +44,7 @@ vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => globalThis.__
 vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => globalThis.__walk } ) );
 
 import { usePickerStore } from '../../src/stores/picker.js';
-import { REACHES } from '../../src/reach.js';
+import { drawBy } from '../../src/reach.js';
 
 const AUGUST = 'QmAugust';
 const PAINT = 'QmPaint';
@@ -104,6 +114,9 @@ function world( { ready = [ AUGUST, PAINT, JIG, REUBEN ], plays } = {} ) {
 
 const TAPE = { song: 'Reuben', cid: 'archive.org/tape/one' };
 const HARRYS = { song: 'Salt Creek', cid: 'archive.org/tape/two' };
+const TALK = { song: 'Harry Clark on the mandolin', cid: 'podcast/Some Podcast/Harry Clark on the mandolin' };
+
+const RECORDS = { records: 6, shows: 0, talks: 0 }, SHOWS = { records: 0, shows: 6, talks: 0 }, TALKS = { records: 0, shows: 0, talks: 6 };
 
 describe( 'where the next song comes from', () => {
 	beforeEach( () => {
@@ -111,58 +124,139 @@ describe( 'where the next song comes from', () => {
 		window.localStorage.clear();
 		globalThis.__live = { 'Harry Clark': HARRYS, 'Cory Walker': TAPE };
 		globalThis.__any = null;
+		globalThis.__talks = {};
+		globalThis.__anyTalk = null;
 	} );
 
-	it( 'stands with both in the middle (Justin, 23 Dec 2026, 16:01Z)', () => {
-		expect( REACHES ).toEqual( [ 'records', 'both', 'shows' ] );
+	it( 'starts in the middle of the slider: three parts records, three shows, no talks (Justin, 23 Dec 2026, 16:01Z)', () => {
+		world();
+		expect( usePickerStore().reach ).toEqual( { records: 3, shows: 3, talks: 0 } );
 	} );
 
-	it( 'is both to start with: a chase reaches for the studio song first', async () => {
+	it( 'in the middle, the lot says which is reached for first: a record when it draws records', async () => {
 		const w = world();
 		const picker = usePickerStore();
-		expect( picker.reach ).toBe( 'both' );
+		drawBy( () => 0 );
 		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
 		await picker.chase( 'Harry Clark' );
 		expect( w.queue ).toEqual( [ PAINT ] );
 	} );
 
-	it( 'on shows, a chase and a quest line up live songs only', async () => {
+	it( 'in the middle, a show when the lot draws shows, though there is a record to be had', async () => {
 		const w = world();
 		const picker = usePickerStore();
-		await picker.setReach( 'shows' );
+		drawBy( () => 0.99 );
 		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
 		expect( [ [ HARRYS.cid ], [ TAPE.cid ] ] ).toContainEqual( w.queue );
 		await picker.chase( 'Harry Clark' );
 		expect( w.queue ).toEqual( [ HARRYS.cid ] );
 	} );
 
-	it( 'on records, a picker with only tapes left does not hand one out', async () => {
+	it( 'with the lot on shows and no tape of anybody on the song, the record after all', async () => {
+		globalThis.__live = {};
+		const w = world();
+		const picker = usePickerStore();
+		drawBy( () => 0.99 );
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+		await picker.chase( 'Harry Clark' );
+		expect( w.queue ).toEqual( [ PAINT ] );
+	} );
+
+	it( 'when the picker chased runs out, the rabbit moves by the lot too: to a tape of somebody else\'s before their record', async () => {
+		globalThis.__live = { 'Cory Walker': TAPE };
+		for ( const [ lot, queued ] of [ [ 0.99, TAPE.cid ], [ 0, JIG ] ] ) {
+			setActivePinia( createPinia() );
+			const w = world();
+			const picker = usePickerStore();
+			drawBy( () => lot );
+			await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+			await picker.chase( 'Harry Clark' );
+			await settle();
+			expect( w.queue ).toEqual( [ PAINT ] );                  // Harry has no tape: his other record, whatever the lot
+			// Paint Exchange comes on and Harry has nothing left. Cory has Barlow's Jig, and a tape.
+			await w.plays( PAINT, [ 'Harry Clark', 'Cory Walker', 'Sam Grisman' ] );
+			expect( picker.following ).toBe( 'Cory Walker' );
+			expect( w.queue ).toEqual( [ queued ] );
+		}
+	} );
+
+	it( 'on all shows, a chase and a quest line up live songs only', async () => {
+		const w = world();
+		const picker = usePickerStore();
+		await picker.setReach( SHOWS );
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+		expect( [ [ HARRYS.cid ], [ TAPE.cid ] ] ).toContainEqual( w.queue );
+		await picker.chase( 'Harry Clark' );
+		expect( w.queue ).toEqual( [ HARRYS.cid ] );
+	} );
+
+	it( 'on all records, a picker with only tapes left does not hand one out', async () => {
 		const w = world( { ready: [ AUGUST, REUBEN ], plays: { 'Harry Clark': [ 'Song:August' ] } } );
 		const picker = usePickerStore();
-		await picker.setReach( 'records' );
+		await picker.setReach( RECORDS );
 		await w.plays( AUGUST, [ 'Harry Clark' ] );
 		expect( w.queue ).toEqual( [ REUBEN ] );                     // the floor's, a record's
 	} );
 
-	it( 'on shows with nobody on the song on a tape, reaches for any show before a record', async () => {
+	it( 'on all shows with nobody on the song on a tape, reaches for any show before a record', async () => {
 		globalThis.__live = {};
 		globalThis.__any = { song: 'Any', cid: 'archive.org/other/one' };
 		const w = world();
 		const picker = usePickerStore();
-		await picker.setReach( 'shows' );
+		await picker.setReach( SHOWS );
 		await w.plays( AUGUST, [ 'Harry Clark' ] );
 		expect( w.queue ).toEqual( [ 'archive.org/other/one' ] );
 	} );
 
-	it( 'pressed mid-song, picks again what the rabbithole had lined up', async () => {
+	it( 'on all shows with no show to be had anywhere, a record that is ready all the same', async () => {
+		globalThis.__live = {};
+		const w = world();
+		const picker = usePickerStore();
+		await picker.setReach( SHOWS );
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		expect( w.queue.length ).toBe( 1 );
+		expect( [ PAINT, JIG, REUBEN ] ).toContain( w.queue[ 0 ] );
+	} );
+
+	it( 'on all talks, lines up a talk about the picker and never a record or a show of theirs', async () => {
+		globalThis.__talks = { 'Harry Clark': TALK };
+		const w = world();
+		const picker = usePickerStore();
+		await picker.setReach( TALKS );
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+		expect( w.queue ).toEqual( [ TALK.cid ] );
+		await picker.chase( 'Harry Clark' );
+		expect( w.queue ).toEqual( [ TALK.cid ] );
+	} );
+
+	it( 'on all talks with nobody on the song talked about, a talk about anybody', async () => {
+		globalThis.__anyTalk = { song: 'Anybody', cid: 'podcast/Some Podcast/Anybody' };
+		const w = world();
+		const picker = usePickerStore();
+		await picker.setReach( TALKS );
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		expect( w.queue ).toEqual( [ 'podcast/Some Podcast/Anybody' ] );
+	} );
+
+	it( 'with talk in the mix and the lot on talks, a talk before the record there is', async () => {
+		globalThis.__talks = { 'Harry Clark': TALK };
+		const w = world();
+		const picker = usePickerStore();
+		await picker.setReach( { records: 2, shows: 2, talks: 2 } );
+		drawBy( () => 0.99 );
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		expect( w.queue ).toEqual( [ TALK.cid ] );
+	} );
+
+	it( 'moved mid-song, picks again what the rabbithole had lined up', async () => {
 		const w = world();
 		const picker = usePickerStore();
 		await w.plays( AUGUST, [ 'Harry Clark' ] );
 		expect( w.queue ).toEqual( [ PAINT ] );
-		await picker.setReach( 'shows' );
+		await picker.setReach( SHOWS );
 		await settle();
 		expect( w.queue ).toEqual( [ HARRYS.cid ] );
-		await picker.setReach( 'records' );
+		await picker.setReach( RECORDS );
 		await settle();
 		expect( w.queue ).toEqual( [ PAINT ] );
 	} );
@@ -173,16 +267,30 @@ describe( 'where the next song comes from', () => {
 		await w.plays( AUGUST, [ 'Harry Clark' ] );
 		picker.giveWay();
 		w.queue.push( JIG );
-		await picker.setReach( 'shows' );
+		await picker.setReach( SHOWS );
 		await settle();
 		expect( w.queue ).toEqual( [ JIG ] );
 	} );
 
-	it( 'is kept in the browser, and junk there is both', () => {
-		window.localStorage.setItem( 'rabbitholeReach', 'shows' );
-		expect( usePickerStore().reach ).toBe( 'shows' );
+	it( 'is kept in the browser as three shares; the rocker\'s old word is read as its mix, and junk is the middle', () => {
+		world();
+		const picker = usePickerStore();
+		picker.setReach( { records: 1, shows: 4, talks: 1 } );
+		expect( window.localStorage.getItem( 'rabbitholeReach' ) ).toBe( '1,4,1' );
 		setActivePinia( createPinia() );
-		window.localStorage.setItem( 'rabbitholeReach', 'polka' );
-		expect( usePickerStore().reach ).toBe( 'both' );
+		expect( usePickerStore().reach ).toEqual( { records: 1, shows: 4, talks: 1 } );
+		for ( const [ kept, mix ] of [ [ 'shows', SHOWS ], [ 'records', RECORDS ], [ 'both', { records: 3, shows: 3, talks: 0 } ], [ 'polka', { records: 3, shows: 3, talks: 0 } ], [ '4,4,4', { records: 3, shows: 3, talks: 0 } ] ] ) {
+			setActivePinia( createPinia() );
+			window.localStorage.setItem( 'rabbitholeReach', kept );
+			expect( usePickerStore().reach ).toEqual( mix );
+		}
+	} );
+
+	it( 'takes nothing that is not a mix', async () => {
+		world();
+		const picker = usePickerStore();
+		await picker.setReach( { records: 5, shows: 5, talks: 0 } );
+		await picker.setReach( 'polka' );
+		expect( picker.reach ).toEqual( { records: 3, shows: 3, talks: 0 } );
 	} );
 } );

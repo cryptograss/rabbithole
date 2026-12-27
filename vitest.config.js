@@ -8,5 +8,7 @@ export default defineConfig( {
 		// `// @vitest-environment happy-dom` comment at the top of the file.
 		environment: 'node',
 		include: [ 'tests/**/*.test.js' ],
+		// The lot the rabbithole draws by is fixed before each test (tests/setup.js).
+		setupFiles: [ 'tests/setup.js' ],
 	},
 } );

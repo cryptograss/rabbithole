@@ -366,6 +366,11 @@ export const usePaneStore = defineStore( 'pane', () => {
 			openRelease( song._trackCid, { push, music } );
 			return;
 		}
+		if ( song._talk ) {
+			// A talk's own page is its episode's on the wiki (wiki/talks.js).
+			open( song._talk.page, { push, music } );
+			return;
+		}
 		// A song of a tape on archive.org has no page to fall back on -- its /Metadata page is there only once
 		// somebody has saved one -- so with no Song: page by its name, it opens on its tape's graph.
 		const fallback = song._archive ? null : song._metadataTitle;

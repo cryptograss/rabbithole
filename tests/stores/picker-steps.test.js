@@ -25,6 +25,8 @@ import { setActivePinia, createPinia } from 'pinia';
 vi.mock( '../../src/wiki/api.js', () => ( { recordsOf: async () => [] } ) );
 // no tapes unless a test says so: { [picker]: { song, cid, with } }, handed out until this rabbithole has played it
 vi.mock( '../../src/wiki/live.js', () => ( {
+	// (no tape of anybody's: with no record ready, the floor reaches for a show of any night, reach.js)
+	liveAny: async () => null,
 	hasGreen: async ( name ) => !! ( globalThis.__live || {} )[ name ],
 	liveFor: async ( name, { skip = new Set(), featuring = null } = {} ) => {
 		const found = ( globalThis.__live || {} )[ name ] || null;
