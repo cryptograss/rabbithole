@@ -17,6 +17,10 @@ import { watch } from 'vue';
 import { buildGraph, findTrail, trailSongs, widened } from '../trail.js';
 import * as wiki from './api.js';
 import { archiveItem, archiveName, archiveParts, archiveTitle, baconGraph, isArchiveTrack, settleArchive, songOfTape, tracksOf, wholeTape } from './archive.js';
+import { isTalkTrack, talkTitle } from './talks.js';
+
+/** What a track with no page of its own is called: a tape's song as its taper called it, a talk as its episode is. */
+const calledOf = async ( cid ) => ( isArchiveTrack( cid ) ? archiveTitle( cid ).catch( () => null ) : isTalkTrack( cid ) ? talkTitle( cid ) : null );
 import { greenNodes } from './live.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
@@ -143,7 +147,7 @@ export async function askOrPlay( cid, via = null, song = null ) {
 	const listen = useListenStore();
 	if ( interrupts( cid ) ) {
 		// A song of a tape has no page to be called by: it is called what the taper called it.
-		await listen.ask( cid, isArchiveTrack( cid ) ? await archiveTitle( cid ).catch( () => null ) : null, via );
+		await listen.ask( cid, await calledOf( cid ), via );
 		return;
 	}
 	if ( via ) {
@@ -273,7 +277,7 @@ export async function playWay( plays, { why = null, menu = true } = {} ) {
 		const all = await wholeOf( plays );
 		if ( all.length && interrupts( all[ 0 ].cid ) ) {
 			const [ head, ...rest ] = all;
-			const name = head.song || ( isArchiveTrack( head.cid ) ? await archiveTitle( head.cid ).catch( () => null ) : null );
+			const name = head.song || await calledOf( head.cid );
 			const after = rest.length ? 'and the ' + ( rest.length === 1 ? 'song' : rest.length + ' songs' ) + ' after it '
 				+ ( why === 'show' ? 'that night' : 'on the record' ) : null;
 			await useListenStore().ask( head.cid, name, head.via || null, rest.map( ( r ) => r.cid ), why, after );
@@ -511,7 +515,7 @@ export function trailStart( graph, song, songPage = null ) {
 	}
 	const cid = song._trackCid || null;
 	const page = songPage || ( song.title ? 'Song:' + song.title : null );
-	if ( page && ! isArchiveTrack( cid ) && graph.band && graph.band[ page ] ) {
+	if ( page && ! isArchiveTrack( cid ) && ! isTalkTrack( cid ) && graph.band && graph.band[ page ] ) {
 		return { key: page, name: song.title, places: {} };
 	}
 	const band = bandOf( song.ensemble );
@@ -578,7 +582,7 @@ export async function queueTrail( target, say = () => {}, { place = null, name =
 	say( 'looking…' );
 	const on = songs.current._trackCid;
 	const [ performers, bacon, onPage ] = await Promise.all( [ performerGraph(), baconGraph(),
-		on && ! isArchiveTrack( on ) ? wiki.songPageOf( on, null ).catch( () => null ) : null ] );
+		on && ! isArchiveTrack( on ) && ! isTalkTrack( on ) ? wiki.songPageOf( on, null ).catch( () => null ) : null ] );
 	const here = trailStart( performers, songs.current, onPage );
 	if ( ! here ) {
 		say( 'nobody known on this song to start from' );

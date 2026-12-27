@@ -417,7 +417,7 @@ onBeforeUnmount( () => {
 				     bar the line is a tab at the right end. -->
 				<WalkTrail />
 				<!-- In the bar Rabbithole's own line is put away, and the rocker on it stands here, by the tab. -->
-				<ReachSwitch v-if="layout.isBar && !quiet" class="in-bar" />
+				<ReachSwitch v-if="layout.isBar && !quiet" upright class="in-bar" />
 
 				<!-- The song parts at the bottom, with whatever space is
 				     spare left under the cards rather than under the strip

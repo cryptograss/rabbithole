@@ -1,4 +1,5 @@
 import { archiveParts, isArchiveTrack } from './wiki/archive.js';
+import { isTalkTrack } from './wiki/talks.js';
 import { isVideo, nightId, videoHeld } from './wiki/video.js';
 
 /**
@@ -95,6 +96,10 @@ export function baconAddress( cid, solo = null, { held = true, night = null } = 
 		}
 		return '?' + new URLSearchParams( { m: night || 'lma:' + archiveParts( cid ).item } );
 	}
+	if ( isTalkTrack( cid ) ) {
+		// A talk is no cut and no night: whoever it is about, in their own graph (the track's cards; tapeGraph).
+		return solo ? '?' + new URLSearchParams( { p: solo } ) : null;
+	}
 	if ( isVideo( cid ) ) {
 		// A video is no cut of a record: the graph has it as a night, where it has two pickers or more
 		// (video.js). Somebody taking a solo in it is in their own graph; with nobody, and no night, no graph.
@@ -118,7 +123,7 @@ export function baconAddress( cid, solo = null, { held = true, night = null } = 
  * @return {?{solo: string}} What pane.bacon is given.
  */
 export function tapeGraph( kind, song ) {
-	if ( kind !== 'bacon' || ! song || ! isArchiveTrack( song._trackCid ) || song._held !== false ) {
+	if ( kind !== 'bacon' || ! song || ! ( isArchiveTrack( song._trackCid ) || isTalkTrack( song._trackCid ) ) || song._held !== false ) {
 		return null;
 	}
 	const names = Object.keys( song.ensemble || {} );

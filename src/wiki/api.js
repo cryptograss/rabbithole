@@ -14,6 +14,7 @@ import { saysOmit } from '../trail.js';
 // archive.js imports this module in turn; each reaches for the other only inside a function.
 import { baconGraph, isArchiveTrack, loadArchiveTrack, settleArchive } from './archive.js';
 import { CID_SHAPE, cidFrom, isCidStart } from '../cid.js';
+import { isTalkTrack, loadTalkTrack } from './talks.js';
 import { castOfVideo, nightsIn, noteVideo, soundOf, videoOf } from './video.js';
 import { shelfOf, shelfFace, TROPHY_CASE } from '../trophy.js';
 
@@ -343,7 +344,8 @@ export async function resolveTrack( name, { signal, song = null } = {} ) {
 		// song asked for (?song=), where the tape is named whole and has it.
 		return { cid: await settleArchive( name, { signal, song } ), alias: null };
 	}
-	if ( ! name || CID_SHAPE.test( name ) ) {
+	if ( ! name || CID_SHAPE.test( name ) || isTalkTrack( name ) ) {
+		// (a talk is named by its page on the wiki, which is its own name: wiki/talks.js)
 		return { cid: name, alias: null };
 	}
 	if ( isCidStart( name ) ) {
@@ -402,6 +404,10 @@ async function videoTrack( cid, video, written, metadata ) {
 export async function loadTrack( cid, { forcedEncoding = null, signal } = {} ) {
 	if ( isArchiveTrack( cid ) ) {
 		return loadArchiveTrack( cid, { signal } );
+	}
+	if ( isTalkTrack( cid ) ) {
+		// A podcast episode has no Release page either: it comes from its own page on the wiki (talks.js).
+		return loadTalkTrack( cid );
 	}
 	const release = await fetchYamlPage( 'Release:' + cid, { signal } );
 	if ( ! release ) {
