@@ -1,0 +1,154 @@
+/*
+ * The sign-in, over the app (SignIn.vue): the question's own veil, above the other questions (10010), Webamp (9999)
+ * and a phone's corner picture (9000). The form stands over the pane, where the graph is: the veil is padded by the
+ * pane's place across the window.
+ */
+.sign-in-veil {
+	position: fixed;
+	inset: 0;
+	z-index: 10020;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(30, 40, 30, 0.45);
+}
+
+.sign-in {
+	position: relative;
+	box-sizing: border-box;
+	width: min(320px, 92vw);
+	padding: 16px 18px 12px;
+	border: 2px solid #4a7c59;
+	border-radius: 8px;
+	background: #fffdf5;
+	box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+	color: #2d3a2d;
+	font-size: 14px;
+	line-height: 1.35;
+}
+
+.sign-in h2 {
+	margin: 0 18px 8px 0;
+	font-size: 16px;
+	font-weight: 700;
+	color: #2d3a2d;
+}
+
+.sign-in-why {
+	margin: 0 0 10px;
+	font-size: 12.5px;
+	color: #5a6b5c;
+}
+
+.sign-in-field {
+	display: block;
+	margin: 0 0 9px;
+}
+
+.sign-in-field span {
+	display: block;
+	margin-bottom: 2px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #5a6b5c;
+}
+
+/* 16px: a phone's browser zooms the page in on a field with smaller words */
+.sign-in-field input {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 7px 8px;
+	border: 1px solid #9aa89a;
+	border-radius: 5px;
+	background: #fff;
+	color: #1f2a1f;
+	font: inherit;
+	font-size: 16px;
+}
+
+.sign-in-field input:focus-visible,
+.sign-in-go:focus-visible,
+.sign-in-close:focus-visible,
+.sign-in a:focus-visible {
+	outline: 2px solid #1976d2;
+	outline-offset: 1px;
+}
+
+.sign-in-keep {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 12px;
+	font-size: 13px;
+	color: #3d4a3d;
+	cursor: pointer;
+}
+
+.sign-in-keep input { margin: 0; }
+
+.sign-in-go {
+	width: 100%;
+	padding: 9px 10px;
+	border: 1px solid #4a7c59;
+	border-radius: 5px;
+	background: #4a7c59;
+	color: #fff;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.sign-in-go:hover:not(:disabled) { background: #3c6749; }
+
+.sign-in-go:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.sign-in-said {
+	margin: 10px 0 0;
+	font-size: 13px;
+	color: #a3341a;
+}
+
+.sign-in-else {
+	margin: 10px 0 0;
+	font-size: 12px;
+	color: #5a6b5c;
+}
+
+.sign-in a { color: #2d5016; }
+
+.sign-in-close {
+	position: absolute;
+	top: 4px;
+	right: 6px;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	background: none;
+	color: #6f7b6f;
+	font-size: 20px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+:root.rh-night .sign-in {
+	background: var(--night-panel);
+	color: var(--night-ink);
+	border-color: #5d9a70;
+}
+:root.rh-night .sign-in h2 { color: var(--night-ink); }
+:root.rh-night .sign-in-why,
+:root.rh-night .sign-in-field span,
+:root.rh-night .sign-in-else { color: var(--night-soft); }
+:root.rh-night .sign-in-keep { color: var(--night-soft); }
+:root.rh-night .sign-in-field input {
+	background: var(--night-paper);
+	border-color: var(--night-line-strong);
+	color: var(--night-ink);
+}
+:root.rh-night .sign-in-said { color: var(--night-red); }
+:root.rh-night .sign-in a { color: var(--night-green-pale); }
+:root.rh-night .sign-in-close { color: var(--night-muted); }

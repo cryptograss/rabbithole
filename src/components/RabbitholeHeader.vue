@@ -82,6 +82,7 @@
 import { computed, onMounted } from 'vue';
 import { useLayoutStore } from '../stores/layout.js';
 import { useAccountStore } from '../stores/account.js';
+import { useSignInStore } from '../stores/signin.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useDeliveriesStore } from '../stores/deliveries.js';
@@ -93,6 +94,7 @@ import BarSearch from './BarSearch.vue';
 
 const layout = useLayoutStore();
 const account = useAccountStore();
+const signin = useSignInStore();
 const songs = useSongStore();
 const pane = usePaneStore();
 const deliveries = useDeliveriesStore();
@@ -212,7 +214,8 @@ function onWiki( e ) {
 			</a>
 			<a v-else-if="account.name === null" class="rh-account signed-out"
 				:href="loginUrl"
-				title="Not signed in to PickiPedia: sign in to save charts and return right here."><span class="rh-login-word">Log in</span><svg
+				title="Not signed in to PickiPedia: sign in right here, and the music plays on."
+				@click="signin.fromLink( $event )"><span class="rh-login-word">Log in</span><svg
 					class="rh-login-mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8" cy="5" r="3" /><path d="M2.5 14.5c0-3 2.4-5 5.5-5s5.5 2 5.5 5" /></svg></a>
 		</div>
 	</div>

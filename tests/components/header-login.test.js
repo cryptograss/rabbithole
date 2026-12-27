@@ -12,6 +12,7 @@ import { nextTick } from 'vue';
 vi.mock( '../../src/player/webamp-global.js', () => ( { default: () => class {} } ) );
 
 import { useAccountStore } from '../../src/stores/account.js';
+import { useSignInStore } from '../../src/stores/signin.js';
 import { usePlayerStore } from '../../src/stores/player.js';
 import { usePaneStore } from '../../src/stores/pane.js';
 import { useLayoutStore } from '../../src/stores/layout.js';
@@ -59,5 +60,22 @@ describe( 'RabbitholeHeader sign-in link', () => {
 			new URL( link.attributes( 'href' ), 'https://pickipedia.xyz' ).searchParams.get( 'returntoquery' )
 		);
 		expect( retEdit.get( 'action' ) ).toBe( 'edit' );
+	} );
+
+	it( 'pressed, signs them in over the app; pressed for a tab of its own, it is the wiki\'s page', async () => {
+		const account = useAccountStore();
+		const signin = useSignInStore();
+		const w = mount( RabbitholeHeader );
+		await vi.waitFor( () => expect( account.name ).toBeNull() );
+		await nextTick();
+		const link = w.find( 'a.rh-account.signed-out' ).element;
+		const own = new MouseEvent( 'click', { bubbles: true, cancelable: true, ctrlKey: true } );
+		link.dispatchEvent( own );
+		expect( own.defaultPrevented ).toBe( false );
+		expect( signin.asking ).toBe( null );
+		const press = new MouseEvent( 'click', { bubbles: true, cancelable: true } );
+		link.dispatchEvent( press );
+		expect( press.defaultPrevented ).toBe( true );
+		expect( signin.asking ).toEqual( { why: null } );
 	} );
 } );

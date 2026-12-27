@@ -25,8 +25,10 @@ import { usePlayerStore } from '../stores/player.js';
 import { useWalkStore, drawerDoes } from '../stores/walk.js';
 import { useSongStore } from '../stores/song.js';
 import { useRatingsStore } from '../stores/ratings.js';
+import { useSignInStore } from '../stores/signin.js';
 import { rateWord } from '../ratings.js';
 import { wikiPath } from '../wiki/urls.js';
+import { signInAsked } from '../wiki/signin.js';
 import { adoptPaneStyles } from '../wiki/pane-styles.js';
 import { night } from '../night.js';
 import { askOrPlay, interrupts, listenRequest, openTrack, playTrackInDock, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
@@ -55,6 +57,7 @@ const player = usePlayerStore();
 const walk = useWalkStore();
 const songs = useSongStore();
 const ratings = useRatingsStore();
+const signin = useSignInStore();
 const host = ref( null );
 /* Where Vue renders: a div of our own inside the shadow root, made once. */
 const inside = ref( null );
@@ -222,6 +225,15 @@ function onGraphMessage( e ) {
 				ratings.tap( player.song, rated.rate.dial, rated.rate.n );
 			}
 		}
+		return;
+	}
+	// A way to the wiki's sign-in, pressed in a graph (the dials' "sign in", the ⭐'s): the sign-in here, over the
+	// pane (SignIn.vue; Justin, #connectome, 27 Dec 2026, 20:22Z). The graph says so where the walk message told it
+	// this shell has one (graph-frame.js walkMessage `signin`); one from before that asks for the wiki's sign-in
+	// page as a page of the pane, which cannot hold it ("Could not load Special:UserLogin"), and means the same.
+	const asks = signInAsked( e.data );
+	if ( asks ) {
+		signin.open( asks.why );
 		return;
 	}
 	if ( e.data && e.data.connectome === true && e.data.pressed === true ) {

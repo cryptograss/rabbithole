@@ -81,6 +81,8 @@ describe( 'walkMessage', () => {
 	it( 'says whether Rabbithole is by dark, so a graph in a light page is light', () => {
 		// The graph is a page of its own in a frame: it cannot see the
 		// app's <html> (Justin, 15 Nov 2026, item 35).
+		// this shell has a sign-in of its own to put over the graph: a graph's way to the wiki's asks for it
+		expect( walkMessage( { hops } ).signin ).toBe( true );
 		expect( walkMessage( { hops, night: true } ).night ).toBe( true );
 		expect( walkMessage( { hops } ).night ).toBe( false );
 	} );

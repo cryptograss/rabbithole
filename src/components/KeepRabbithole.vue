@@ -5,8 +5,10 @@
  * proud to 'post'", with "a public spot". Written as you, signed in to PickiPedia: nobody's bot keeps it for you.
 -->
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useWalkStore } from '../stores/walk.js';
+import { useAccountStore } from '../stores/account.js';
+import { useSignInStore } from '../stores/signin.js';
 import { keepTrophy, signedInAs } from '../wiki/api.js';
 import { trophyLine, suggestedTitle, shelfOf, TROPHY_CASE, TITLE_MOST, NOTE_MOST } from '../trophy.js';
 
@@ -14,6 +16,15 @@ const walk = useWalkStore();
 
 const open = ref( false );
 const user = ref( undefined );  // undefined: not asked yet; null: nobody signed in
+// Signed in over the app while the box said nobody was (SignIn.vue): it is them now, and the ⭐ keeps it.
+const account = useAccountStore();
+const signin = useSignInStore();
+watch( () => account.name, ( name ) => {
+	if ( name && user.value === null ) {
+		user.value = name;
+		result.value = null;
+	}
+} );
 const title = ref( '' );
 const note = ref( '' );
 const post = ref( true );
@@ -98,7 +109,7 @@ async function keep() {
 		<div class="keep-rh-box" :style="place" v-if="open" role="dialog" aria-label="Keep this rabbithole">
 			<template v-if="user === undefined">Asking PickiPedia who you are…</template>
 			<template v-else-if="user === null">
-				<a href="/index.php?title=Special:UserLogin" target="_blank" rel="noopener">Sign in to PickiPedia</a> to keep it, then ⭐ again.
+				<a href="/index.php?title=Special:UserLogin" target="_blank" rel="noopener" @click="signin.fromLink( $event, 'keep' )">Sign in to PickiPedia</a> to keep it.
 			</template>
 			<template v-else-if="result && result.kind === 'kept'">
 				<b>Kept.</b> On <a :href="wikiPage( shelfOf( user ) )" target="_blank" rel="noopener">your shelf</a><template v-if="result.posted">

@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 
 const api = vi.hoisted( () => ( { signedInAs: vi.fn(), keepTrophy: vi.fn() } ) );
 vi.mock( '../../src/wiki/api.js', () => api );
@@ -13,8 +14,11 @@ vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => ( { hops: [
 ] } ) } ) );
 
 import KeepRabbithole from '../../src/components/KeepRabbithole.vue';
+import { useAccountStore } from '../../src/stores/account.js';
+import { useSignInStore } from '../../src/stores/signin.js';
 
 beforeEach( () => {
+	setActivePinia( createPinia() );
 	api.signedInAs.mockReset();
 	api.keepTrophy.mockReset();
 } );
@@ -27,6 +31,19 @@ describe( '⭐ keep', () => {
 		await flushPromises();
 		expect( w.text() ).toContain( 'Sign in to PickiPedia' );
 		expect( w.find( 'form' ).exists() ).toBe( false );
+	} );
+
+	it( 'signs them in over the app, and is the form to keep it by once they are', async () => {
+		api.signedInAs.mockResolvedValue( null );
+		const w = mount( KeepRabbithole );
+		await w.find( '.keep-rh-star' ).trigger( 'click' );
+		await flushPromises();
+		await w.find( '.keep-rh-box a' ).trigger( 'click' );
+		expect( useSignInStore().asking ).toEqual( { why: 'keep' } );
+		useAccountStore().name = 'SkymanJenkins';
+		await flushPromises();
+		expect( w.find( 'form' ).exists() ).toBe( true );
+		expect( useSignInStore().asking ).toBe( null );
 	} );
 
 	it( 'keeps it as them, posted unless they say not, and says where it went', async () => {

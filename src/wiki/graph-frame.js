@@ -99,6 +99,9 @@ const dial = ( n ) => ( Number.isInteger( n ) && n >= 1 && n <= 5 ? n : 0 );
 export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false, rate = null } = {} ) {
 	return {
 		rabbithole: 'walk',
+		// This shell signs a listener in over the graph (SignIn.vue): a way to the wiki's sign-in page in the graph
+		// asks for that ({connectome: true, signin: true}) and nobody leaves the song (Justin, 27 Dec 2026, 20:22Z).
+		signin: true,
 		hops: hops.map( ( h ) => ( {
 			cid: h.cid,
 			song: h.song,
