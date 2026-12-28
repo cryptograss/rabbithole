@@ -29,6 +29,7 @@
 import { reactive, computed, markRaw, toRaw } from 'vue';
 
 import webampClass from './webamp-global.js';
+import { mainWindowStays } from './main-window.js';
 import { webAudioBypassed } from './web-audio.js';
 import { followVolume } from './ios-web-audio.js';
 import * as timeline from './timeline.js';
@@ -198,6 +199,7 @@ export class WebampPlayer {
 				initialTracks: [ this._webampTrack( this.state.song ) ],
 				enableHotkeys: true,
 				volume: this.state.volume,
+				__customMiddlewares: [ mainWindowStays( () => this.onPutAway && this.onPutAway() ) ],
 			} ) );
 			await this.webamp.renderWhenReady( container );
 		} catch ( err ) {
@@ -254,7 +256,6 @@ export class WebampPlayer {
 			}
 		}
 
-		this.webamp.onWillClose( () => this.destroy() );
 		this._watchAudio();
 		this._unsubscribe = this.webamp.store.subscribe( () => this._onStoreChange() );
 		this._onStoreChange();
@@ -746,14 +747,4 @@ export class WebampPlayer {
 
 	/** Kept for the editor; the cards already follow the data. */
 	updateEnsembleDisplay() {}
-
-	destroy() {
-		if ( this._unsubscribe ) {
-			this._unsubscribe();
-			this._unsubscribe = null;
-		}
-		clearTimeout( this._wake );
-		this._wake = null;
-		this._timeUpdateCallback = null;
-	}
 }

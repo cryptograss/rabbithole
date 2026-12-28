@@ -13,6 +13,7 @@ import { setActivePinia, createPinia } from 'pinia';
 
 import { useSongStore } from '../../src/stores/song.js';
 import { usePlayerStore } from '../../src/stores/player.js';
+import { useLayoutStore } from '../../src/stores/layout.js';
 import WebampDock from '../../src/components/WebampDock.vue';
 
 const SONG = { title: 'Swords to Ploughshares', audioFile: 'swords.ogg', ensemble: {}, timeline: { 0: { part: 'intro' } } };
@@ -72,4 +73,23 @@ describe( 'a song the browser holds for a press', () => {
 		expect( wrapper.find( 'button.player-press' ).exists() ).toBe( false );
 		wrapper.unmount();
 	} );
+} );
+
+describe( 'Webamp\'s x', () => {
+	for ( const [ status, pauses ] of [ [ 'PLAYING', 1 ], [ 'PAUSED', 0 ] ] ) {
+		it( `folds the drawer, and leaves the song paused: ${ status }`, async () => {
+			setActivePinia( createPinia() );
+			delete window.Webamp;
+			useSongStore().initial = SONG;
+			const wrapper = mount( WebampDock );
+			await flushPromises();
+			const model = usePlayerStore().model, layout = useLayoutStore();
+			model.state.status = status;
+			model.pause = vi.fn();
+			model.onPutAway();
+			expect( model.pause ).toHaveBeenCalledTimes( pauses );
+			expect( layout.isBar ? layout.collapsed : layout.minimized ).toBe( true );
+			wrapper.unmount();
+		} );
+	}
 } );

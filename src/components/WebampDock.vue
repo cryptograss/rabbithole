@@ -45,6 +45,14 @@ async function build() {
 	// graph at once (App.vue watches layout.backToTrack) rather than to whoever
 	// is taking a solo. A track the graph does not hold gets the song's page.
 	model.onTitle = () => useLayoutStore().toTheTrack();
+	// Webamp's x puts the player away: the song pauses where it is, and the drawer folds. The grip opens it again,
+	// and the folded strip has a play button of its own.
+	model.onPutAway = () => {
+		if ( model.isPlaying() ) {
+			model.pause();                       // Webamp's pause starts a song that is already paused
+		}
+		useLayoutStore().foldDock();
+	};
 	await model.mount( box.value );
 }
 
