@@ -14,11 +14,10 @@ import { mount, flushPromises } from '@vue/test-utils';
 vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => ( { stopTraversing: vi.fn() } ) } ) );
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => ( { openGraph: vi.fn() } ) } ) );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => ( { current: null } ) } ) );
-vi.mock( '../../src/wiki/archive.js', () => ( { baconGraph: async () => ( {} ), settleArchive: async ( n ) => n } ) );
+vi.mock( '../../src/wiki/archive.js', () => ( { settleArchive: async ( n ) => n } ) );
 vi.mock( '../../src/wiki/queue.js', () => ( { playWay: vi.fn( async () => ( { menu: 'x', queued: 0 } ) ), queueTrail: vi.fn(), trailToTrack: vi.fn() } ) );
 vi.mock( '../../src/wiki/search.js', () => ( {
-	songIndex: async () => ( {} ),
-	prepare: vi.fn(),
+	searchFiles: async () => ( { graph: {}, index: {} } ),
 	seek: ( typed ) => {
 		const picker = { kind: 'picker', title: 'Samson Grisman', key: 'Samson Grisman' };
 		const tape = { kind: 'show', title: 'Sam Bush Live at Town Park on 2019-06-22', by: 'Sam Bush', date: '2019-06-22',

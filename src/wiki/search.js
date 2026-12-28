@@ -39,7 +39,7 @@
  * file, for as long as one file can hold the songs.
  */
 
-import { songIndex, titleKey } from './archive.js';
+import { baconGraph, songIndex, titleKey } from './archive.js';
 
 export { songIndex };
 
@@ -495,4 +495,44 @@ export function prepare( { graph = null, index = null } = {} ) {
 /** seek's rows alone. Pure. */
 export function find( typed, data = {}, limit = 40 ) {
 	return seek( typed, data, limit ).rows;
+}
+
+let filesAsked = null;
+
+/**
+ * The two files seek looks through, read once and made ready, for whichever box asks first: the bar's
+ * (BarSearch.vue) or the two on the graph's front page (answerGraph). Asked again where one of them did not come.
+ *
+ * @return {Promise<{graph: ?Object, index: ?Object}>}
+ */
+export function searchFiles() {
+	if ( ! filesAsked ) {
+		filesAsked = Promise.all( [ baconGraph(), songIndex() ] ).then( ( [ graph, index ] ) => {
+			if ( ! graph || ! index ) {
+				filesAsked = null;
+			}
+			prepare( { graph, index } );
+			return { graph, index };
+		} );
+	}
+	return filesAsked;
+}
+
+/** What a graph's word asks to have looked for, or null where the word is anything else. Pure. */
+export function seekAsked( d ) {
+	return d && typeof d === 'object' && d.connectome === true && typeof d.seek === 'string' ? { typed: d.seek.slice( 0, 200 ), id: d.id } : null;
+}
+
+/**
+ * What the graph's front page is told when one of its boxes asks (Justin, #connectome, 28 Dec 2026, 12:57Z: "'sam
+ * bush telluride' still not working for me"): what this box in the bar would answer to the same words. The graph's
+ * boxes knew a thing only by its whole name, and there is one way of finding here, not two. Asked with no words,
+ * it reads the files and answers with nothing, which tells the graph that this player answers at all.
+ *
+ * @param {{typed: string, id: *}} asked seekAsked's.
+ * @return {Promise<Object>} The message.
+ */
+export async function answerGraph( asked ) {
+	const files = await searchFiles();
+	return { rabbithole: 'found', id: asked.id, typed: asked.typed, ...seek( asked.typed, files ) };
 }

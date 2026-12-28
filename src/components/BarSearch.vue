@@ -29,8 +29,8 @@
  * played from here, for the listening: that is what he was after.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { baconGraph, settleArchive } from '../wiki/archive.js';
-import { prepare, seek, songIndex } from '../wiki/search.js';
+import { settleArchive } from '../wiki/archive.js';
+import { searchFiles, seek } from '../wiki/search.js';
 import { playWay, queueTrail, trailToTrack } from '../wiki/queue.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { usePaneStore } from '../stores/pane.js';
@@ -60,10 +60,8 @@ async function load() {
 	}
 	loading.value = true;
 	try {
-		const [ graph, index ] = await Promise.all( [ baconGraph(), songIndex() ] );
 		// Read through before the first word is typed, not on it.
-		prepare( { graph, index } );
-		data.value = { graph, index };
+		data.value = await searchFiles();
 	} finally {
 		loading.value = false;
 	}
