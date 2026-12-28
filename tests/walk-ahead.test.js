@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { computed, reactive, nextTick } from 'vue';
-import { aheadOf, AHEAD_CAP, useWalkStore } from '../src/stores/walk.js';
+import { aheadOf, AHEAD_CAP, LEAD_S, leadLeft, useWalkStore } from '../src/stores/walk.js';
 import { usePlayerStore } from '../src/stores/player.js';
 import { walkMessage } from '../src/wiki/graph-frame.js';
 
@@ -47,6 +47,28 @@ describe( 'aheadOf', () => {
 	it( 'skips what has no recording, and stops at the cap', () => {
 		const many = Array.from( { length: AHEAD_CAP + 5 }, ( _, i ) => song( 'Q' + i, 'S' + i ) );
 		expect( aheadOf( [ null, { title: 'no cid' }, ...many ], () => null ) ).toHaveLength( AHEAD_CAP );
+	} );
+} );
+
+describe( 'the way ahead, as a song ends', () => {
+	it( 'says a quest\'s or a chase\'s own pick, and no other', () => {
+		const got = aheadOf( [ song( 'Qb', 'Silver 44' ), song( 'Qc', 'Elk' ) ], ( cid ) => ( cid === 'Qb' ? { name: 'Harry Clark', why: 'quest' } : { why: 'next' } ), 'Qb' );
+		expect( got[ 0 ].own ).toBe( true );
+		expect( 'own' in got[ 1 ] ).toBe( false );
+		expect( aheadOf( [ song( 'Qb', 'Silver 44' ) ], () => null )[ 0 ].own ).toBeUndefined();
+		expect( walkMessage( { ahead: got } ).ahead.map( ( a ) => a.own ) ).toEqual( [ true, undefined ] );
+	} );
+	it( 'counts the last ten seconds, and nothing of a song whose length is not known', () => {
+		expect( leadLeft( 100, 179 ) ).toBe( null );
+		expect( leadLeft( 169, 179 ) ).toBe( 10 );
+		expect( leadLeft( 175.5, 179 ) ).toBe( 3.5 );
+		expect( leadLeft( 180, 179 ) ).toBe( 0 );
+		expect( leadLeft( 5, 0 ) ).toBe( null );
+		expect( leadLeft( NaN, 179 ) ).toBe( null );
+		expect( LEAD_S ).toBe( 10 );
+		expect( walkMessage( { lead: 3.46 } ).lead ).toBe( 3.5 );
+		expect( walkMessage( {} ).lead ).toBe( null );
+		expect( walkMessage( { lead: -1 } ).lead ).toBe( null );
 	} );
 } );
 

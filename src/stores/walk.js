@@ -248,6 +248,27 @@ export function followedVia( via ) {
 	return { name: via.name.trim().slice( 0, 200 ), instrument: typeof via.instrument === 'string' && via.instrument ? via.instrument.slice( 0, 100 ) : null };
 }
 
+/** How long before a song ends the way ahead comes up on the graphs, in seconds (Justin, 28 Dec 2026: "the last 10 seconds of the song"). */
+export const LEAD_S = 10;
+
+/**
+ * How much of the song on now is left, once that is LEAD_S or less: what a graph draws the way ahead by. Null before
+ * then, and for a song whose length the player does not know (a stream; the first moments of a load): a graph draws
+ * the way ahead quickly when such a song changes, as it does when next is pressed. Pure.
+ *
+ * @param {number} time Seconds played.
+ * @param {number} duration The song's length in seconds, 0 where it is not known.
+ * @param {number} [lead] How many seconds before the end it starts.
+ * @return {?number} Seconds left, or null.
+ */
+export function leadLeft( time, duration, lead = LEAD_S ) {
+	if ( ! ( duration > 0 ) || ! ( time >= 0 ) ) {
+		return null;
+	}
+	const left = duration - time;
+	return left <= lead ? Math.max( 0, left ) : null;
+}
+
 /** The most of the queue a walk's drawing is told of: a record played whole is a dozen, a long playlist more. */
 export const AHEAD_CAP = 40;
 
@@ -265,9 +286,13 @@ export const AHEAD_CAP = 40;
  *
  * @param {Array<Object>} upNext The player's queue: songs, each with its `_trackCid` and `title`.
  * @param {function(string): ?Object} markOf What the walk was told of a recording (mark), or null.
- * @return {Array<Object>} [{ cid, song, via: {name, instrument} | null, why }], at most AHEAD_CAP.
+ * @param {?string} [ours] The recording the rabbithole lined up on its own account (stores/picker.js `ours`): a
+ *   quest's or a chase's next song. It is said `own`, and a graph draws the way to it only as the song on now ends
+ *   (Justin, #connectome, 28 Dec 2026, 00:44Z: "If I'm just questing or chasing, I'd like to see the path ahead of me
+ *   animate and come to life for the last 10 seconds of the song"); a playlist's songs are ahead all along.
+ * @return {Array<Object>} [{ cid, song, via: {name, instrument} | null, why, own? }], at most AHEAD_CAP.
  */
-export function aheadOf( upNext, markOf ) {
+export function aheadOf( upNext, markOf, ours = null ) {
 	const out = [];
 	for ( const s of upNext || [] ) {
 		const cid = s && s._trackCid;
@@ -280,7 +305,8 @@ export function aheadOf( upNext, markOf ) {
 		}
 		const via = followedVia( m );
 		out.push( { cid, song: typeof s.title === 'string' && s.title ? s.title : null, via,
-			why: m && typeof m.why === 'string' && m.why ? m.why : ( via ? 'followed' : null ) } );
+			why: m && typeof m.why === 'string' && m.why ? m.why : ( via ? 'followed' : null ),
+			...( ours && cid === ours ? { own: true } : {} ) } );
 		if ( out.length >= AHEAD_CAP ) {
 			break;
 		}

@@ -96,7 +96,7 @@ const dial = ( n ) => ( Number.isInteger( n ) && n >= 1 && n <= 5 ? n : 0 );
  * @param {Object} state
  * @return {Object} The message.
  */
-export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false, rate = null } = {} ) {
+export function walkMessage( { hops = [], ahead = [], lead = null, chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false, rate = null } = {} ) {
 	return {
 		rabbithole: 'walk',
 		// This shell signs a listener in over the graph (SignIn.vue): a way to the wiki's sign-in page in the graph
@@ -116,7 +116,13 @@ export function walkMessage( { hops = [], ahead = [], chasing = null, chaseMode 
 			song: a.song || null,
 			via: a.via ? { name: a.via.name, instrument: a.via.instrument || null } : null,
 			why: a.why || null,
+			// the rabbithole's own pick, a quest's or a chase's: drawn only as the song on now ends (walk.js aheadOf)
+			...( a.own === true ? { own: true } : {} ),
 		} ) ),
+		// How many seconds of the song on now are left, in its last ten (walk.js leadLeft); null before then. The graph
+		// draws the way to a quest's or a chase's next song over those seconds (Justin, #connectome, 28 Dec 2026,
+		// 00:44Z: "animate and come to life for the last 10 seconds of the song").
+		lead: typeof lead === 'number' && lead >= 0 ? Math.round( lead * 10 ) / 10 : null,
 		chasing,
 		chaseMode,
 		now,
