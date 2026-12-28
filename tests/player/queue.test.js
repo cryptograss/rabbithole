@@ -60,7 +60,6 @@ function fakeWebamp() {
 			},
 		},
 		getMediaStatus: () => state.media.status,
-		onWillClose() {},
 	};
 }
 

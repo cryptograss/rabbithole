@@ -50,7 +50,6 @@ function fakeWebamp( initial = {} ) {
 			calls.push( [ 'appendTracks', tracks ] );
 			set( { tracks: { ...state.tracks, [ id ]: { url: tracks[ 0 ].url } }, playlist: { ...state.playlist, trackOrder: [ ...state.playlist.trackOrder, id ] } } );
 		},
-		onWillClose: () => {},
 	};
 }
 
