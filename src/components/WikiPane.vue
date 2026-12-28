@@ -29,6 +29,7 @@ import { useSignInStore } from '../stores/signin.js';
 import { rateWord } from '../ratings.js';
 import { wikiPath } from '../wiki/urls.js';
 import { signInAsked } from '../wiki/signin.js';
+import { answerGraph, seekAsked } from '../wiki/search.js';
 import { adoptPaneStyles } from '../wiki/pane-styles.js';
 import { night } from '../night.js';
 import { askOrPlay, interrupts, listenRequest, openTrack, playTrackInDock, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
@@ -211,6 +212,14 @@ function onGraphMessage( e ) {
 	}
 	if ( e.data && e.data.connectome === true && ( e.data.missing || e.data.moved ) ) {
 		heardFromTraverse( e.data );
+		return;
+	}
+	// A box on the graph's front page, typed in: answered as the bar's own box is (wiki/search.js answerGraph).
+	const sought = seekAsked( e.data );
+	if ( sought ) {
+		const back = e.source;
+		answerGraph( sought ).then( ( word ) => back.postMessage( JSON.parse( JSON.stringify( word ) ), window.location.origin ) )
+			.catch( ( err ) => console.warn( 'Could not look that up for the graph:', err ) );
 		return;
 	}
 	// The dials under the song's name in the graph (ratings.js rateWord): a dot pressed there is a dot pressed under

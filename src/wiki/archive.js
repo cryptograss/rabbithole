@@ -309,6 +309,11 @@ export function baconGraph() {
 		graphAsked = fetch( '/assets/connectome/graph.json' )
 			.then( ( r ) => ( r.ok ? r.json() : null ) )
 			.catch( () => null );
+		graphAsked.then( ( graph ) => {
+			if ( ! graph ) {
+				graphAsked = null;                              // asked again next time, as songIndex is
+			}
+		} );
 	}
 	return graphAsked;
 }

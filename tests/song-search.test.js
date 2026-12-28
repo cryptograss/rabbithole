@@ -6,8 +6,8 @@
  * graph and the index here are made up, in the shapes graph.json and
  * songs-index.json have.
  */
-import { describe, expect, it } from 'vitest';
-import { dayWords, find, nearest, score, seek, words } from '../src/wiki/search.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { answerGraph, dayWords, find, nearest, score, seek, seekAsked, words } from '../src/wiki/search.js';
 
 const graph = {
 	people: [ [ 'Todd Sheaffer', 0, '' ], [ 'Allen Cooke', 1, 'dobro' ], [ 'Samson Grisman', 1, 'bass' ] ],
@@ -195,5 +195,35 @@ describe( 'words that land on different parts of a thing', () => {
 		const got = seek( 'sam', data, 1 );
 		expect( got.rows.map( ( r ) => r.title ) ).toEqual( [ 'Sam Bush' ] );
 		expect( got.total ).toBeGreaterThan( 1 );
+	} );
+} );
+
+/*
+ * The two boxes on the graph's front page ask here, and are told what the bar's own box would say (Justin,
+ * #connectome, 28 Dec 2026, 12:57Z: "'sam bush telluride' still not working for me").
+ */
+describe( 'the graph asks', () => {
+	afterEach( () => vi.unstubAllGlobals() );
+
+	it( 'with words to look for, or with none yet; any other word is not an ask', () => {
+		expect( seekAsked( { connectome: true, seek: 'sam bush telluride', id: 3 } ) ).toEqual( { typed: 'sam bush telluride', id: 3 } );
+		expect( seekAsked( { connectome: true, seek: '', id: 1 } ) ).toEqual( { typed: '', id: 1 } );
+		expect( seekAsked( { seek: 'x', id: 1 } ) ).toBe( null );
+		expect( seekAsked( { connectome: true, play: 'QmX' } ) ).toBe( null );
+		expect( seekAsked( null ) ).toBe( null );
+	} );
+
+	it( 'and hears what the bar would answer, by the same ask\'s number; the files are read once, and again only if they did not come', async () => {
+		let up = false;
+		const asked = vi.fn( async ( url ) => ( { ok: up, json: async () => ( /songs-index/.test( url ) ? index : graph ) } ) );
+		vi.stubGlobal( 'fetch', asked );
+		expect( ( await answerGraph( { typed: 'terrapin sheaffer', id: 1 } ) ).rows ).toEqual( [] );
+		up = true;
+		const heard = await answerGraph( { typed: 'terrapin sheaffer', id: 2 } );
+		expect( heard ).toEqual( { rabbithole: 'found', id: 2, typed: 'terrapin sheaffer', ...seek( 'terrapin sheaffer', { graph, index } ) } );
+		expect( heard.rows[ 0 ] ).toMatchObject( { kind: 'song', title: 'Terrapin Station', by: 'Todd Sheaffer' } );
+		const reads = asked.mock.calls.length;
+		await answerGraph( { typed: 'loser', id: 3 } );
+		expect( asked.mock.calls.length ).toBe( reads );
 	} );
 } );
