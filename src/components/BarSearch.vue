@@ -18,10 +18,19 @@
  * Their top line says what it is, from the moment the box opens (Justin,
  * #connectome, 16 Dec 2026, 19:24Z: "Let's put '❗search is early-alpha;
  * expect breakage' in the bacon search dialogue at the top.").
+ *
+ * The words typed may be of anything a thing is: a festival and a year, a
+ * song and who played it (Justin, #connectome, 28 Dec 2026, 03:19Z: "my
+ * inclination was to search '<name of festival I know she played at>
+ * <year>', and that returned no results"; wiki/search.js seek). So the
+ * answers say how they were read where it was not as typed: a word taken
+ * for another, and, where nothing has every word, that these are the
+ * closest, each with the words it lacks. A show that is a tape can be
+ * played from here, for the listening: that is what he was after.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { baconGraph, settleArchive } from '../wiki/archive.js';
-import { find, songIndex } from '../wiki/search.js';
+import { prepare, seek, songIndex } from '../wiki/search.js';
 import { playWay, queueTrail, trailToTrack } from '../wiki/queue.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { usePaneStore } from '../stores/pane.js';
@@ -39,7 +48,10 @@ const said = ref( {} );
 const box = ref( null );
 const input = ref( null );
 
-const results = computed( () => ( data.value ? find( typed.value, data.value ) : [] ) );
+const NOTHING = { rows: [], total: 0, closest: false, read: [] };
+const found = computed( () => ( data.value ? seek( typed.value, data.value ) : NOTHING ) );
+const results = computed( () => found.value.rows );
+const more = computed( () => found.value.total - results.value.length );
 const playing = computed( () => !! songs.current );
 
 async function load() {
@@ -49,6 +61,8 @@ async function load() {
 	loading.value = true;
 	try {
 		const [ graph, index ] = await Promise.all( [ baconGraph(), songIndex() ] );
+		// Read through before the first word is typed, not on it.
+		prepare( { graph, index } );
 		data.value = { graph, index };
 	} finally {
 		loading.value = false;
@@ -66,7 +80,7 @@ function close() {
 	said.value = {};
 }
 
-const keyOf = ( r, i ) => r.kind + '|' + i + '|' + ( r.play || r.key || r.title );
+const keyOf = ( r, i ) => r.kind + '|' + i + '|' + ( r.play || r.key || r.tape || r.title );
 
 function sayFor( key ) {
 	return ( message ) => {
@@ -78,6 +92,17 @@ function sayFor( key ) {
 async function play( r, key ) {
 	sayFor( key )( 'starting…' );
 	const done = await playWay( [ { play: r.play, song: r.song } ] );
+	if ( done ) {
+		close();
+	} else {
+		sayFor( key )( 'that one would not play' );
+	}
+}
+
+/** A show that is a tape, for the listening: its menu -- the full show, or a song of it (queue.js playWay, ShowMenu.vue). */
+async function playShow( r, key ) {
+	sayFor( key )( 'reading the tape…' );
+	const done = await playWay( [ { play: r.tape, whole: true } ], { why: 'show' } );
 	if ( done ) {
 		close();
 	} else {
@@ -117,7 +142,7 @@ function go( r ) {
 function onEnter() {
 	const r = results.value[ 0 ];
 	if ( r ) {
-		( r.kind === 'song' ? play( r, keyOf( r, 0 ) ) : go( r ) );
+		( r.kind === 'song' ? play( r, keyOf( r, 0 ) ) : r.key || r.kind === 'picker' ? go( r ) : playShow( r, keyOf( r, 0 ) ) );
 	}
 }
 
@@ -134,8 +159,15 @@ function lineOf( r ) {
 	if ( r.kind === 'picker' ) {
 		return '';
 	}
-	return [ r.by, r.date, r.place ].filter( Boolean ).join( ' · ' );
+	return [ r.by, r.date, r.place, r.with && 'with ' + r.with.join( ', ' ) ].filter( Boolean ).join( ' · ' );
 }
+/** Where nothing has every word and every answer lacks the same ones, they are said once, over the answers, not on each. */
+const lacking = computed( () => {
+	const first = found.value.closest && results.value.length ? ( results.value[ 0 ].miss || [] ).join( ', ' ) : '';
+	return first && results.value.every( ( r ) => ( r.miss || [] ).join( ', ' ) === first ) ? first : '';
+} );
+/** What was taken for what: “strngs” read as “strings”. */
+const readAs = computed( () => found.value.read.map( ( [ typedWord, known ] ) => '“' + typedWord + '” read as “' + known + '”' ).join( ', ' ) );
 </script>
 
 <template>
@@ -145,18 +177,22 @@ function lineOf( r ) {
 			<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="6.5" cy="6.5" r="4.5" /><path d="M10 10l4.5 4.5" /></svg>
 			<span class="rh-search-word">Search</span>
 		</button>
-		<input v-else ref="input" v-model="typed" class="rh-search-input" type="search" placeholder="A song, picker, show…"
+		<input v-else ref="input" v-model="typed" class="rh-search-input" type="search" placeholder="Song, picker, festival, year…"
 			aria-label="Search songs, pickers, shows and records" autocomplete="off" spellcheck="false"
 			@keydown.enter.prevent="onEnter">
 		<div v-if="open" class="rh-search-results" role="listbox">
 			<p class="rh-search-alpha">❗search is early-alpha; expect breakage</p>
 			<p v-if="typed.trim() && loading" class="rh-search-note">reading the songs…</p>
 			<p v-else-if="typed.trim() && ! results.length" class="rh-search-note">Nothing by that name in the bacon graphs.</p>
+			<p v-if="results.length && readAs" class="rh-search-note rh-search-read">{{ readAs }}</p>
+			<p v-if="results.length && found.closest" class="rh-search-note rh-search-closest">{{
+				lacking ? 'Nothing has every word. These are without ' + lacking + ':' : 'Nothing has every word. The closest:' }}</p>
 			<div v-for="( r, i ) in results" :key="keyOf( r, i )" class="rh-search-row" :class="'k-' + r.kind" role="option">
 				<span class="rh-search-kind">{{ KIND[ r.kind ] }}</span>
 				<span class="rh-search-what">
 					<span class="rh-search-title">{{ r.title }}</span>
 					<span v-if="lineOf( r )" class="rh-search-line">{{ lineOf( r ) }}</span>
+					<span v-if="! lacking && r.miss && r.miss.length" class="rh-search-miss">without {{ r.miss.join( ', ' ) }}</span>
 					<span v-if="said[ keyOf( r, i ) ]" class="rh-search-said">{{ said[ keyOf( r, i ) ] }}</span>
 				</span>
 				<span class="rh-search-acts">
@@ -166,9 +202,15 @@ function lineOf( r ) {
 							title="Chase to here: a rabbithole from what is playing to this song, by the pickers between"
 							@click="chase( r, keyOf( r, i ) )">Chase to here</button>
 					</template>
-					<button v-else type="button" class="rh-search-act" title="Its bacon graph, in the pane" @click="go( r )">Graph</button>
+					<template v-else>
+						<button v-if="r.tape" type="button" class="rh-search-act play" title="Play the show, or a song of it"
+							@click="playShow( r, keyOf( r, i ) )">▶ Play</button>
+						<button v-if="r.key || r.kind === 'picker'" type="button" class="rh-search-act" title="Its bacon graph, in the pane"
+							@click="go( r )">Graph</button>
+					</template>
 				</span>
 			</div>
+			<p v-if="more > 0" class="rh-search-note rh-search-more">and {{ more }} more: another word narrows it</p>
 		</div>
 	</div>
 </template>
@@ -183,9 +225,12 @@ function lineOf( r ) {
 }
 .rh-search-btn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .rh-search-btn { gap: 5px; }
+/* It gives where the bar is short of room: on a phone it stood 16px past the window's edge, and the page went
+   that much wider than the phone while the box was open. */
 .rh-search-input {
 	width: 15rem;
 	max-width: 46vw;
+	min-width: 5rem;
 	height: 24px;
 	box-sizing: border-box;
 	padding: 0 8px;
@@ -231,6 +276,9 @@ function lineOf( r ) {
 .rh-search-title { font-weight: 600; overflow-wrap: anywhere; }
 .rh-search-line, .rh-search-said { font-size: 11.5px; color: #6b4f3a; overflow-wrap: anywhere; }
 .rh-search-said { color: #2f5d8c; }
+.rh-search-miss { font-size: 11.5px; color: #8a4a12; }
+.rh-search-read, .rh-search-closest { padding: 6px 12px; border-bottom: 1px solid #efe6da; font-size: 12px; }
+.rh-search-more { border-top: 1px solid #efe6da; font-size: 12px; }
 .rh-search-acts { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
 .rh-search-act {
 	padding: 3px 8px;
@@ -250,6 +298,9 @@ function lineOf( r ) {
 .rh-night .rh-search-row { border-top-color: #2e2721; }
 .rh-night .rh-search-line, .rh-night .rh-search-note, .rh-night .rh-search-kind { color: #b9a58f; }
 .rh-night .rh-search-said { color: #8fb4dc; }
+.rh-night .rh-search-miss { color: #e0a868; }
+.rh-night .rh-search-read, .rh-night .rh-search-closest { border-bottom-color: #2e2721; }
+.rh-night .rh-search-more { border-top-color: #2e2721; }
 .rh-night .rh-search-alpha { background: #2a2117; color: #e6c28f; border-bottom-color: #2e2721; }
 .rh-night .rh-search-act { background: #2a241f; color: #eadfce; border-color: #5a4a3c; }
 .rh-night .rh-search-act.play { color: #9fd3a8; border-color: #4a7c59; }
