@@ -22,7 +22,7 @@ import { useLayoutStore } from '../stores/layout.js';
 import { usePickerStore } from '../stores/picker.js';
 import { useListenStore } from '../stores/listen.js';
 import { usePlayerStore } from '../stores/player.js';
-import { useWalkStore, drawerDoes } from '../stores/walk.js';
+import { useWalkStore, drawerDoes, aheadOf, leadLeft } from '../stores/walk.js';
 import { useSongStore } from '../stores/song.js';
 import { useRatingsStore } from '../stores/ratings.js';
 import { useSignInStore } from '../stores/signin.js';
@@ -130,6 +130,10 @@ function tellGraphs() {
 	}
 	const message = walkMessage( {
 		hops: walk.hops,
+		// what is queued after the song on now, and how much of that song is left in its last seconds: the graph draws
+		// the rabbithole's path through the song, behind and ahead (Justin, #connectome, 28 Dec 2026, 00:44Z)
+		ahead: aheadOf( player.upNext, walk.markOf, picker.ours ),
+		lead: leadLeft( player.time, player.duration ),
 		chasing: picker.following || null,
 		chaseMode: picker.mode || null,
 		now: ( player.song && player.song._trackCid ) || null,
@@ -422,6 +426,8 @@ watch( () => JSON.stringify( fxNow.value ), () => nextTick( tellFx ) );
 watch(
 	() => [ view.value, walk.hops, picker.following, picker.mode,
 		player.song && player.song._trackCid, player.playing, night.value, walk.at, layout.traverse,
+		// the queue, and the song's last seconds by the second: the path ahead on the graph
+		aheadOf( player.upNext, walk.markOf, picker.ours ), Math.ceil( leadLeft( player.time, player.duration ) ?? -1 ),
 		// and what the listener has said of the song on now: the graph's dials are drawn from it
 		ratings.forGraph( player.song ) ],
 	() => nextTick( tellGraphs ),
