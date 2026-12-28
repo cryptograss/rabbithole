@@ -28,6 +28,15 @@
  * of them answers, each saying which it lacks: the words are never simply
  * "or", so one more word narrows what is found and never widens it. A word
  * nothing begins with is read as the known word nearest it, and said so.
+ *
+ * Where that comes from (his "what's the best in class for this problem
+ * right now?"): every word first, and fewer only when nothing has them all,
+ * is what Meilisearch does by default (matchingStrategy `last`) and
+ * Typesense (drop_tokens_threshold 1); Algolia has it as a setting
+ * (removeWordsIfNoResults), off unless asked for. All three read a mistyped
+ * word as its neighbour, and take only the beginning of the last word. Each
+ * is a server; this is their way of matching, done in the browser over one
+ * file, for as long as one file can hold the songs.
  */
 
 import { songIndex, titleKey } from './archive.js';
