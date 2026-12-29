@@ -52,8 +52,9 @@ describe( 'the page', () => {
 } );
 
 describe( 'what can be rated', () => {
-	it( 'is a recording or one song of a tape', () => {
-		expect( [ AUGUST, DREAM, 'archive.org/travelinmccourys2026-07-03', 'draft:x', null ].map( rateable ) ).toEqual( [ true, true, false, false, false ] );
+	it( 'is one song of a show\'s tape, and no studio recording', () => {
+		expect( [ AUGUST, DREAM, 'archive.org/travelinmccourys2026-07-03', 'draft:x', null ].map( rateable ) ).toEqual( [ false, true, false, false, false ] );
+		expect( rateable( 'archive.org/78_gone-home_lester-flatt-earl-scruggs_gbia3025594b/GONE HOME.flac' ) ).toBe( false );
 	} );
 } );
 

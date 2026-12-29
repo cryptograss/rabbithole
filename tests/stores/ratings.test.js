@@ -8,8 +8,8 @@ import { readRatings, writeRatings } from '../../src/ratings.js';
 import { SAVE_AFTER, useRatingsStore } from '../../src/stores/ratings.js';
 import { useAccountStore } from '../../src/stores/account.js';
 
-const AUGUST = 'QmS3QEZFa1c7S3QEZFa1c7S3QEZFa1c7S3QEZFa1c7S3QE';
-const JIG = 'QmJ1gEZFa1c7S3QEZFa1c7S3QEZFa1c7S3QEZFa1c7S3QE';
+const AUGUST = 'archive.org/travelinmccourys2026-07-03.mc950/tm2026-07-03t-04';   // songs of a tape: a studio recording has no dials
+const JIG = 'archive.org/travelinmccourys2026-07-03.mc950/tm2026-07-03t-09';
 const song = ( track, title ) => ( { track, title, by: 'A band' } );
 
 /** A wiki of one page, with revisions, a session and edit conflicts. */

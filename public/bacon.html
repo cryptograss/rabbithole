@@ -52,6 +52,12 @@
   and a tape that map has nothing on keep the show's card. The map comes of the same deploy as the longer rows, so
   it is asked for only where the row is one.
 
+  A link that plays as it opens (?track=…&play=1) says what will (Justin, #connectome, 29 Dec 2026, 04:15Z: "it'll
+  be very helpful for the social card to say what song is about to play"). A studio cut's track is the start of its
+  cid, which the same map names: t:<its first 12 letters, or 16 of a bafy…: src/cid.js>, [ "song", its name, whose ]; a tape's song is read as
+  above. A kept graph has no name of its own, so the song is its title and lends it a picture; every other link keeps
+  its title and says the song first in the line under it. A song neither map names leaves the card as it was.
+
   Every word that comes from the address is cut to a length and escaped (html) before it is written.
 */ -}}
 {{- $path := .OriginalReq.URL.Path -}}
@@ -65,6 +71,42 @@
 {{- $track := $q.Get "track" | trunc 300 -}}
 {{- $m2 := $q.Get "m2" | trunc 120 -}}
 {{- $s2 := $q.Get "s2" | trunc 80 -}}
+{{- $play := and $track ( eq ( $q.Get "play" ) "1" ) -}}
+{{- $map := dict -}}
+{{- if or $m $play -}}
+	{{- $map = httpInclude "/assets/connectome/card-titles.json" | fromJson -}}
+{{- end -}}
+{{- /* The song the link's track is, whose it is, the card it has, and (a tape's) the night it is off. */ -}}
+{{- $song := "" -}}
+{{- $by := "" -}}
+{{- $songs := "" -}}
+{{- $night := "" -}}
+{{- if regexMatch "^archive\\.org/[^/]+/." $track -}}
+	{{- $on := splitn "/" 3 $track -}}
+	{{- $tape := index $map ( printf "lma:%s" $on._1 ) -}}
+	{{- if and $tape ( gt ( len $tape ) 6 ) -}}
+		{{- $named := httpInclude "/assets/connectome/card-songs.json" | fromJson -}}
+		{{- if hasKey $named $on._1 -}}
+			{{- $song = index ( index $named $on._1 ) $on._2 | default "" -}}
+			{{- if not $song -}}
+				{{- $song = regexReplaceAll "^[0-9]+[ ._-]+" ( $on._2 | splitList "/" | last ) "" -}}
+				{{- if regexMatch "^\\S*[0-9]\\S*$" $song -}}{{- $song = "" -}}{{- end -}}
+			{{- end -}}
+		{{- end -}}
+		{{- if index $tape 5 -}}{{- $by = printf "%s (Live)" ( index $tape 5 ) -}}{{- end -}}
+		{{- $songs = printf "lma:%s" $on._1 -}}
+		{{- $night = index $tape 4 -}}
+	{{- end -}}
+{{- else if $track -}}
+	{{- $long := 12 -}}
+	{{- if hasPrefix "b" $track -}}{{- $long = 16 -}}{{- end -}}
+	{{- $cut := index $map ( printf "t:%s" ( trunc $long $track ) ) -}}
+	{{- if $cut -}}
+		{{- $song = index $cut 1 -}}
+		{{- $by = index $cut 2 -}}
+		{{- $songs = printf "s:%s" $song -}}
+	{{- end -}}
+{{- end -}}
 {{- $ends := list -}}
 {{- $of := "" -}}
 {{- if and $a $b -}}
@@ -85,7 +127,6 @@
 	{{- $ends = uniq $ends -}}
 	{{- $of = join " + " $ways -}}
 {{- else if and $m $m2 ( or ( ne $m $m2 ) ( ne $s $s2 ) ) -}}
-	{{- $map := httpInclude "/assets/connectome/card-titles.json" | fromJson -}}
 	{{- $one := index $map $m -}}
 	{{- $two := index $map $m2 -}}
 	{{- if and $one $two -}}
@@ -130,7 +171,6 @@
 	{{- $own = printf "page:%s" $pg -}}
 	{{- $alt = printf "The bacon graph of %s: the pickers, and a line between any two who have played together." $pg -}}
 {{- else if $m -}}
-	{{- $map := httpInclude "/assets/connectome/card-titles.json" | fromJson -}}
 	{{- $it := index $map $m -}}
 	{{- if $it -}}
 		{{- $title = printf "Bluegrass Bacon: %s" ( index $it 1 ) -}}
@@ -140,28 +180,15 @@
 		{{- end -}}
 		{{- if eq ( index $it 0 ) "show" -}}
 			{{- $say = printf "Who played at %s, and who they have played with." ( index $it 2 ) -}}
-			{{- if and ( gt ( len $it ) 6 ) ( regexMatch "^archive\\.org/[^/]+/." $track ) -}}
-				{{- $on := splitn "/" 3 $track -}}
-				{{- $tape := index $map ( printf "lma:%s" $on._1 ) -}}
-				{{- if and $tape ( gt ( len $tape ) 6 ) -}}
-					{{- if and ( index $it 5 ) ( eq ( index $tape 4 ) ( index $it 4 ) ) -}}
-						{{- $songs := httpInclude "/assets/connectome/card-songs.json" | fromJson -}}
-						{{- if hasKey $songs $on._1 -}}
-							{{- $song := index ( index $songs $on._1 ) $on._2 | default "" -}}
-							{{- if not $song -}}
-								{{- $song = regexReplaceAll "^[0-9]+[ ._-]+" ( $on._2 | splitList "/" | last ) "" -}}
-								{{- if regexMatch "^\\S*[0-9]\\S*$" $song -}}{{- $song = "" -}}{{- end -}}
-							{{- end -}}
-							{{- if $song -}}
-								{{- $who := printf "%s (Live)" ( index $it 5 ) -}}
-								{{- $title = printf "%s - %s" $song $who -}}
-								{{- $say = printf "%s - %s" $who $song -}}
-								{{- if index $it 6 -}}
-									{{- $say = printf "%s - %s" $say ( index $it 6 ) -}}
-								{{- end -}}
-							{{- end -}}
-						{{- end -}}
+			{{- if and $song ( gt ( len $it ) 6 ) -}}
+				{{- if and ( index $it 5 ) ( eq $night ( index $it 4 ) ) -}}
+					{{- $who := printf "%s (Live)" ( index $it 5 ) -}}
+					{{- $title = printf "%s - %s" $song $who -}}
+					{{- $say = printf "%s - %s" $who $song -}}
+					{{- if index $it 6 -}}
+						{{- $say = printf "%s - %s" $say ( index $it 6 ) -}}
 					{{- end -}}
+					{{- $play = false -}}
 				{{- end -}}
 			{{- end -}}
 		{{- else if eq ( index $it 0 ) "track" -}}
@@ -173,6 +200,19 @@
 {{- else if and (hasPrefix "/bacon/" $path) (ne $path "/bacon/") -}}
 	{{- $title = "Bluegrass Bacon: a graph kept as it was drawn" -}}
 	{{- $say = "Who played with whom, on which records and at which shows, with its sources as they stood the day it was kept." -}}
+	{{- if and $play $song -}}
+		{{- $title = $song -}}
+		{{- if $by -}}{{- $title = printf "%s - %s" $song $by -}}{{- end -}}
+		{{- $say = "Plays as it opens, over a bacon graph kept as it was drawn: who played with whom, on which records and at which shows." -}}
+		{{- $own = $songs -}}
+		{{- $alt = printf "The bacon graph of %s: the pickers, and a line between any two who have played together." $song -}}
+		{{- $play = false -}}
+	{{- end -}}
+{{- end -}}
+{{- if and $play $song -}}
+	{{- $plays := $song -}}
+	{{- if $by -}}{{- $plays = printf "%s by %s" $song $by -}}{{- end -}}
+	{{- $say = printf "%s plays as it opens. %s" $plays $say -}}
 {{- end -}}
 {{- $site := printf "%s://%s" (placeholder "http.request.scheme") (placeholder "http.request.hostport") -}}
 {{- $here := printf "%s%s" $site .OriginalReq.URL.RequestURI -}}

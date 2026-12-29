@@ -24,9 +24,19 @@ export const ratingsPage = ( user ) => `User:${ user }/Ratings`;
 /** The way to that page, as a link has it. */
 export const ratingsPath = ( user ) => '/wiki/' + encodeURIComponent( ratingsPage( user ).replace( / /g, '_' ) ).replace( /%2F/g, '/' ).replace( /%3A/g, ':' );
 
-/** A track that can be rated: a recording by its CID, or one song of a tape. Not a whole tape, nor a draft. */
-export function rateable( key ) {
+/** A track the ratings page may hold a word on: a recording by its CID, or one song of a tape. Not a whole tape, nor a draft. */
+function named( key ) {
 	return !! key && ( isArchiveTrack( key ) ? !! archiveParts( key ).file : CID_SHAPE.test( key ) );
+}
+
+/**
+ * A track the listener is asked about: one song of a show's tape. A studio recording has no dials (Justin, #connectome, 29
+ * Dec 2026, 04:18Z: "I don't think we need the ratings buttons for studio tracks - that's really only needed to sort
+ * through shows"), ours or a 78's side off archive.org. What was said of one before that stays on the listener's page
+ * and still counts when the rabbithole picks.
+ */
+export function rateable( key ) {
+	return named( key ) && isArchiveTrack( key ) && ! /^78_/.test( archiveParts( key ).item );
 }
 
 /**

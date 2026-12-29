@@ -120,13 +120,19 @@ function graphFrames() {
 	return shadow ? [ ...shadow.querySelectorAll( 'iframe' ) ].filter( ( frame ) => isGraphFrame( frame ) && ! frame.dataset.preview ) : [];
 }
 
+/** Which view each frame has been sent to: a frame is sent somewhere once, and again only when it loads (tellGraphs). */
+const sentTo = new WeakMap();
+
 function tellGraphs() {
 	// A frame that has not finished loading has no listener yet: it is
 	// told again when it has.
 	for ( const frame of graphFrames() ) {
 		if ( frame.dataset.rhListening !== 'yes' ) {
 			frame.dataset.rhListening = 'yes';
-			frame.addEventListener( 'load', () => tellGraphs() );
+			frame.addEventListener( 'load', () => {
+				sentTo.delete( frame );
+				tellGraphs();
+			} );
 		}
 	}
 	const message = walkMessage( {
@@ -149,17 +155,21 @@ function tellGraphs() {
 		steering: layout.traverse === 'off',
 	} );
 	// Where the pane's graph goes now: traverse mode's song or its soloist (pickipedia:blu/bacon-traverse), or a
-	// graph the reader opened from a page. Said again with everything else, and when the frame has loaded, so an
-	// ask made while it loads still lands; the frame, already there, does nothing.
+	// graph the reader opened from a page. Said once for each place it is sent, and again when the frame has loaded, so
+	// an ask made while it loads still lands. Never with the rest of the news: a graph the reader has just moved was
+	// told the old place again by the clock's next tick, before its word that it had moved was heard here, and went
+	// straight back to the song on now (Justin, #connectome, 29 Dec 2026, 04:03Z: "I can't click the previous or
+	// next tracks in the bacon graph").
 	const go = view.value.kind === 'graph' && view.value.to ? { rabbithole: 'go', to: view.value.to, fresh: !! view.value.fresh } : null;
 	const lights = JSON.parse( JSON.stringify( fxNow.value ) );
 	for ( const frame of graphFrames() ) {
 		if ( frame.contentWindow ) {
 			frame.contentWindow.postMessage( message, window.location.origin );
 			frame.contentWindow.postMessage( lights, window.location.origin );      // a frame just arrived learns the lights too
-			if ( go ) {
+			if ( go && sentTo.get( frame ) !== view.value ) {
 				frame.contentWindow.postMessage( go, window.location.origin );
 			}
+			sentTo.set( frame, view.value );
 		}
 	}
 }
@@ -432,15 +442,18 @@ watch( () => JSON.stringify( fxNow.value ), () => nextTick( tellFx ) );
 // on is one of those: it is what says whether the reader steers. Without it a picker pressed in the song's own
 // graph, come to by /bacon, turned traverse mode off and the frame was never told (nothing else had changed), so
 // the way come stayed hidden there and showed for the same graph opened from a page (blu, 11 Dec 2026).
-watch(
-	() => [ view.value, walk.hops, picker.following, picker.mode,
+// Told only when something of it changed: the player's clock is read here (the song's last seconds), and a deep watch
+// of what was read with it told every graph the whole walk again at each tick of that clock, several times a second.
+const news = computed( () => JSON.stringify( [ walk.hops, picker.following, picker.mode,
 		player.song && player.song._trackCid, player.playing, night.value, walk.at, layout.traverse,
 		// the queue, and the song's last seconds by the second: the path ahead on the graph
 		aheadOf( player.upNext, walk.markOf, picker.ours ), Math.ceil( leadLeft( player.time, player.duration ) ?? -1 ),
 		// and what the listener has said of the song on now: the graph's dials are drawn from it
-		ratings.forGraph( player.song ) ],
+		ratings.forGraph( player.song ) ] ) );
+watch(
+	() => [ view.value, news.value ],
 	() => nextTick( tellGraphs ),
-	{ deep: true, immediate: true }
+	{ immediate: true }
 );
 
 // Night reaches the pane by a class of its own: the one on <html> stops at

@@ -45,12 +45,14 @@ describe( 'the bacon graph\'s social card', () => {
 		// pickipedia: tools/card_titles.mjs writes this file beside graph.json, every music key ->
 		// [ kind, the name the graph's page gives it, that name alone ]. Both sides have to say the same path.
 		const reads = [ ...template.matchAll( /httpInclude "([^"]+)"/g ) ].map( ( m ) => m[ 1 ] );
-		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json', '/assets/connectome/card-titles.json', '/assets/connectome/card-songs.json' ] );
+		expect( reads ).toEqual( [ '/assets/connectome/card-titles.json', '/assets/connectome/card-songs.json' ] );
 		expect( template ).toContain( '{{- $m := $q.Get "m" | trunc 120 -}}' );
-		// Asked for only where the address names a piece: every other card is written from the address alone.
+		// Asked for only where the address names a piece, or a song that plays as it opens: every other card is
+		// written from the address alone.
 		const calls = [ ...template.matchAll( /httpInclude "/g ) ].map( ( m ) => template.slice( m.index - 200, m.index ) );
-		expect( calls[ 0 ] ).toContain( '{{- else if and $m $m2 ' );
-		expect( calls[ 1 ] ).toContain( '{{- else if $m -}}' );
+		expect( calls[ 0 ] ).toContain( '{{- if or $m $play -}}' );
+		expect( calls[ 1 ] ).toContain( '{{- if and $tape ( gt ( len $tape ) 6 ) -}}' );
+		expect( template ).toContain( '{{- $play := and $track ( eq ( $q.Get "play" ) "1" ) -}}' );
 	} );
 
 	it( 'asks how baconated any two ends are: pickers, two pieces, or those of a more complex relationship', () => {
@@ -74,7 +76,9 @@ describe( 'the bacon graph\'s social card', () => {
 	it( 'asks pickipedia for the picture of whatever is shared, by what the link is of, and has the Oracle\'s for the rest', () => {
 		// pickipedia: assets/connectome/picture.php?of=<key> draws it; tools/card_picture.py says what a key is.
 		const of = [ ...template.matchAll( /\$own = (?:printf "(\w+:)%s" )?(\$\w+)/g ) ].map( ( m ) => [ m[ 1 ], m[ 2 ] ] );
-		expect( of ).toEqual( [ [ 'p:', '$who' ], [ 's:', '$s' ], [ 'page:', '$pg' ], [ undefined, '$m' ] ] );
+		expect( of ).toEqual( [ [ 'p:', '$who' ], [ 's:', '$s' ], [ 'page:', '$pg' ], [ undefined, '$m' ], [ undefined, '$songs' ] ] );
+		// and $songs, the song a kept graph's link plays, by its song or its tape
+		expect( [ ...template.matchAll( /\$songs = printf "([^"]+)" (\S+)/g ) ].map( ( m ) => [ m[ 1 ], m[ 2 ] ] ) ).toEqual( [ [ 'lma:%s', '$on._1' ], [ 's:%s', '$song' ] ] );
 		expect( template ).toContain( '{{- $own := "" -}}' );
 		// What the address says goes into another address, so it is written as one.
 		expect( template ).toContain( '{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site ( urlquery $own ) -}}' );
@@ -83,15 +87,24 @@ describe( 'the bacon graph\'s social card', () => {
 	it( 'says the song a link plays only where its tape is of the night the link names, and only off the longer rows', () => {
 		// Justin, #connectome, 23 Dec 2026, 23:20Z. card_titles.mjs: 4 the night's number, 5 whose, 6 where and when;
 		// song_index.py: card-songs.json, which comes of the same deploy, so a 404 there waits behind the row's length.
-		const branch = template.slice( template.indexOf( '( regexMatch "^archive' ) - 40, template.indexOf( '{{- else if eq ( index $it 0 ) "track" -}}' ) );
-		expect( branch ).toContain( '{{- if and ( gt ( len $it ) 6 ) ( regexMatch "^archive\\\\.org/[^/]+/." $track ) -}}' );
-		const read = branch.indexOf( 'httpInclude "/assets/connectome/card-songs.json"' );
-		expect( branch.indexOf( '( eq ( index $tape 4 ) ( index $it 4 ) )' ) ).toBeGreaterThan( 0 );
-		expect( read ).toBeGreaterThan( branch.indexOf( '( eq ( index $tape 4 ) ( index $it 4 ) )' ) );
+		const tape = template.slice( template.indexOf( '{{- if regexMatch "^archive\\\\.org/[^/]+/." $track -}}' ), template.indexOf( '{{- $ends := list -}}' ) );
+		expect( tape.indexOf( 'httpInclude "/assets/connectome/card-songs.json"' ) ).toBeGreaterThan( tape.indexOf( '( gt ( len $tape ) 6 )' ) );
+		expect( tape ).toContain( '{{- $night = index $tape 4 -}}' );
+		const branch = template.slice( template.indexOf( '{{- if and $song ( gt ( len $it ) 6 ) -}}' ), template.indexOf( '{{- else if eq ( index $it 0 ) "track" -}}' ) );
+		expect( branch ).toContain( '{{- if and ( index $it 5 ) ( eq $night ( index $it 4 ) ) -}}' );
 		expect( branch ).toContain( '$title = printf "%s - %s" $song $who' );
 		expect( branch ).toContain( '$say = printf "%s - %s" $who $song' );
 		expect( template ).toContain( '<meta property="og:site_name" content="The Oracle of Bluegrass Bacon">' );
 		expect( template ).not.toContain( 'content="PickiPedia"' );
+	} );
+
+	it( 'says what a link plays as it opens: a kept graph by the song, any other link under its own title', () => {
+		// Justin, #connectome, 29 Dec 2026, 04:15Z, on /bacon/<id>?track=QmaLmZVsT3FB&play=1. The row is pickipedia's
+		// (tools/card_titles.mjs): t:<the first letters of the cid, as src/cid.js says it short>, [ 'song', its name, whose ].
+		expect( template ).toContain( '{{- $cut := index $map ( printf "t:%s" ( trunc $long $track ) ) -}}' );
+		const kept = template.slice( template.indexOf( '{{- else if and (hasPrefix "/bacon/" $path)' ) );
+		expect( kept.indexOf( '{{- if and $play $song -}}' ) ).toBeLessThan( kept.indexOf( '$title = printf "%s - %s" $song $by' ) );
+		expect( kept ).toContain( '$say = printf "%s plays as it opens. %s" $plays $say' );
 	} );
 
 	it( 'escapes every word it takes from the address', () => {
