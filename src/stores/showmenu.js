@@ -5,13 +5,18 @@
  * option (the full show or any song) having a "now, next, chase" menu", and for "ooo I like this show, keep playing
  * this show to the end": the rest of the show, next. Opened by a show's play on a bacon graph (wiki/queue.js
  * playWay) and by the show's name over the ensemble while a song of it plays (components/Ensemble.vue).
+ *
+ * A record's menu is the same one (Justin, #connectome, 29 Dec 2026, 03:59Z: "when you get to a record and click its
+ * play button, rather than just playing right away, it makes more sense to show the track list with now/next/chase,
+ * like we do for a show"): its tracks as the graph sent them, joined by the record where a show's are by the night.
  */
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { archiveItem, archiveName, archiveParts, tapeSongs, tracksOf } from '../wiki/archive.js';
+import { songPageOf } from '../wiki/api.js';
 
 export const useShowMenuStore = defineStore( 'showmenu', () => {
-	/** The show being offered: { item, title, songs: [{ cid, title }], loading, failed } or null. */
+	/** The show or the record being offered: { item, title, songs: [{ cid, title }], loading, failed } or null; `record` for a record, which has no item. */
 	const menu = ref( null );
 	/** What the last answer did, for the menu to say before it closes (a chase that found nothing). */
 	const said = ref( '' );
@@ -48,11 +53,34 @@ export const useShowMenuStore = defineStore( 'showmenu', () => {
 		return true;
 	}
 
+	/**
+	 * Open a record's menu. `songs`: its tracks in running order, [{ cid, title }]; `title`: whose and what the record
+	 * is, as the graph says it. A track that came with no name is called what its song's page is.
+	 */
+	async function openRecord( { title = null, songs = [] } = {} ) {
+		if ( ! songs.length ) {
+			return false;
+		}
+		const mine = ++opening;
+		menu.value = { record: true, item: null, title, songs: songs.map( ( t ) => ( { cid: t.cid, title: t.title || null } ) ), loading: false, failed: false };
+		said.value = '';
+		await Promise.all( songs.map( async ( t, i ) => {
+			if ( t.title ) {
+				return;
+			}
+			const page = await songPageOf( t.cid, null ).catch( () => null );
+			if ( page && mine === opening && menu.value ) {
+				menu.value.songs[ i ].title = page.replace( /^Song:/, '' ).replace( /_/g, ' ' );
+			}
+		} ) );
+		return true;
+	}
+
 	function close() {
 		opening++;
 		menu.value = null;
 		said.value = '';
 	}
 
-	return { menu, said, open, close };
+	return { menu, said, open, openRecord, close };
 } );

@@ -294,7 +294,7 @@ function onGraphMessage( e ) {
 	}
 	if ( does.way ) {
 		// "Play this rabbithole": the songs along the way clicked through the graph (queue.js playWay).
-		playWay( does.way, { why: does.why || null } ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
+		playWay( does.way, { why: does.why || null, title: does.title || null } ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
 	}
 	if ( does.page ) {
 		if ( ! songs.current ) {

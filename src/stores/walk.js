@@ -368,7 +368,9 @@ export function drawerDoes( d ) {
 		const way = d.way.filter( ( p ) => p && typeof p.play === 'string' && p.play ).slice( 0, WAY_CAP )
 			.map( ( p ) => ( { play: p.play, song: typeof p.song === 'string' && p.song ? p.song.slice( 0, 300 ) : null, via: followedVia( p.via ),
 				...( p.whole === true ? { whole: true } : {} ) } ) );
-		return way.length ? { way, ...( WHOLE_WHY.includes( d.why ) ? { why: d.why } : {} ) } : null;
+		// (`title`: what the graph calls the record or the show, for the menu it opens: queue.js playWay)
+		return way.length ? { way, ...( WHOLE_WHY.includes( d.why ) ? { why: d.why } : {} ),
+			...( typeof d.title === 'string' && d.title.trim() ? { title: d.title.trim().slice( 0, 200 ) } : {} ) } : null;
 	}
 	if ( typeof d.rabbit === 'string' && d.rabbit.trim() ) {
 		// `now`: the play button on a picker's own graph, their music, the rabbit on them (Justin, #connectome,

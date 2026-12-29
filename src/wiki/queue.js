@@ -253,11 +253,13 @@ const WHOLE_CAP = 60;
  * @param {Object} [how]
  * @param {?string} [how.why] What joins each song to the one before it, played whole: 'record' or 'show'
  *   (walk.js WHOLE_WHY); without it, the way walked ('trail').
- * @param {boolean} [how.menu] A show's menu may open; false, the show plays (a visit by its link, WikiPane.vue).
+ * @param {boolean} [how.menu] A show's or a record's menu may open; false, it plays (a visit by its link, WikiPane.vue).
+ * @param {?string} [how.title] What the graph calls it, for a record's menu to say.
  * @return {Promise<?{played: string, queued: number}>} Null when none of it would play. A show or a record played
- *   whole over a song that is on is asked about instead: {asked: cid, queued: 0}; a show's tape opens its menu: {menu: item, queued: 0}.
+ *   whole over a song that is on is asked about instead: {asked: cid, queued: 0}; a show's tape opens its menu: {menu: item, queued: 0},
+ *   as a record of more than one track does: {menu: title, queued: 0}.
  */
-export async function playWay( plays, { why = null, menu = true } = {} ) {
+export async function playWay( plays, { why = null, menu = true, title = null } = {} ) {
 	const songs = useSongStore();
 	const walk = useWalkStore();
 	// A record played whole (or a show with no tape to list), while a song is on: the question first, as every other play button puts it,
@@ -272,6 +274,17 @@ export async function playWay( plays, { why = null, menu = true } = {} ) {
 	if ( tape ) {
 		await useShowMenuStore().open( tape.play );
 		return { menu: archiveParts( tape.play ).item, queued: 0 };
+	}
+	// A record: the same menu, its tracks as the graph sent them, a song on or not (Justin, #connectome, 29 Dec 2026,
+	// 03:59Z: "rather than just playing right away, it makes more sense to show the track list with now/next/chase,
+	// like we do for a show"). A record with one track that plays is a song, and asked for as one.
+	if ( menu && why === 'record' ) {
+		const all = await wholeOf( plays );
+		if ( all.length > 1 ) {
+			const songsOn = await Promise.all( all.map( async ( t ) => ( { cid: t.cid, title: t.song || await calledOf( t.cid ) } ) ) );
+			useShowMenuStore().openRecord( { title, songs: songsOn } );
+			return { menu: title || 'record', queued: 0 };
+		}
 	}
 	if ( why && WHOLE_WHY.includes( why ) && usePlayerStore().playing ) {
 		const all = await wholeOf( plays );
