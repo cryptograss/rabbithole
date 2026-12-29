@@ -10,6 +10,10 @@
  * to find to where you are (Justin, 04:52Z: "if you're already on the show in question, "chase" makes less sense").
  * With nothing on, a row only plays. Whatever follows a row's first song is marked as the next that night ('show'),
  * as a show played whole always was; on the show already, its first is too, so the rabbithole goes on through it.
+ *
+ * And a record's (Justin, #connectome, 29 Dec 2026, 03:59Z: "when you get to a record and click its play button,
+ * rather than just playing right away, it makes more sense to show the track list with now/next/chase, like we do for
+ * a show"): the same rows, said of the record, what follows marked as the next on it ('record').
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -28,11 +32,17 @@ const busy = ref( '' );
 /** Something on (playing or paused): next and chase have a song to go after. */
 const on = computed( () => !! ( player.song && player.song._trackCid ) );
 
-/** The song on now is this show's: of this tape, or of the night this tape draws (its `_night`). */
+/** What is offered, in words, and what joins one song of it to the next on the walk (walk.js WHOLE_WHY). */
+const kind = computed( () => ( shows.menu && shows.menu.record ? 'record' : 'show' ) );
+
+/** The song on now is this show's: of this tape, or of the night this tape draws (its `_night`). Or this record's. */
 const onShow = computed( () => {
 	const m = shows.menu, s = player.song;
 	if ( ! m || ! s || ! s._trackCid ) {
 		return false;
+	}
+	if ( m.record ) {
+		return m.songs.some( ( t ) => t.cid === s._trackCid );
 	}
 	return archiveParts( s._trackCid ).item === m.item || ( !! s._night && s._night === 'lma:' + m.item );
 } );
@@ -44,7 +54,7 @@ const here = computed( () => {
 		return -1;
 	}
 	const at = m.songs.findIndex( ( t ) => t.cid === s._trackCid );
-	return at >= 0 ? at : m.songs.findIndex( ( t ) => titleKey( t.title ) === titleKey( s.title || '' ) );
+	return at >= 0 || m.record ? at : m.songs.findIndex( ( t ) => titleKey( t.title ) === titleKey( s.title || '' ) );
 } );
 
 const count = ( n ) => n + ( n === 1 ? ' song' : ' songs' );
@@ -56,52 +66,52 @@ const rows = computed( () => {
 		return [];
 	}
 	const all = m.songs.map( ( t ) => t.cid );
-	const out = [ { key: 'full', label: 'full show', sub: 'from the top, ' + count( all.length ), list: all, whole: true } ];
+	const out = [ { key: 'full', label: 'full ' + kind.value, sub: 'from the top, ' + count( all.length ), list: all, whole: true } ];
 	if ( here.value >= 0 && here.value < all.length - 1 ) {
 		const rest = all.slice( here.value + 1 );
-		out.push( { key: 'rest', label: 'rest of the show', sub: 'after this song, ' + count( rest.length ), list: rest, whole: true, rest: true } );
+		out.push( { key: 'rest', label: 'rest of the ' + kind.value, sub: 'after this song, ' + count( rest.length ), list: rest, whole: true, rest: true } );
 	}
-	m.songs.forEach( ( t, i ) => out.push( { key: t.cid, label: t.title, n: i + 1, list: [ t.cid ], now: i === here.value } ) );
+	m.songs.forEach( ( t, i ) => out.push( { key: t.cid, label: t.title || 'track ' + ( i + 1 ), n: i + 1, list: [ t.cid ], now: i === here.value } ) );
 	return out;
 } );
 
 async function playNow( row ) {
 	const [ first, ...after ] = row.list;
 	busy.value = 'now';
-	const stays = onShow.value;
+	const stays = onShow.value, why = kind.value;                    // read before the menu closes, which is what says so
 	shows.close();
 	// On the show already, a song of it is the next that night: the rabbithole goes on through it.
 	if ( stays ) {
-		useWalkStore().mark( first, { why: 'show' } );
+		useWalkStore().mark( first, { why } );
 	}
 	await playTrackInDock( first );
-	await queueBehind( after, 'show' );
+	await queueBehind( after, why );
 	busy.value = '';
 }
 
 async function playNext( row ) {
-	const [ first, ...after ] = row.list;
+	const [ first, ...after ] = row.list, why = kind.value;
 	busy.value = 'next';
 	if ( row.rest ) {
 		// The rest of the show, after this song: each the next that night, the rabbit's own pick standing aside.
 		usePickerStore().giveWay();
-		await queueBehind( row.list, 'show' );
+		await queueBehind( row.list, why );
 	} else {
 		await queueTrack( first );
-		await queueBehind( after, 'show' );
+		await queueBehind( after, why );
 	}
 	busy.value = '';
 	shows.close();
 }
 
 async function chaseHere( row ) {
-	const [ first, ...after ] = row.list;
+	const [ first, ...after ] = row.list, why = kind.value;
 	busy.value = 'chase';
 	const found = await trailToTrack( first, ( message ) => {
 		shows.said = message;
 	} );
 	if ( found ) {
-		await queueBehind( after, 'show' );
+		await queueBehind( after, why );
 	}
 	busy.value = '';
 	if ( found ) {
@@ -126,9 +136,9 @@ onBeforeUnmount( () => window.removeEventListener( 'keydown', onKey ) );
 
 <template>
 	<div v-if="shows.menu" class="listen-choice-veil" @click.self="shows.close()">
-		<div class="listen-choice show-menu" role="dialog" aria-modal="true" :aria-label="'This show: ' + ( shows.menu.title || 'a show' )">
+		<div class="listen-choice show-menu" role="dialog" aria-modal="true" :aria-label="'This ' + kind + ': ' + ( shows.menu.title || 'a ' + kind )">
 			<p class="listen-choice-says" v-if="on"><strong>{{ player.song.title }}</strong> is {{ player.playing ? 'playing' : 'paused' }}.</p>
-			<p class="listen-choice-asks show-menu-title">{{ shows.menu.title || 'This show' }}</p>
+			<p class="listen-choice-asks show-menu-title">{{ shows.menu.title || 'This ' + kind }}</p>
 			<p v-if="shows.menu.loading" class="listen-choice-said">Listing the show…</p>
 			<p v-else-if="shows.menu.failed || ! rows.length" class="listen-choice-said">archive.org won't list this show's songs.</p>
 			<ol v-else class="show-menu-rows">
@@ -139,8 +149,8 @@ onBeforeUnmount( () => window.removeEventListener( 'keydown', onKey ) );
 					</span>
 					<span class="show-menu-acts">
 						<template v-if="on">
-							<button type="button" :disabled="!!busy" :title="row.rest ? 'Skip to the next song of the night, and the rest after it' : 'Play it now'" @click="playNow( row )">now</button>
-							<button type="button" :disabled="!!busy" :title="row.rest ? 'Keep playing this show to its end, after this song' : 'Play it next, after this song'" @click="playNext( row )">next</button>
+							<button type="button" :disabled="!!busy" :title="row.rest ? 'Skip to the next song ' + ( kind === 'record' ? 'on it' : 'of the night' ) + ', and the rest after it' : 'Play it now'" @click="playNow( row )">now</button>
+							<button type="button" :disabled="!!busy" :title="row.rest ? 'Keep playing this ' + kind + ' to its end, after this song' : 'Play it next, after this song'" @click="playNext( row )">next</button>
 							<!-- Chase is the rabbit's: a white button, the rabbit in outline in it (Justin, #connectome,
 							     18 Dec 2026, 23:39Z). The outline is the automatic rabbit's own (App.vue's filters). -->
 							<button v-if="! onShow" type="button" class="show-menu-chase" :disabled="!!busy" aria-label="Chase to here"
