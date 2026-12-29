@@ -389,9 +389,15 @@ export const useSongStore = defineStore( 'song', () => {
 	 * `play` starts it whatever was happening before: a Listen button is a
 	 * request to hear something, so it plays rather than sitting loaded
 	 * (Justin's item 14).
+	 *
+	 * `still`: asked once the song is read, where it was somebody else's doing (stores/together.js): no longer wanted,
+	 * it is not put on.
 	 */
-	async function playCid( cid, { play = false } = {} ) {
+	async function playCid( cid, { play = false, still = null } = {} ) {
 		const song = await asked( () => fetchTrack( cid ) );
+		if ( still && ! still() ) {
+			return null;
+		}
 		if ( player.model ) {
 			player.model.loadSong( song, { play } );
 		} else {
@@ -404,8 +410,11 @@ export const useSongStore = defineStore( 'song', () => {
 	}
 
 	/** Line this track up after what is playing. False if it was already there. */
-	async function queueCid( cid ) {
+	async function queueCid( cid, { still = null } = {} ) {
 		const song = await fetchTrack( cid );
+		if ( still && ! still() ) {
+			return false;
+		}
 		return player.model ? player.model.enqueue( song ) : false;
 	}
 

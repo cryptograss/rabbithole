@@ -248,8 +248,9 @@ export function followedVia( via ) {
 	return { name: via.name.trim().slice( 0, 200 ), instrument: typeof via.instrument === 'string' && via.instrument ? via.instrument.slice( 0, 100 ) : null };
 }
 
-/** How long before a song ends the way ahead comes up on the graphs, in seconds (Justin, 28 Dec 2026: "the last 10 seconds of the song"). */
-export const LEAD_S = 10;
+/** How long before a song ends the way ahead starts to come up on the graphs, in seconds. Ten at first (Justin, 28 Dec 2026: "the
+ *  last 10 seconds of the song"); thirty since 29 Dec 2026, 04:31Z: "10 seconds is way too little time ... let's make it 30". */
+export const LEAD_S = 30;
 
 /**
  * How much of the song on now is left, once that is LEAD_S or less: what a graph draws the way ahead by. Null before
@@ -289,7 +290,7 @@ export const AHEAD_CAP = 40;
  * @param {?string} [ours] The recording the rabbithole lined up on its own account (stores/picker.js `ours`): a
  *   quest's or a chase's next song. It is said `own`, and a graph draws the way to it only as the song on now ends
  *   (Justin, #connectome, 28 Dec 2026, 00:44Z: "If I'm just questing or chasing, I'd like to see the path ahead of me
- *   animate and come to life for the last 10 seconds of the song"); a playlist's songs are ahead all along.
+ *   animate and come to life for the last 10 seconds of the song"; thirty now, LEAD_S); a playlist's songs are ahead all along.
  * @return {Array<Object>} [{ cid, song, via: {name, instrument} | null, why, own? }], at most AHEAD_CAP.
  */
 export function aheadOf( upNext, markOf, ours = null ) {
@@ -368,7 +369,9 @@ export function drawerDoes( d ) {
 		const way = d.way.filter( ( p ) => p && typeof p.play === 'string' && p.play ).slice( 0, WAY_CAP )
 			.map( ( p ) => ( { play: p.play, song: typeof p.song === 'string' && p.song ? p.song.slice( 0, 300 ) : null, via: followedVia( p.via ),
 				...( p.whole === true ? { whole: true } : {} ) } ) );
-		return way.length ? { way, ...( WHOLE_WHY.includes( d.why ) ? { why: d.why } : {} ) } : null;
+		// (`title`: what the graph calls the record or the show, for the menu it opens: queue.js playWay)
+		return way.length ? { way, ...( WHOLE_WHY.includes( d.why ) ? { why: d.why } : {} ),
+			...( typeof d.title === 'string' && d.title.trim() ? { title: d.title.trim().slice( 0, 200 ) } : {} ) } : null;
 	}
 	if ( typeof d.rabbit === 'string' && d.rabbit.trim() ) {
 		// `now`: the play button on a picker's own graph, their music, the rabbit on them (Justin, #connectome,

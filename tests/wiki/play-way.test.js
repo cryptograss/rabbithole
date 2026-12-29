@@ -50,7 +50,7 @@ beforeEach( () => {
 	globalThis.__layout = { openDock: vi.fn() };
 	globalThis.__picker = { giveWay: vi.fn() };
 	globalThis.__listen = { ask: vi.fn( async () => {} ) };
-	globalThis.__shows = { open: vi.fn( async () => true ) };
+	globalThis.__shows = { open: vi.fn( async () => true ), openRecord: vi.fn( async () => true ) };
 } );
 
 describe( 'play this rabbithole', () => {
@@ -113,9 +113,26 @@ describe( 'play this rabbithole', () => {
 		expect( globalThis.__listen.ask ).not.toHaveBeenCalled();
 	} );
 
-	it( 'plays a record whole, each track joined to the one before by the record, whoever is on it', async () => {
-		await playWay( [ { play: 'QmOne', song: null, via: null }, { play: 'QmTwo', song: null, via: null } ], { why: 'record' } );
+	// Justin, #connectome, 29 Dec 2026, 03:59Z: "when you get to a record and click its play button, rather than just
+	// playing right away, it makes more sense to show the track list with now/next/chase, like we do for a show"
+	it( 'opens a record\'s menu of its tracks, nothing played or queued, with nothing on as with a song on', async () => {
+		for ( const playing of [ false, true ] ) {
+			globalThis.__player = { model: {}, ready: true, playing, song: playing ? { _trackCid: 'QmAugust' } : null };
+			globalThis.__shows.openRecord.mockClear();
+			const done = await playWay( [ { play: 'QmOne', song: 'Hell', via: null }, { play: 'archive.org/gone', song: null, via: null }, { play: 'QmTwo', song: null, via: null } ],
+				{ why: 'record', title: 'Vowel Sounds' } );
+			expect( globalThis.__shows.openRecord ).toHaveBeenCalledWith( { title: 'Vowel Sounds', songs: [ { cid: 'QmOne', title: 'Hell' }, { cid: 'QmTwo', title: null } ] } );
+			expect( done ).toEqual( { menu: 'Vowel Sounds', queued: 0 } );
+		}
+		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+		expect( globalThis.__songs.queueCid ).not.toHaveBeenCalled();
+		expect( globalThis.__listen.ask ).not.toHaveBeenCalled();
+	} );
+
+	it( 'a visit by a record\'s link plays it whole, each track joined to the one before by the record, whoever is on it', async () => {
+		await playWay( [ { play: 'QmOne', song: null, via: null }, { play: 'QmTwo', song: null, via: null } ], { why: 'record', menu: false } );
 		expect( globalThis.__walk.mark.mock.calls ).toEqual( [ [ 'QmTwo', { why: 'record' } ] ] );
+		expect( globalThis.__shows.openRecord ).not.toHaveBeenCalled();
 	} );
 
 	it( 'passes over a tape archive.org will not list, and plays what else there is', async () => {
@@ -123,12 +140,12 @@ describe( 'play this rabbithole', () => {
 		expect( done ).toEqual( { played: 'QmAugust', queued: 0 } );
 	} );
 
-	it( 'asks first for a record played whole too, the rest joined by the record', async () => {
+	it( 'asks first for a record with one track that plays: it is a song', async () => {
 		globalThis.__player = { model: {}, ready: true, playing: true, song: { _trackCid: 'QmAugust' } };
-		await playWay( [ { play: 'QmOne', song: 'Hell', via: null }, { play: 'archive.org/gone', song: null, via: null }, { play: 'QmTwo', song: null, via: null } ],
+		await playWay( [ { play: 'QmOne', song: 'Hell', via: null }, { play: 'archive.org/gone', song: null, via: null } ],
 			{ why: 'record' } );
 		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
-		expect( globalThis.__listen.ask ).toHaveBeenCalledWith( 'QmOne', 'Hell', null, [ 'QmTwo' ], 'record', 'and the song after it on the record' );
+		expect( globalThis.__listen.ask ).toHaveBeenCalledWith( 'QmOne', 'Hell', null, [], 'record', null );
 	} );
 
 	it( 'still plays a way walked through the graph at once: "Play this rabbithole" is its own asking', async () => {

@@ -1,9 +1,11 @@
 """The relay: a post reaches every ear in its room and no other, the newest is what a newcomer hears first."""
+import http.server
 import json
 import socket
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
@@ -89,6 +91,186 @@ class TestTogether(unittest.TestCase):
         self.assertTrue(together.newer({'seq': 3, 'by': 'a'}, {'seq': 2, 'by': 'z'}))
         self.assertTrue(together.newer({'seq': 2, 'by': 'b'}, {'seq': 2, 'by': 'a'}))
         self.assertFalse(together.newer({'seq': 2, 'by': 'a'}, {'seq': 2, 'by': 'b'}))
+
+    def here(self, said=None, code=False, **headers):
+        data = None if said is None else said if isinstance(said, bytes) else json.dumps(said).encode()
+        req = urllib.request.Request(self.base + '/together/here', data=data, headers=headers)
+        try:
+            r = urllib.request.urlopen(req, timeout=5)
+            return r.status if code else json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_who_is_listening_is_counted_and_told_by_song_and_nobody_is_named(self):
+        together.LISTENERS = together.Here()
+        self.assertEqual(self.here(), {'listening': 0, 'now': []})
+        self.here({'by': 'listener1', 'cid': 'archive.org/tape/one', 'song': 'One'})
+        self.here({'by': 'listener2', 'cid': 'QmTwo', 'song': 'Two'})
+        told = self.here({'by': 'listener3', 'cid': 'archive.org/tape/one', 'song': 'One'})
+        self.assertEqual(told, {'listening': 3, 'now': [{'cid': 'archive.org/tape/one', 'song': 'One', 'n': 2, 'who': []},
+                                                        {'cid': 'QmTwo', 'song': 'Two', 'n': 1, 'who': []}],
+                                'you': together.key_of('listener3'), 'along': 0})
+        self.assertNotIn('listener', json.dumps(told))
+        # saying it again is the same listener; another song is a move; nothing on is gone, at once
+        self.here({'by': 'listener3', 'cid': 'archive.org/tape/one', 'song': 'One'})
+        self.assertEqual(self.here({'by': 'listener1', 'cid': 'QmTwo', 'song': 'Two'})['now'][0], {'cid': 'QmTwo', 'song': 'Two', 'n': 2, 'who': []})
+        self.assertEqual(self.here({'by': 'listener2', 'cid': None})['listening'], 2)
+
+    def test_a_listener_who_stops_saying_so_is_forgotten(self):
+        h = together.Here()
+        h.hear('listener1', 'QmA', 'A', 'x', now=1000)
+        h.hear('listener2', 'QmB', 'B', 'x', now=1050)
+        self.assertEqual(h.tell(now=1000 + together.STAYS)['listening'], 2)
+        self.assertEqual(h.tell(now=1001 + together.STAYS), {'listening': 1, 'now': [{'cid': 'QmB', 'song': 'B', 'n': 1, 'who': []}]})
+        self.assertEqual(list(h.on), ['listener2'])
+
+    def test_one_address_is_no_crowd_of_its_own_making(self):
+        h = together.Here()
+        said = [h.hear('listener%d' % i, 'QmA', 'A', 'one') for i in range(together.MOST_FROM_ONE + 1)]
+        self.assertEqual(said.count(False), 1)
+        self.assertTrue(h.hear('another1', 'QmA', 'A', 'two'))
+        self.assertTrue(h.hear('listener0', 'QmB', 'B', 'one'))         # one already here may still change songs
+        self.assertEqual(h.tell()['listening'], together.MOST_FROM_ONE + 1)
+
+    def test_one_address_does_not_shut_the_door_nor_hide_the_rest(self):
+        h = together.Here(now=0)
+        for i in range(3 * together.MOST_FROM_ONE):                     # paused ones: counted among no listeners
+            h.hear('paused%d' % i, 'QmA', 'A', 'one', now=1, stands=self.stands())
+            h.hear('paused%d' % i, None, None, 'one', now=1, stands=self.stands(playing=False))
+        self.assertEqual(len(h.along), together.MOST_FROM_ONE)
+        h.hear('another1', 'QmA', 'A', 'two', now=2, stands=self.stands())
+        self.assertIn(together.key_of('another1'), h.along)
+        h = together.Here(now=0)
+        for i in range(5):
+            h.hear('listener%d' % i, 'QmReal%d' % i, 'A', 'home%d' % i, now=1)
+        for i in range(together.MOST_SAID + 10):
+            h.hear('madeup%d' % i, 'QmMade%d' % i, 'A', 'one', now=2)
+        told = [r['cid'] for r in h.tell(now=3)['now']]
+        self.assertEqual(len(told), together.MOST_SAID)
+        self.assertEqual(len([c for c in told if c.startswith('QmReal')]), 5)
+
+    def test_one_address_holds_only_so_many_streams(self):
+        def open_from(address, room):
+            return urllib.request.urlopen(urllib.request.Request(
+                self.base + '/together/' + room + '/events', headers={'X-Forwarded-For': address}), timeout=10)
+        most, together.MOST_FROM_ONE = together.MOST_FROM_ONE, 2
+        try:
+            held = [open_from('10.9.9.9', 'streams%d' % i) for i in range(2)]
+            with self.assertRaises(urllib.error.HTTPError) as no:
+                open_from('10.9.9.9', 'streams9')
+            self.assertEqual(no.exception.code, 503)
+            held.append(open_from('10.9.9.8', 'streams9'))                # somebody else's are their own
+            self.assertEqual(together.STREAMS['10.9.9.9'], 2)
+        finally:
+            together.MOST_FROM_ONE = most
+
+    def test_refuses_what_is_no_listener(self):
+        for said in (b'not json', b'[1]', {'by': 'NO', 'cid': 'QmA'}, {'by': 'listener1', 'cid': 7}, {'by': 'listener1', 'cid': 'a\nb'},
+                     {'by': 'listener1', 'cid': 'Q' * 401}):
+            self.assertEqual(self.here(said, code=True), 400, said)
+        self.assertEqual(self.here({'by': 'listener1', 'cid': 'QmA', 'song': 'x' * 9000}, code=True), 413)
+        together.LISTENERS = together.Here()
+        self.assertIsNone(self.here({'by': 'listener1', 'cid': 'QmA', 'song': 'x' * 301})['now'][0]['song'])
+
+    # Justin, #connectome, 29 Dec 2026, 01:46Z: "let's definitely give people the option to show their names, and to
+    # listening along".
+
+    def stands(self, cid='QmA', t=12.5, playing=True, seq=1, **more):
+        return {'seq': seq, 'now': {'cid': cid, 'song': 'A', 't': t, 'playing': playing, 'mark': None}, 'queue': [], **more}
+
+    def test_a_name_is_the_wikis_word_for_a_page_of_the_wikis_own(self):
+        asked = []
+
+        class TheWiki(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                asked.append((self.path.split('?')[0], self.headers['Cookie'], self.headers['Host']))
+                info = {'s=sky': {'id': 7, 'name': 'Skyler'}, 's=blocked': {'id': 8, 'name': 'Rude', 'blockid': 3},
+                        's=temp': {'id': 9, 'name': '~2026-1', 'temp': True}}.get(self.headers['Cookie'], {'id': 0, 'name': '1.2.3.4', 'anon': True})
+                body = json.dumps({'query': {'userinfo': info}}).encode()
+                self.send_response(500 if self.headers['Cookie'] == 's=ill' else 200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        wiki = http.server.ThreadingHTTPServer(('127.0.0.1', 0), TheWiki)
+        threading.Thread(target=wiki.serve_forever, daemon=True).start()
+        together.THE_WIKI = together.Wiki('127.0.0.1:%d' % wiki.server_port)
+        together.LISTENERS = together.Here()
+        ours = {'Host': 'pickipedia.xyz', 'Origin': 'https://pickipedia.xyz'}
+
+        def shown(cookie, headers=ours, named=True):
+            told = self.here({'by': 'listener1', 'cid': 'QmA', 'named': named}, Cookie=cookie, **headers)
+            self.assertEqual(told['now'][0]['who'], [])                 # they know it themselves
+            return [p['name'] for p in self.here()['now'][0]['who']]
+        self.assertEqual(shown('s=sky'), ['Skyler'])
+        self.assertEqual(asked, [('/api.php', 's=sky', 'pickipedia.xyz')])
+        self.assertEqual(shown('s=sky'), ['Skyler'])
+        self.assertEqual(len(asked), 1)                                 # kept a while: not asked at every beat
+        self.assertEqual(shown('s=sky', named=False), [])               # not unless they say so, each time
+        self.assertEqual(shown('s=sky', named='yes'), [])
+        # another site's page posting with this browser's cookies learns nobody's name, and the wiki isn't asked
+        self.assertEqual(shown('s=sky', {**ours, 'Origin': 'https://elsewhere.example'}), [])
+        self.assertEqual(shown('s=sky', {'Host': 'pickipedia.xyz'}), [])
+        self.assertEqual(len(asked), 1)
+        for cookie in ('s=nobody', 's=blocked', 's=temp', 's=ill'):
+            self.assertEqual(shown(cookie), [], cookie)
+        together.THE_WIKI = together.Wiki('127.0.0.1:9')                 # the wiki away: counted all the same
+        self.assertEqual(shown('s=sky'), [])
+        self.assertEqual(self.here()['listening'], 1)
+        wiki.shutdown()
+        wiki.server_close()
+
+    def test_whoever_is_followed_is_heard_and_cannot_be_moved(self):
+        together.LISTENERS = together.Here(now=0)                        # a relay long up
+        told = self.here({'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(rude='BUY', queue=[{'cid': 'QmB', 'song': 'B', 'mark': {'why': 'quest', 'x': 1}}] * 9)})
+        key = told['you']
+        self.assertEqual(self.here()['now'][0]['who'], [{'name': None, 'along': key}])
+        self.assertNotIn('leader001', json.dumps(told))
+        ear = Stream(self.base, 'along/' + key)
+        first = dict(ear.wait(1)[0])
+        self.assertLess(first.pop('ago'), 5)
+        song = {'cid': 'QmB', 'song': 'B', 'mark': {'why': 'quest'}}
+        self.assertEqual(first, {**self.stands(), 'queue': [song] * together.MOST_AHEAD, 'by': key})
+        self.assertEqual(self.post('along/' + key, {'seq': 9, 'by': 'x'}), 404)     # there is no saying anything to it
+        self.assertEqual(self.post(key, {'seq': 9, 'by': 'x', 'now': None}), 204)   # a room of that name is some other room
+        # one listening along is listened along with by going to whoever they do
+        told = self.here({'by': 'follower1', 'cid': 'QmA', 'with': key})
+        self.assertEqual(told['now'][0]['who'], [{'name': None, 'along': key}])
+        self.assertEqual(self.here()['now'][0]['who'], [{'name': None, 'along': key}] * 2)
+        self.assertEqual(self.here({'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(seq=2)})['along'], 1)
+        self.assertEqual(ear.wait(2)[1]['seq'], 2)
+        # paused: no longer counted, still there; then gone, and said so, and the line ends
+        self.assertEqual(self.here({'by': 'leader001', 'cid': None, 'stands': self.stands(seq=3, playing=False)})['listening'], 1)
+        self.assertFalse(ear.wait(3)[2]['now']['playing'])
+        self.here({'by': 'leader001', 'cid': None})
+        self.assertEqual(ear.wait(4)[3], {'gone': True})
+        self.assertEqual(Stream(self.base, 'along/' + key).wait(1), [{'gone': True}])
+
+    def test_a_followed_listener_who_falls_silent_is_gone_and_a_new_relay_calls_nobody_gone(self):
+        h = together.Here(now=1000)
+        self.assertIs(h.follow('abcdefgh', now=1000), False)             # not known yet: asked again
+        self.assertIsNone(h.follow('abcdefgh', now=1000 + together.STARTING))
+        h.hear('leader001', 'QmA', 'A', 'x', now=1100, stands=self.stands())
+        key = together.key_of('leader001')
+        ear = h.follow(key, now=1101)
+        self.assertEqual(h.heard(key, ear, now=1103)['ago'], 3)
+        self.assertIsNone(h.heard(key, ear, now=1104))
+        self.assertEqual(h.heard(key, ear, now=1101 + together.STAYS), {'gone': True})
+        h.hear('leader001', None, None, 'x', now=1200, stands=self.stands(playing=False))
+        self.assertEqual(h.along, {})                                    # nothing to rest: they weren't on
+        h.hear('leader001', 'QmA', 'A', 'x', now=1200, stands=self.stands(cid='QmElse'))
+        self.assertEqual(h.along, {})                                    # the song that is counted, or none
+
+    def test_where_a_rabbithole_stands_is_passed_on_only_where_it_is_one(self):
+        self.assertIsNone(together.stands_of(None))
+        for t in (-1, 'x', None, True, float('nan'), float('inf')):
+            self.assertIsNone(together.stands_of(self.stands(t=t)), t)
+        self.assertIsNone(together.stands_of(self.stands(cid='a\nb')))
+        self.assertIsNone(together.stands_of(self.stands(seq='1')))
+        self.assertEqual(together.stands_of(self.stands(queue=[7, {'cid': 7}, {'cid': 'QmB', 'mark': 'x'}]))['queue'],
+                         [{'cid': 'QmB', 'song': None, 'mark': None}])
 
 
 if __name__ == '__main__':

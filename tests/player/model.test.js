@@ -276,6 +276,38 @@ describe( 'sounding: asked to play, and the audio under way', () => {
 		expect( model.state.sounding ).toBe( true );
 	} );
 
+	it( 'has a song put on to be played as coming, though Webamp says STOPPED, till it plays or is paused or its file fails', () => {
+		const { model, webamp } = wired();
+		const el = new EventTarget();
+		webamp.media = { _source: { _audio: el } };
+		model._watchAudio();
+		const put = ( how ) => {
+			webamp.set( { media: { status: 'STOPPED' } } );
+			model.loadSong( VICTORY, how );
+			return model.state.coming;
+		};
+		expect( put( { play: false } ) ).toBe( false );
+		for ( const status of [ 'PLAYING', 'PAUSED' ] ) {
+			expect( put( { play: true } ) ).toBe( true );
+			webamp.set( { media: { status } } );
+			expect( model.state.coming ).toBe( false );
+		}
+		expect( put( { play: true } ) ).toBe( true );
+		el.dispatchEvent( new Event( 'error' ) );
+		expect( model.state.coming ).toBe( false );
+	} );
+
+	it( 'pauses what plays, has a song still coming come paused, and starts nothing: Webamp\'s own pause plays what is not', () => {
+		const { model, webamp } = wired();
+		model.pause();
+		expect( webamp.calls ).not.toContain( 'pause' );
+		model.loadSong( VICTORY, { play: true } );
+		model.pause();
+		expect( [ webamp.calls.includes( 'pause' ), model.state.coming ] ).toEqual( [ false, false ] );
+		webamp.set( { media: { status: 'PLAYING' } } );
+		expect( [ webamp.calls.filter( ( c ) => c === 'pause' ).length, model.state.status ] ).toEqual( [ 1, 'PAUSED' ] );
+	} );
+
 	it( 'with no element to ask, sounds once the time moves', () => {
 		const { model, webamp } = wired();
 		webamp.set( { media: { status: 'PLAYING', timeElapsed: 0 } } );

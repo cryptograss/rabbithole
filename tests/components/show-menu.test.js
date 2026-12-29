@@ -178,3 +178,58 @@ describe( 'a show\'s menu', () => {
 		expect( shows.menu ).toBe( null );
 	} );
 } );
+
+/**
+ * A record's (Justin, #connectome, 29 Dec 2026, 03:59Z: "when you get to a record and click its play button, rather
+ * than just playing right away, it makes more sense to show the track list with now/next/chase, like we do for a
+ * show").
+ */
+describe( 'a record\'s menu', () => {
+	const TRACKS = [ { cid: 'QmOne', title: 'Barlow\'s Jig' }, { cid: 'QmTwo', title: 'August' }, { cid: 'QmThree', title: 'Hell' } ];
+	async function record( title = 'Vowel Sounds' ) {
+		const w = mount( ShowMenu, { attachTo: document.body } );
+		await useShowMenuStore().openRecord( { title, songs: TRACKS } );
+		await flushPromises();
+		return w;
+	}
+
+	it( 'is said of the record: the full record, then each track, now, next and chase on every one', async () => {
+		on( { _trackCid: 'QmElse', title: 'Silver 44' } );
+		const store = songs();
+		const w = await record();
+		expect( w.find( '.show-menu-title' ).text() ).toBe( 'Vowel Sounds' );
+		expect( rowsOf( w ) ).toEqual( [ [ 'full record from the top, 3 songs', 'now next chase' ], [ '1Barlow\'s Jig', 'now next chase' ],
+			[ '2August', 'now next chase' ], [ '3Hell', 'now next chase' ] ] );
+		await w.findAll( '.show-menu-rows li' )[ 0 ].findAll( 'button' )[ 1 ].trigger( 'click' );
+		await flushPromises();
+		expect( store.playCid ).not.toHaveBeenCalled();
+		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ 'QmOne', 'QmTwo', 'QmThree' ] );
+		expect( useWalkStore().markOf( 'QmThree' ) ).toEqual( { why: 'record' } );       // the next on the record, not the next that night
+		w.unmount();
+	} );
+
+	it( 'on the record already: the rest of it after this song, no chase, and a track played now goes on through it', async () => {
+		on( { _trackCid: 'QmTwo', title: 'August' } );
+		const store = songs();
+		const w = await record();
+		expect( rowsOf( w ).map( ( r ) => r[ 0 ] ) ).toEqual( [ 'full record from the top, 3 songs', 'rest of the record after this song, 1 song', '1Barlow\'s Jig', '2August · on now', '3Hell' ] );
+		expect( w.find( '.show-menu-chase' ).exists() ).toBe( false );
+		await w.findAll( '.show-menu-rows li' )[ 4 ].findAll( 'button' )[ 0 ].trigger( 'click' );
+		await flushPromises();
+		expect( store.playCid ).toHaveBeenCalledWith( 'QmThree', { play: true } );
+		expect( useWalkStore().markOf( 'QmThree' ) ).toEqual( { why: 'record' } );
+		w.unmount();
+	} );
+
+	it( 'with nothing on, a row only plays; a track that came with no name goes by its song\'s page', async () => {
+		on( null, 'STOPPED' );
+		songs();
+		globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { backlinks: [ { ns: 3008, title: 'Song:Paint Exchange' } ] } } ) } ) );
+		const w = mount( ShowMenu, { attachTo: document.body } );
+		await useShowMenuStore().openRecord( { title: null, songs: [ { cid: 'QmOne', title: 'August' }, { cid: 'QmTwo', title: null } ] } );
+		await flushPromises();
+		expect( w.find( '.show-menu-title' ).text() ).toBe( 'This record' );
+		expect( rowsOf( w ) ).toEqual( [ [ 'full record from the top, 2 songs', '▶' ], [ '1August', '▶' ], [ '2Paint Exchange', '▶' ] ] );
+		w.unmount();
+	} );
+} );

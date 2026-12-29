@@ -1,0 +1,222 @@
+// @vitest-environment happy-dom
+/**
+ * How many are listening, in the bar, and what they are on, under it (Justin, #connectome, 29 Dec 2026, 01:12Z:
+ * "if others are listening, I'd like to see what they're listening to. And I'd like to show how many total people are
+ * listening."). With the store that says and hears it (stores/here.js); the relay is a stub.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { nextTick, reactive } from 'vue';
+
+const player = reactive( { song: null, playing: false, held: false } );
+const pane = { openGraph: vi.fn(), open: vi.fn() };
+const layout = { stopTraversing: vi.fn(), openDock: vi.fn() };
+const songs = { charted: [], chartedList: vi.fn() };
+vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
+const together = reactive( { along: null, alongIs: 'with', parted: null, heard: null, jumps: 0, follow: vi.fn(), part: vi.fn(),
+	standing: () => ( { now: { cid: player.song && player.song._trackCid, song: player.song && player.song.title, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ) } ) } );
+const account = reactive( { name: null, refresh: vi.fn() } );
+const signin = reactive( { asking: null, open: vi.fn( ( why ) => {
+	signin.asking = { why };
+} ) } );
+vi.mock( '../../src/stores/together.js', () => ( { relayBase: () => '/together', useTogetherStore: () => together } ) );
+vi.mock( '../../src/stores/account.js', () => ( { useAccountStore: () => account } ) );
+vi.mock( '../../src/stores/signin.js', () => ( { useSignInStore: () => signin } ) );
+vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => pane } ) );
+vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => layout } ) );
+vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => songs } ) );
+vi.mock( '../../src/wiki/queue.js', () => ( { askOrPlay: vi.fn( async () => {} ) } ) );
+vi.mock( '../../src/wiki/search.js', () => ( { searchFiles: async () => ( {
+	graph: { music: [ [ 'discogs:1', 'record', 'Justin Holmes', '', 'Vowel Sounds', 3 ] ], songcast: { QmA: { song: 'August', on: [ 0 ] }, QmV: { song: 'Victory', on: [ 0 ] } } },
+	index: { tapes: [] } } ) } ) );
+
+import WhosListening from '../../src/components/WhosListening.vue';
+import { useHereStore } from '../../src/stores/here.js';
+import { askOrPlay } from '../../src/wiki/queue.js';
+
+let sent, answer, w;
+const settled = async () => {
+	await flushPromises();
+	await nextTick();
+};
+
+beforeEach( () => {
+	window.localStorage.clear();
+	setActivePinia( createPinia() );
+	Object.assign( player, { song: null, playing: false, coming: false, held: false } );
+	Object.assign( together, { along: null, alongIs: 'with', parted: null, heard: null } );
+	account.name = signin.asking = null;
+	vi.clearAllMocks();
+	sent = [];
+	answer = { listening: 0, now: [] };
+	globalThis.fetch = vi.fn( async ( url, how ) => {
+		sent.push( how.body ? JSON.parse( how.body ) : null );
+		return answer ? { ok: true, status: 200, json: async () => answer } : { ok: false, status: 404 };
+	} );
+	w = mount( WhosListening, { attachTo: document.body } );
+} );
+afterEach( () => {
+	w.unmount();
+	useHereStore().$dispose();
+} );
+
+describe( 'who is listening', () => {
+	it( 'is nowhere in the bar with nobody listening, or no relay to ask', async () => {
+		const here = useHereStore();
+		here.start();
+		await settled();
+		expect( w.find( '.rh-here-btn' ).exists() ).toBe( false );
+		answer = null;
+		here.look();
+		await settled();
+		expect( w.find( '.rh-here-btn' ).exists() ).toBe( false );
+	} );
+
+	it( 'is a number in the bar, and pressed, what they are on: played by asking first, or its graph', async () => {
+		answer = { listening: 4, now: [ { cid: 'QmA', song: 'August', n: 2 }, { cid: 'QmV', song: 'Victory', n: 1 }, { cid: 'QmX', song: 'BUY MY THING', n: 1 } ] };
+		useHereStore().start();
+		await settled();
+		expect( w.find( '.rh-here-n' ).text() ).toBe( '4' );
+		expect( w.find( '.rh-here-list' ).exists() ).toBe( false );
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		expect( w.find( '.rh-here-head' ).text() ).toBe( '4 people listening right now' );
+		expect( w.findAll( '.rh-search-row' ).map( ( r ) => r.find( '.rh-search-kind' ).text() + ' ' + r.find( '.rh-search-title' ).text() ) )
+			.toEqual( [ '2 people August', '1 person Victory' ] );
+		expect( w.find( '.rh-search-more' ).text() ).toContain( 'and 1 more' );
+		expect( w.text() ).not.toContain( 'BUY MY THING' );
+		expect( songs.chartedList ).toHaveBeenCalledTimes( 1 );                   // the wiki may know the one the graph doesn't
+		await w.findAll( '.rh-search-act' )[ 1 ].trigger( 'click' );
+		expect( pane.openGraph ).toHaveBeenCalledWith( '/bacon?cut=QmA', {}, { step: true } );
+		expect( w.find( '.rh-here-list' ).exists() ).toBe( false );
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		await w.findAll( '.rh-search-act' )[ 0 ].trigger( 'click' );
+		expect( askOrPlay ).toHaveBeenCalledWith( 'QmA' );
+	} );
+
+	it( 'says this listener\'s song while it plays aloud, and no name but a random one', async () => {
+		useHereStore().start();
+		await settled();
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true, held: true } );
+		await settled();
+		expect( sent ).toEqual( [ null ] );                                       // the browser is keeping it quiet: not on yet
+		player.held = false;
+		await settled();
+		const { by, stands, ...rest } = sent[ 1 ];
+		expect( by ).toMatch( /^[a-z0-9]{16}$/ );
+		expect( rest ).toEqual( { cid: 'QmA', song: 'August' } );                   // no word of a name
+		expect( stands ).toMatchObject( { seq: 1, now: { cid: 'QmA', playing: true }, queue: [ {}, {}, {} ] } );
+		player.playing = false;
+		await settled();
+		// paused: not counted, and there still for whoever listens along
+		expect( sent[ 2 ] ).toMatchObject( { by, cid: null, stands: { seq: 2, now: { cid: 'QmA', playing: false } } } );
+	} );
+
+	it( 'says over where they stood while the next song is on its way, still counted, and the new one once it sounds', async () => {
+		useHereStore().start();
+		await settled();
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+		await settled();
+		// put on, and Webamp saying STOPPED till it has it: the relay lets nobody along with a song that isn't the one said
+		Object.assign( player, { song: { title: 'Victory', _trackCid: 'QmV' }, playing: false, coming: true } );
+		await settled();
+		expect( sent[ 2 ] ).toMatchObject( { cid: 'QmA', stands: { seq: 1, now: { cid: 'QmA', playing: true } } } );
+		Object.assign( player, { playing: true, coming: false } );
+		await settled();
+		expect( sent[ 3 ] ).toMatchObject( { cid: 'QmV', stands: { seq: 2, now: { cid: 'QmV', playing: true } } } );
+	} );
+
+	it( 'shows a name only once its owner has ticked it, as the name that ticked it, the sign-in first where it must be', async () => {
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+		answer = { listening: 1, now: [ { cid: 'QmA', song: 'August', n: 1 } ] };
+		const here = useHereStore();
+		here.start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await w.find( 'button.rh-here-count.name' ).trigger( 'click' );
+		expect( signin.open ).toHaveBeenCalledWith( 'name' );
+		signin.asking = null;                                                      // thought better of it
+		await settled();
+		account.name = 'Skyler';                                                   // signed in later, for something else
+		await settled();
+		expect( here.shows ).toBe( false );
+		expect( w.find( '.rh-here-count.name' ).text() ).toContain( 'Skyler' );
+		await w.find( '.rh-here-count.name input' ).setValue( true );
+		await settled();
+		expect( sent[ sent.length - 1 ].named ).toBe( true );
+		// their name off, they are gone, and somebody new with no name: not to be told from the one who had it
+		const beacon = vi.fn();
+		vi.stubGlobal( 'navigator', Object.assign( Object.create( navigator ), { sendBeacon: beacon } ) );
+		const { by } = sent[ sent.length - 1 ], from = sent.length;
+		await w.find( '.rh-here-count.name input' ).setValue( false );
+		await settled();
+		vi.unstubAllGlobals();
+		expect( JSON.parse( beacon.mock.calls[ 0 ][ 1 ] ) ).toEqual( { by, cid: null } );
+		expect( sent.slice( from ).length ).toBeGreaterThan( 0 );
+		expect( sent.slice( from ).some( ( x ) => x.by === by || x.named ) ).toBe( false );
+		await w.find( '.rh-here-count.name input' ).setValue( true );
+		await settled();
+		account.name = 'SomebodyElse';                                             // at the same browser
+		await settled();
+		expect( here.shows ).toBe( false );
+		expect( sent[ sent.length - 1 ].named ).toBeUndefined();
+		// asked by the sign-in, and signed in: shown
+		account.name = null;
+		await settled();
+		here.showName( true );
+		account.name = 'SomebodyElse';
+		await settled();
+		expect( here.shows ).toBe( true );
+	} );
+
+	it( 'names who shows it, offers to dig along with them, says how that stands, and is dug along with by being counted', async () => {
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+		answer = { listening: 4, you: 'amine000', along: 1, now: [ { cid: 'QmV', song: 'Victory', n: 2, who: [ { name: 'Sky Ler', along: 'askyler0' }, { name: null, along: 'askyler0' } ] },
+			{ cid: 'QmA', song: 'August', n: 2, who: [ { name: 'Harry', along: 'amine000' }, { name: null, along: 'aother00' } ] } ] };
+		useHereStore().start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		expect( w.find( '.rh-here-with' ).text() ).toBe( '1 person digging along with you' );
+		expect( w.findAll( '.rh-here-one' ).map( ( p ) => p.text() ) ).toEqual( [ 'Sky LerDig along', 'Harryalong with you', 'somebody elseDig along' ] );
+		await w.find( '.rh-search-act.along' ).trigger( 'click' );
+		expect( together.follow ).toHaveBeenCalledWith( { key: 'askyler0', name: 'Sky Ler' } );
+		expect( layout.openDock ).toHaveBeenCalled();
+		together.along = { key: 'askyler0', name: 'Sky Ler' };
+		await settled();
+		expect( w.find( '.rh-here-along' ).text() ).toContain( 'Digging along with Sky Ler' );
+		expect( w.findAll( '.rh-search-act.along' ) ).toHaveLength( 1 );             // with the one they are along with already, none
+		expect( sent[ sent.length - 1 ] ).toMatchObject( { with: 'askyler0' } );
+		expect( sent[ sent.length - 1 ].stands ).toBeUndefined();
+		await w.find( '.rh-here-along button' ).trigger( 'click' );
+		expect( together.part ).toHaveBeenCalledWith();
+		together.along = null;
+		await settled();
+		expect( sent[ sent.length - 1 ] ).toMatchObject( { cid: 'QmA', stands: { now: { cid: 'QmA' } } } );   // on their own again: no box for it
+		expect( w.findAll( '.rh-here-count input' ) ).toHaveLength( 1 );
+		await w.find( '.rh-here-one a' ).trigger( 'click' );
+		expect( pane.open ).toHaveBeenCalledWith( 'User:Sky Ler' );
+	} );
+
+	it( 'takes a listener out who would rather not be counted, keeps that, and leaves them the way back in', async () => {
+		answer = { listening: 1, now: [ { cid: 'QmA', song: 'August', n: 1 } ] };
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+		useHereStore().start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		expect( w.find( '.rh-here-head' ).text() ).toBe( 'Just you listening, right now' );
+		expect( w.find( '.rh-search-act.play' ).exists() ).toBe( false );         // it is on already
+		answer = { listening: 0, now: [] };
+		await w.find( '.rh-here-count input' ).setValue( false );
+		await settled();
+		expect( sent[ sent.length - 1 ].cid ).toBeNull();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );                        // the list put away: the button is still there
+		expect( w.find( '.rh-here-n' ).text() ).toBe( '0' );
+		setActivePinia( createPinia() );
+		expect( useHereStore().counted ).toBe( false );
+		expect( useHereStore().mine ).toBeNull();
+	} );
+} );

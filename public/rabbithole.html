@@ -13,7 +13,13 @@
   playing; `&v` alone is "the track's own"), else ?record=. A CID whole, or its beginning as the app writes it
   (src/cid.js: 12 characters of a Qm…, 16 of a bafy…), looked up among the wiki's Release pages as the app looks
   it up (src/wiki/api.js cidFromStart): one page whose name begins so, or nobody's. Anything else in the address
-  (a readable alias, a tape on archive.org) gets the card as it was.
+  (a readable alias) gets the card as it was, but for a tape's song.
+
+  A song of a tape (?track=archive.org/<a tape>/<a file>, what "copy its link" on a song heard gives: Justin,
+  #connectome, 29 Dec 2026, 04:37Z, "wanting to send a track to a friend that you heard a few tracks ago") says the
+  song, whose night it was, and where and when, by the two maps pickipedia's deploy writes beside graph.json and in
+  the way bacon.html reads them, where they are explained: "Loser - The Travelin' McCourys (Live)". Its picture is
+  its night's connectome card. A file nobody named has the night alone; a tape the map hasn't got, the card as it was.
 
   What it says, from the release's own page (YAML, read with splitFrontMatter):
     - its title, as the page gives it;
@@ -25,8 +31,9 @@
       instrument's icon.
   Without a picture, the card is the small kind (twitter:card summary) with the app's icon.
 
-  Every question goes to the wiki's api.php over this same server, and api.php answers 200 even for a page that
-  isn't there: a 404 from httpInclude is an error, which is a 500 for the reader. Every word from the address is
+  Every other question goes to the wiki's api.php over this same server, and api.php answers 200 even for a page
+  that isn't there: a 404 from httpInclude is an error, which is a 500 for the reader (pickipedia's repo holds an
+  empty pair of the maps, so they are always there). Every word from the address is
   checked against a CID's shape before it is put in a question, and every word written into the head is escaped
   (html).
 */ -}}
@@ -55,6 +62,30 @@
 {{- $img := "" -}}
 {{- $record := "" -}}
 {{- $n := "" -}}
+{{- $track := $q.Get "track" | trunc 300 -}}
+{{- if and (not ($q.Get "v")) (regexMatch "^archive\\.org/[^/]+" $track) -}}
+	{{- $on := splitn "/" 3 $track -}}
+	{{- $tape := index (httpInclude "/assets/connectome/card-titles.json" | fromJson) (printf "lma:%s" $on._1) -}}
+	{{- if and $tape (gt (len $tape) 6) -}}
+		{{- $song := "" -}}
+		{{- if $on._2 -}}
+			{{- $named := httpInclude "/assets/connectome/card-songs.json" | fromJson -}}
+			{{- if hasKey $named $on._1 -}}
+				{{- $song = index (index $named $on._1) $on._2 | default "" -}}
+				{{- if not $song -}}
+					{{- $song = regexReplaceAll "^[0-9]+[ ._-]+" ($on._2 | splitList "/" | last) "" -}}
+					{{- if regexMatch "^\\S*[0-9]\\S*$" $song -}}{{- $song = "" -}}{{- end -}}
+				{{- end -}}
+			{{- end -}}
+		{{- end -}}
+		{{- $title = index $tape 2 -}}
+		{{- if index $tape 5 -}}{{- $title = printf "%s (Live)" (index $tape 5) -}}{{- end -}}
+		{{- if $song -}}{{- $title = printf "%s - %s" $song $title -}}{{- end -}}
+		{{- $say = "Play it on Rabbithole, then follow the pickers on it from song to song." -}}
+		{{- if index $tape 6 -}}{{- $say = printf "%s. %s" (index $tape 6) $say -}}{{- end -}}
+		{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site (printf "lma:%s" $on._1 | urlquery) -}}
+	{{- end -}}
+{{- end -}}
 {{- if $cid -}}
 	{{- $page := httpInclude (printf "/api.php?action=query&titles=Release:%s&prop=revisions&rvprop=content&rvslots=main&format=json&formatversion=2" $cid) | fromJson -}}
 	{{- $rev := first ((first (($page.query | default dict).pages | default (list dict))).revisions | default (list dict)) -}}

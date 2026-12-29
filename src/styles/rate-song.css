@@ -89,11 +89,41 @@ body:not(.bottom-bar) .webamp-wrapper:not(.shaded) + .rate-song { margin-top: -1
 
 .rate-end.wrong { color: #b3401f; }
 
+/* A press being kept, and then on their page (Justin, #connectome, 29 Dec 2026, 04:33Z). */
+.rate-end.saving { color: #6b6a64; text-decoration: none; }
+.rate-end.saved { font-weight: 700; text-decoration: none; animation: rate-saved 0.9s ease-out; }
+span.rate-end { cursor: default; }
+
+@keyframes rate-saved {
+	from { background: #bfe3c6; box-shadow: 0 0 0 4px #bfe3c6; }
+	to { background: transparent; box-shadow: 0 0 0 4px transparent; }
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+	.rate-end.saved { animation: none; }
+}
+
+/* The same, for a listener who hears the page. */
+.rate-heard {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset( 50% );
+}
+
 :root.rh-night .rate-song { --rate-off: #6f6472; }
 :root.rh-night .rate-dial { --rate-on: #6aaef5; }
 :root.rh-night .rate-dial.awesome { --rate-on: #ff8a4c; }
 :root.rh-night .rate-end { color: var(--night-green); }
 :root.rh-night .rate-end.wrong { color: var(--night-red); }
+:root.rh-night .rate-end.saving { color: #a89dab; }
+:root.rh-night .rate-end.saved { animation-name: rate-saved-night; }
+
+@keyframes rate-saved-night {
+	from { background: #2f5a3b; box-shadow: 0 0 0 4px #2f5a3b; }
+	to { background: transparent; box-shadow: 0 0 0 4px transparent; }
+}
 
 /* The wide bar: beside the player. */
 body.bottom-bar .rate-song {

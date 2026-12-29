@@ -58,14 +58,16 @@ describe( 'the way ahead, as a song ends', () => {
 		expect( aheadOf( [ song( 'Qb', 'Silver 44' ) ], () => null )[ 0 ].own ).toBeUndefined();
 		expect( walkMessage( { ahead: got } ).ahead.map( ( a ) => a.own ) ).toEqual( [ true, undefined ] );
 	} );
-	it( 'counts the last ten seconds, and nothing of a song whose length is not known', () => {
+	it( 'counts the last thirty seconds, and nothing of a song whose length is not known', () => {
 		expect( leadLeft( 100, 179 ) ).toBe( null );
-		expect( leadLeft( 169, 179 ) ).toBe( 10 );
+		expect( leadLeft( 148.9, 179 ) ).toBe( null );
+		expect( leadLeft( 149, 179 ) ).toBe( 30 );
 		expect( leadLeft( 175.5, 179 ) ).toBe( 3.5 );
 		expect( leadLeft( 180, 179 ) ).toBe( 0 );
 		expect( leadLeft( 5, 0 ) ).toBe( null );
 		expect( leadLeft( NaN, 179 ) ).toBe( null );
-		expect( LEAD_S ).toBe( 10 );
+		expect( LEAD_S ).toBe( 30 );
+		expect( walkMessage( {} ).leadOf ).toBe( 30 );
 		expect( walkMessage( { lead: 3.46 } ).lead ).toBe( 3.5 );
 		expect( walkMessage( {} ).lead ).toBe( null );
 		expect( walkMessage( { lead: -1 } ).lead ).toBe( null );
