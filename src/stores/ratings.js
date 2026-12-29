@@ -1,7 +1,7 @@
 /**
  * What this listener has said of the tracks they hear (ratings.js), and what it is worth when the rabbithole picks.
  *
- * A tap counts at once, and is kept in this browser until it is on the wiki: a few seconds after the last tap, all of
+ * A tap counts at once, and is kept in this browser until it is on the wiki: two seconds after the last tap, all of
  * them in one edit, onto the page as it stands then. Signed out it stays in the browser, and goes to the wiki the
  * next time they are signed in here; so does one the wiki would not take, or that the tab closed on.
  */
@@ -11,19 +11,19 @@ import { computed, ref, watch } from 'vue';
 
 import { archiveName } from '../wiki/archive.js';
 import { afterTaps, fetchRatings, putRatings } from '../wiki/ratings.js';
-import { DIALS, MOST, disliked, readRatings, rateable, ratingsPath, tapeWeights, trackWeight, weightedOrder, writeRatings } from '../ratings.js';
+import { DIALS, MOST, WHOLE_TAPE, byTape, disliked, onTapes, readRatings, rateable, ratingsPath, saidOf, tapeOf, tapeWeights, trackWeight, weightedOrder, writeRatings } from '../ratings.js';
 import { loginHref } from '../wiki/urls.js';
 import { useAccountStore } from './account.js';
 
 const KEY = 'rabbithole-ratings-unsaved';
-/** How long after the last tap the page is written: both dials, and a change of mind, are one edit. */
-export const SAVE_AFTER = 5000;
+/** How long after the last tap the page is written: both dials, and a change of mind, are one edit. The dials say "saving…" all that while. */
+export const SAVE_AFTER = 2000;
 
-/** What this browser holds that the wiki does not yet: { [track]: {sound, awesome, title, by, who} }. */
+/** What this browser holds that the wiki does not yet: { [track or tape]: {sound, awesome, title, by, who} }. */
 function readUnsaved() {
 	try {
 		const kept = JSON.parse( window.localStorage.getItem( KEY ) || '{}' );
-		return kept && typeof kept === 'object' && ! Array.isArray( kept ) ? kept : {};
+		return kept && typeof kept === 'object' && ! Array.isArray( kept ) ? onTapes( kept ) : {};
 	} catch ( err ) {
 		return {};
 	}
@@ -46,33 +46,38 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 	/** 'saving', 'saved', 'login' (kept here until they sign in), 'error', or null: nothing to say. */
 	const state = ref( null );
 	const trouble = ref( null );
+	/** The track whose dials were tapped last: the one that says how its saving goes. */
+	const tapped = ref( null );
 
 	// Those of nobody signed in are whoever's signs in; somebody else's wait for them.
 	const theirs = ( r ) => !! r && ( ! r.who || ! account.name || r.who === account.name );
 	const ownUnsaved = () => Object.fromEntries( Object.entries( unsaved.value ).filter( ( [ , r ] ) => theirs( r ) ) );
-	const mine = computed( () => ( { ...page.value, ...ownUnsaved() } ) );
+	const mine = computed( () => ( { ...byTape( page.value ), ...ownUnsaved() } ) );
 	const tapes = computed( () => tapeWeights( mine.value ) );
 	/** Whether there is anything to steer by. With nothing rated, the rabbithole picks as it always has. */
 	const any = computed( () => Object.values( mine.value ).some( ( r ) => r.sound || r.awesome ) );
 
-	const of = ( track ) => mine.value[ track ] || null;
+	/** What they said of a track: its tape's sound, whichever song of it that was said on, and its own awesome. */
+	const of = ( track ) => saidOf( mine.value, track );
 
 	const write = afterTaps( () => save(), SAVE_AFTER );
 	let busy = null;
 
-	/** One dial of a track, set; the same answer again takes it back. */
+	/** One dial of a track, set, the sound for its whole tape; the same answer again takes it back. */
 	function rate( { track, title, by }, dial, n ) {
 		if ( ! rateable( track ) || ! DIALS.some( ( d ) => d.key === dial ) || ! ( Number.isInteger( n ) && n >= 1 && n <= MOST ) ) {
 			return;
 		}
-		const was = of( track ) || {};
+		const key = ( dial === 'sound' && tapeOf( track ) ) || track;
+		const was = mine.value[ key ] || {};
 		const now = {
-			sound: was.sound || null, awesome: was.awesome || null, title: title || '', by: by || '', who: account.name || null,
+			sound: was.sound || null, awesome: was.awesome || null, title: ( key === track ? title : WHOLE_TAPE ) || '', by: by || '', who: account.name || null,
 			[ dial ]: was[ dial ] === n ? null : n,
 		};
 		// (read again: another tab of this browser may hold some of its own)
-		unsaved.value = { ...readUnsaved(), ...unsaved.value, [ track ]: now };
+		unsaved.value = { ...readUnsaved(), ...unsaved.value, [ key ]: now };
 		writeUnsaved( unsaved.value );
+		tapped.value = track;
 		write.drop();
 		if ( account.name === null ) {
 			state.value = 'login';
@@ -102,19 +107,24 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 	 * How the dials' line ends for a track: the sign-in, for a listener nobody knows with something to keep; a way
 	 * to try again, where the wiki did not take it; or the way to their own page. The drawer's dials and the
 	 * graph's end the same way.
+	 *
+	 * `sign`: how the saving of what was just tapped here goes, 'saving' and then 'saved', which stays until another
+	 * song is on (Justin, #connectome, 29 Dec 2026, 04:33Z: "when the user clicks the ratings, there needs to be some
+	 * indication that they've saved / updated"). Said only when the wiki has said so; null where nothing was tapped.
 	 */
 	function endOf( track ) {
 		const said = of( track ) || {};
 		if ( account.name === null && ( said.sound || said.awesome ) ) {
-			return { end: 'signin', href: loginHref( { track } ) };
+			return { end: 'signin', href: loginHref( { track } ), sign: null };
 		}
 		if ( state.value === 'error' ) {
-			return { end: 'retry', href: null };
+			return { end: 'retry', href: null, sign: null };
 		}
+		const sign = tapped.value === track && ( state.value === 'saving' || state.value === 'saved' ) ? state.value : null;
 		if ( account.name && any.value ) {
-			return { end: 'mine', href: ratingsPath( account.name ) };
+			return { end: 'mine', href: ratingsPath( account.name ), sign };
 		}
-		return { end: null, href: null };
+		return { end: null, href: null, sign };
 	}
 
 	/** What the graph is told of the song on now, to draw its dials by (graph-frame.js walkMessage `rate`); null: none to draw. */
@@ -124,7 +134,7 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 			return null;
 		}
 		const said = of( track ) || {};
-		return { track, sound: said.sound || 0, awesome: said.awesome || 0, ...endOf( track ) };
+		return { track, sound: said.sound || 0, awesome: said.awesome || 0, whole: true, ...endOf( track ) };
 	}
 
 	/*
@@ -172,7 +182,7 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 			text = writeRatings( now.text, changes );
 			said = text === now.text ? { kind: 'unchanged' } : await putRatings( user, text, {
 				revision: now.revision,
-				summary: tracks.length === 1 ? sayOne( changes[ tracks[ 0 ] ] ) : `Rated ${ tracks.length } tracks, from Rabbithole`,
+				summary: sayAll( changes ),
 			} );
 			if ( said.kind !== 'conflict' ) {
 				break;
@@ -204,9 +214,14 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 		trouble.value = null;
 	}
 
-	const sayOne = ( r ) => {
-		const marks = DIALS.filter( ( d ) => r[ d.key ] ).map( ( d ) => `${ d.mark } ${ r[ d.key ] }` ).join( ', ' );
-		return `${ marks ? 'Rated' : 'Took back the rating of' } ${ r.title || 'a track' }${ marks ? ': ' + marks : '' }, from Rabbithole`;
+	const marksOf = ( r ) => DIALS.filter( ( d ) => r[ d.key ] ).map( ( d ) => `${ d.mark } ${ r[ d.key ] }` ).join( ', ' );
+	const nameOf = ( r ) => ( r.title === WHOLE_TAPE ? 'the whole tape' + ( r.by ? ' of ' + r.by : '' ) : r.title || 'a track' );
+	/** What an edit of the page says it did: a rating or two in full, more than that by how many. */
+	const sayAll = ( changes ) => {
+		const all = Object.values( changes );
+		const said = all.length > 2 ? `rated ${ all.length } tracks and tapes` :
+			all.map( ( r ) => ( marksOf( r ) ? `rated ${ nameOf( r ) }: ${ marksOf( r ) }` : `took back the rating of ${ nameOf( r ) }` ) ).join( '; ' );
+		return said.charAt( 0 ).toUpperCase() + said.slice( 1 ) + ', from Rabbithole';
 	};
 
 	// Whoever is signed in, their page; and what this browser kept for them goes onto it.

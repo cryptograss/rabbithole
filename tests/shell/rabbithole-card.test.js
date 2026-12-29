@@ -42,6 +42,19 @@ describe( 'a shared Rabbithole link\'s social card', () => {
 		expect( template.match( /httpInclude \(/g ) ).toHaveLength( 4 );
 	} );
 
+	// Justin, #connectome, 29 Dec 2026, 04:37Z: "wanting to send a track to a friend that you heard a few tracks ago"
+	it( 'names a tape\'s song by the maps bacon.html reads, in its words', () => {
+		const bacon = readFileSync( at( 'public/bacon.html' ), 'utf8' );
+		const maps = ( t ) => [ ...new Set( [ ...t.matchAll( /httpInclude "([^"]+)"/g ) ].map( ( m ) => m[ 1 ] ) ) ].sort();
+		expect( maps( template ) ).toEqual( [ '/assets/connectome/card-songs.json', '/assets/connectome/card-titles.json' ] );
+		expect( maps( bacon ) ).toEqual( maps( template ) );
+		// a file nobody named is told by the same two shapes in both
+		for ( const shape of [ '"^[0-9]+[ ._-]+"', '"^\\\\S*[0-9]\\\\S*$"' ] ) {
+			expect( template.split( shape ).length - 1, shape ).toBe( 1 );
+			expect( bacon.split( shape ).length - 1, shape ).toBe( 1 );
+		}
+	} );
+
 	it( 'names a picture that is there where the release has none', () => {
 		const png = readFileSync( at( 'public/icons/icon-512.png' ) );
 		expect( png.subarray( 1, 4 ).toString( 'latin1' ) ).toBe( 'PNG' );

@@ -83,10 +83,19 @@ describe( 'the dials', () => {
 	it( 'end as the graph\'s do: one answer for both', async () => {
 		await show( 'Doc Fiddler', DREAM );
 		const ratings = useRatingsStore();
-		expect( ratings.forGraph( globalThis.__player.song ) ).toEqual( { track: DREAM, sound: 0, awesome: 0, end: null, href: null } );
+		expect( ratings.forGraph( globalThis.__player.song ) ).toEqual( { track: DREAM, sound: 0, awesome: 0, whole: true, end: null, href: null, sign: null } );
 		root.querySelectorAll( '.rate-dial.sound button' )[ 3 ].click();
 		await nextTick();
-		expect( ratings.forGraph( globalThis.__player.song ) ).toEqual( { track: DREAM, sound: 4, awesome: 0, end: 'mine', href: '/wiki/User:Doc_Fiddler/Ratings' } );
+		expect( ratings.forGraph( globalThis.__player.song ) ).toEqual( { track: DREAM, sound: 4, awesome: 0, whole: true, end: 'mine', href: '/wiki/User:Doc_Fiddler/Ratings', sign: 'saving' } );
+		expect( root.querySelector( '.rate-end' ).textContent ).toBe( 'saving…' );
+		ratings.state = 'saved';
+		await nextTick();
+		expect( root.querySelector( 'a.rate-end.saved' ).textContent ).toBe( '✓ saved' );
+		expect( root.querySelector( '[role=status]' ).textContent ).toBe( 'Rating saved' );
+		globalThis.__player.song = song( DREAM + ' (reprise)' );
+		await nextTick();
+		expect( root.querySelector( '.rate-end' ).textContent ).toBe( 'mine' );
+		globalThis.__player.song = song( DREAM );
 		expect( ratings.forGraph( song( 'archive.org/a-whole-tape' ) ) ).toBe( null );
 		expect( ratings.forGraph( null ) ).toBe( null );
 	} );

@@ -138,14 +138,18 @@ export function walkMessage( { hops = [], ahead = [], lead = null, chasing = nul
 		// What the listener has said of the song on now, for the dials the graph draws under its name (Justin,
 		// #connectome, 26 Dec 2026, 18:04Z: "let's move the ratings ... right under the song in the middle of the
 		// graph"); null where it is no track anybody can rate, or the frame is not the pane's. `end` is how their line
-		// ends -- 'signin', 'retry', 'mine' or null -- and `href` where that leads (stores/ratings.js forGraph). The
-		// graph says back what was pressed (ratings.js rateWord); it keeps nothing itself.
+		// ends -- 'signin', 'retry', 'mine' or null -- and `href` where that leads (stores/ratings.js forGraph); `sign`,
+		// how the saving of what was just pressed goes, 'saving' or 'saved'; `whole`, that the sound is the whole
+		// tape's (both Justin's, 29 Dec 2026, 04:33Z and 04:39Z). The graph says back what was pressed (ratings.js
+		// rateWord); it keeps nothing itself.
 		rate: rate && typeof rate.track === 'string' && rate.track ? {
 			track: rate.track,
 			sound: dial( rate.sound ),
 			awesome: dial( rate.awesome ),
 			end: [ 'signin', 'retry', 'mine' ].includes( rate.end ) ? rate.end : null,
 			href: typeof rate.href === 'string' && rate.href ? rate.href : null,
+			sign: [ 'saving', 'saved' ].includes( rate.sign ) ? rate.sign : null,
+			whole: rate.whole === true,
 		} : null,
 		playing: !! playing,
 		mode,
