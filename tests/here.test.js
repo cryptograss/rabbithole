@@ -3,7 +3,7 @@
  * own files, and counted all the same where they don't know it.
  */
 import { describe, it, expect } from 'vitest';
-import { headline, hereSaid, named, onNow, whoIs, folkOn, alongSays } from '../src/here.js';
+import { headline, heardSaid, hereSaid, named, onNow, whoIs, folkOn, alongSays } from '../src/here.js';
 
 const graph = {
 	music: [
@@ -23,9 +23,9 @@ const files = { graph, index, charted: [ { cid: 'QmChart', title: 'Cork Board', 
 describe( 'a song somebody is on', () => {
 	it( 'is named by the graph, the songs\' index or the wiki\'s list, with where it is from and its graph', () => {
 		expect( named( { cid: 'QmAugust', song: 'x' }, files ) ).toEqual( { title: 'August', line: 'Justin Holmes · Vowel Sounds', graph: '?cut=QmAugust' } );
-		expect( named( { cid: 'archive.org/tm2024-01-12/t01', song: 'King of the Hill' }, files ) ).toEqual( {
+		expect( named( { cid: 'archive.org/tm2024-01-12/t01', song: 'King of the Hill' }, files ) ).toEqual( { song: true,
 			title: '01. King of the Hill*', line: 'The Travelin\' McCourys · 2024-01-12 · The Grey Eagle, Asheville, NC', graph: '?m=lma%3Atm2024-01-12' } );
-		expect( named( { cid: 'archive.org/solo2010/t02', song: 'Terrapin Station' }, files ) ).toEqual( {
+		expect( named( { cid: 'archive.org/solo2010/t02', song: 'Terrapin Station' }, files ) ).toEqual( { song: true,
 			title: 'Terrapin Station', line: 'Grahame Lesh · 2010-05-01 · Ashkenaz, Berkeley, CA', graph: null } );
 		expect( named( { cid: 'QmVid', song: null }, files ) ).toEqual( { title: 'Red Haired Boy - Gorlitzer Park 2024', line: 'Gorlitzer Park', graph: '?m=video%3AQmVid' } );
 		expect( named( { cid: 'archive.org/78_flowers/a', song: 'x' }, files ).title ).toBe( 'GIVE ME FLOWERS' );
@@ -40,6 +40,30 @@ describe( 'a song somebody is on', () => {
 			expect( named( { cid, song: 'BUY MY THING' }, files ), cid ).toBeNull();
 		}
 		expect( named( { cid: 'QmAugust', song: 'August' }, {} ) ).toBeNull();
+	} );
+} );
+
+// Justin, #connectome, 29 Dec 2026, 03:59Z: whoever else is hearing what a bacon graph draws goes round it there
+describe( 'what the graphs are told of the others', () => {
+	const said = hereSaid( { listening: 7, you: 'k1234567', now: [
+		{ cid: 'QmAugust', song: 'BUY MY THING', n: 3, who: [ { name: 'Skyler Golden' }, { along: 'abcdefgh' } ] },
+		{ cid: 'archive.org/tm2024-01-12/t01', song: 'King of the Hill', n: 1, who: [ { name: 'Fibonacci' } ] },
+		{ cid: 'archive.org/tm2024-01-12/t09', song: 'BUY MY THING', n: 1, who: [] },
+		{ cid: 'archive.org/solo2010/t02', song: 'Terrapin Station', n: 1 },
+		{ cid: 'QmChart', song: 'Cork Board', n: 1 } ] } );
+
+	it( 'is each song somebody else is on, how many and by which names, and never this listener', () => {
+		expect( heardSaid( said, 'QmChart', files ) ).toEqual( { rabbithole: 'heard', now: [
+			{ cid: 'QmAugust', song: null, night: null, n: 3, who: [ 'Skyler Golden' ] },
+			{ cid: 'archive.org/tm2024-01-12/t01', song: '01. King of the Hill*', night: 'lma:tm2024-01-12', n: 1, who: [ 'Fibonacci' ] },
+			{ cid: 'archive.org/tm2024-01-12/t09', song: null, night: 'lma:tm2024-01-12', n: 1, who: [] },
+			{ cid: 'archive.org/solo2010/t02', song: 'Terrapin Station', night: null, n: 1, who: [] } ] } );
+		expect( heardSaid( said, 'QmAugust', files ).now[ 0 ].n ).toBe( 2 );
+	} );
+
+	it( 'is nobody where the relay has not said, and names no song of a tape before the files are read', () => {
+		expect( heardSaid( null, null ) ).toEqual( { rabbithole: 'heard', now: [] } );
+		expect( heardSaid( said, null ).now.map( ( r ) => [ r.song, r.night ] ) ).toEqual( [ [ null, null ], [ null, null ], [ null, null ], [ null, null ], [ null, null ] ] );
 	} );
 } );
 

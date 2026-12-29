@@ -47,7 +47,7 @@ function songOn( tape, said ) {
 
 /**
  * A song somebody is on, by our own files: {title, line, graph}, `graph` its bacon graph's address or null where it
- * has none. Null where none of them know it.
+ * has none, and `song` where a tape's title is the song's and not only its show's. Null where none of them know it.
  *
  * @param {{cid: string, song: ?string}} row The relay's.
  * @param {Object} files
@@ -78,7 +78,7 @@ export function named( { cid, song }, { graph = null, index = null, charted = []
 		const place = night ? where( night ) : [ venue, city ].filter( Boolean ).join( ', ' );
 		const title = songOn( tape, song );
 		const show = night ? night[ 4 ] : [ by, venue && 'Live at ' + venue, day && 'on ' + day ].filter( Boolean ).join( ' ' );
-		return { title: title || show || item, line: title ? joined( [ by, day, place ] ) : 'a song of this show', graph: night ? m( night[ 0 ] ) : null };
+		return { ...( title ? { song: true } : {} ), title: title || show || item, line: title ? joined( [ by, day, place ] ) : 'a song of this show', graph: night ? m( night[ 0 ] ) : null };
 	}
 	const cut = graph && graph.songcast && Object.hasOwn( graph.songcast, cid ) ? graph.songcast[ cid ] : null;
 	if ( cut ) {
@@ -168,6 +168,26 @@ export const people = ( n ) => n + ( n === 1 ? ' person' : ' people' );
 /** Who is on a song: "you", "you + 2", "1 person", "3 people". Pure. */
 export function whoIs( n, you = false ) {
 	return you ? ( n > 1 ? 'you + ' + ( n - 1 ) : 'you' ) : people( n );
+}
+
+/**
+ * What the graphs in the pane are told of the others: each song somebody else is on, how many are and which of them
+ * show their name (Justin, #connectome, 29 Dec 2026, 03:59Z: "if you get to a node that is a song that someone else is
+ * hearing, I want there to be an orbiting sensation with their name if available"). This listener is in none of it. A
+ * song of a tape goes by our own files' name for it, or by none (named), and `night` is what the graph calls its show,
+ * whichever tape of that night it is; a cut the graph names itself.
+ *
+ * @param {?{now: Array}} said hereSaid's.
+ * @param {?string} mine The song this listener is counted on.
+ * @param {Object} files named's.
+ * @return {{rabbithole: 'heard', now: Array<{cid: string, song: ?string, night: ?string, n: number, who: string[]}>}}
+ */
+export function heardSaid( said, mine, files = {} ) {
+	return { rabbithole: 'heard', now: ( said ? said.now : [] ).map( ( r ) => {
+		const tape = isArchiveTrack( r.cid ), what = tape ? named( r, files ) : null;
+		return { cid: r.cid, song: what && what.song ? what.title : null, night: what && what.graph ? new URLSearchParams( what.graph.slice( 1 ) ).get( 'm' ) : null,
+			n: r.n - ( r.cid === mine ? 1 : 0 ), who: r.who.map( ( p ) => p.name ).filter( Boolean ) };
+	} ).filter( ( r ) => r.n > 0 ) };
 }
 
 /** How many are listening, in words, over the list. Pure. */
