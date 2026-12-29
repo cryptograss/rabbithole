@@ -16,7 +16,7 @@ import { signIn } from '../wiki/signin.js';
 import { useAccountStore } from './account.js';
 
 /** What a sign-in may be asked for: the form says what waits on it. */
-export const WHYS = [ 'ratings', 'chart', 'keep' ];
+export const WHYS = [ 'ratings', 'chart', 'keep', 'name' ];
 
 export const useSignInStore = defineStore( 'signin', () => {
 	const account = useAccountStore();

@@ -1,0 +1,147 @@
+/**
+ * Who is listening, everywhere, and to what (here.js says what for; Justin, #connectome, 29 Dec 2026, 01:12Z:
+ * "multiplayer-by-default").
+ *
+ * Everybody with a song playing is counted, by its song: what goes to the relay is a random name of this tab's own,
+ * which it tells nobody. Three boxes in the panel (WhosListening.vue) say what more or less it is, and this browser
+ * keeps them (Justin, 01:46Z the same night: "let's definitely give people the option to show their names, and to
+ * listening along"):
+ *
+ *   counted   on until unticked. Off, nothing is said of this listener at all.
+ *   shows     off until ticked: their PickiPedia name, beside the song. It is kept as the name that was ticked, so
+ *             another person signed in at this browser isn't shown on the first one's say.
+ *   lets      on until unticked: others may listen along (along.js). They hear where this rabbithole stands, and
+ *             cannot move it.
+ */
+import { defineStore } from 'pinia';
+import { computed, ref, watch } from 'vue';
+import { usePlayerStore } from './player.js';
+import { useAccountStore } from './account.js';
+import { useSignInStore } from './signin.js';
+import { relayBase, useTogetherStore } from './together.js';
+import { nameOf } from '../together.js';
+import { AHEAD } from '../along.js';
+import { hereSaid } from '../here.js';
+import { hereLine } from '../here-line.js';
+
+const ALONE = 'rabbithole-not-counted';
+const NAMED = 'rabbithole-shows-name';
+const TO_SELF = 'rabbithole-not-along';
+
+function kept( what ) {
+	try {
+		return window.localStorage.getItem( what );
+	} catch ( e ) {
+		return null;
+	}
+}
+function keep( what, value ) {
+	try {
+		if ( value === null ) {
+			window.localStorage.removeItem( what );
+		} else {
+			window.localStorage.setItem( what, value );
+		}
+	} catch ( e ) {
+		// a browser that keeps nothing: for this visit, then
+	}
+}
+
+export const useHereStore = defineStore( 'here', () => {
+	const player = usePlayerStore();
+	const account = useAccountStore();
+	const signin = useSignInStore();
+	const together = useTogetherStore();
+	const by = nameOf( 16 );
+	let seq = 0;
+	const said = ref( null );
+	/** Is this listener to be counted, and their song shown? */
+	const counted = ref( kept( ALONE ) !== '1' );
+	const ticked = ref( kept( NAMED ) );
+	/** Is their name to be shown with it? */
+	const shows = computed( () => !! account.name && ticked.value === account.name );
+	/** May others listen along with them? */
+	const lets = ref( kept( TO_SELF ) !== '1' );
+	/** What this listener is heard to have on; a song the browser is keeping quiet until a press is not on yet. */
+	const mine = computed( () => {
+		const song = player.song;
+		return counted.value && player.playing && ! player.held && song && song._trackCid ?
+			{ cid: song._trackCid, song: song.title || null } : null;
+	} );
+	/** How many are listening; null where the relay has not said. */
+	const listening = computed( () => ( said.value ? said.value.listening : null ) );
+	/** How many are listening along with this listener. */
+	const along = computed( () => ( mine.value && said.value ? said.value.along : 0 ) );
+
+	/** Where this rabbithole stands, for whoever listens along; not while it is itself following somebody's. */
+	function stands() {
+		if ( ! counted.value || ! lets.value || together.along ) {
+			return {};
+		}
+		const { now, queue } = together.standing();
+		return now ? { stands: { seq: ++seq, now, queue: queue.slice( 0, AHEAD ) } } : {};
+	}
+
+	let line = null;
+	/** Begin: App.vue's, once. */
+	function start() {
+		line = line || hereLine( relayBase() + '/here', {
+			by,
+			saying: () => mine.value && { by, ...mine.value, ...( shows.value ? { named: true } : {} ),
+				...( together.along ? { with: together.along.key } : {} ), ...stands() },
+			rest: () => ( { by, cid: null, ...stands() } ),
+			onHeard: ( answer ) => {
+				said.value = hereSaid( answer );
+			},
+			onLost: () => {
+				said.value = null;
+			},
+		} );
+	}
+	/** Ask now: what is on has changed, or somebody is looking. */
+	function look() {
+		if ( line ) {
+			line.tell();
+		}
+	}
+	// Whatever is said of this listener, said again when it changes: the song, their boxes, and while it plays whatever
+	// one listening along would have to do the same: a seek, a song that took a while to sound, what comes next.
+	watch( () => ( mine.value ? [ mine.value.cid, shows.value, lets.value, together.along && together.along.key,
+		lets.value && ! together.along ? [ together.jumps, player.waiting, ( player.upNext || [] ).slice( 0, AHEAD ).map( ( s ) => s._trackCid ) ] : null ] : null ),
+	( now, was ) => {
+		if ( JSON.stringify( now ) !== JSON.stringify( was ) ) {
+			look();
+		}
+	}, { flush: 'post' } );
+
+	function count( yes ) {
+		counted.value = !! yes;
+		keep( ALONE, yes ? null : '1' );
+	}
+	function letAlong( yes ) {
+		lets.value = !! yes;
+		keep( TO_SELF, yes ? null : '1' );
+	}
+
+	/** Signing in to show it: ticked once they have (showName), and not if they think better of it. */
+	let wants = false;
+	/** Show this listener's name, or no longer. Signed in as nobody, the sign-in is asked for first. */
+	function showName( yes ) {
+		wants = !! yes && ! account.name;
+		if ( wants ) {
+			signin.open( 'name' );
+			return;
+		}
+		ticked.value = yes ? account.name : null;
+		keep( NAMED, ticked.value );
+	}
+	watch( () => [ account.name, signin.asking ], ( [ name, asking ] ) => {
+		if ( wants && name ) {
+			showName( true );
+		} else if ( ! asking ) {
+			wants = false;
+		}
+	} );
+
+	return { said, listening, along, counted, shows, lets, mine, start, look, count, letAlong, showName };
+} );

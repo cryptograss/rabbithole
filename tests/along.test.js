@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+/**
+ * Listening along (src/along.js, stores/together.js; Justin, #connectome, 29 Dec 2026, 01:46Z: "let's definitely give
+ * people the option to show their names, and to listening along"): what is heard is done, nothing is said back, and
+ * whoever follows is on their own way again the moment they do something of their own.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { nextTick, reactive } from 'vue';
+
+const player = reactive( { song: null, status: 'STOPPED', playing: false, waiting: false, time: 0, duration: 0, upNext: [], model: null } );
+const lines = [];
+const files = { graph: { people: [ [ 'Harry Clark' ] ], music: [ [ 'discogs:1', 'record', 'Justin Holmes', '', 'Vowel Sounds' ] ],
+	songcast: { QmA: { song: 'August', on: [ 0 ] }, QmB: { song: 'Bee', on: [ 0 ] }, QmC: { song: 'Sea', on: [ 0 ] } } }, index: { tapes: [] } };
+const put = ( cid, play ) => Object.assign( player, { song: { _trackCid: cid }, status: play ? 'PLAYING' : 'PAUSED', playing: play, time: 0, duration: 200 } );
+const songs = { charted: [], chartedList: async () => [], playCid: vi.fn( async ( cid, { play } ) => put( cid, play ) ),
+	queueCid: vi.fn( async ( cid ) => player.upNext.push( { _trackCid: cid } ) ) };
+const walk = { mark: vi.fn(), markOf: () => null, hops: [] };
+vi.mock( '../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
+vi.mock( '../src/stores/song.js', () => ( { useSongStore: () => songs } ) );
+vi.mock( '../src/stores/walk.js', () => ( { useWalkStore: () => walk } ) );
+vi.mock( '../src/wiki/search.js', () => ( { searchFiles: async () => files } ) );
+vi.mock( '../src/together-link.js', () => ( { link: ( url, on ) => {
+	const l = { url, ...on, close: vi.fn() };
+	lines.push( l );
+	return l;
+} } ) );
+
+import { alongDoes, ending, heardAlong } from '../src/along.js';
+import { useTogetherStore } from '../src/stores/together.js';
+
+describe( 'what the relay says of whoever is followed', () => {
+	const data = { seq: 3, by: 'akey', ago: 2, now: { cid: 'QmA', song: 'BUY MY THING', t: 60, playing: true, mark: { name: 'Harry Clark', why: 'chase' } },
+		queue: [ { cid: 'QmB', mark: { name: 'BUY MY THING', why: 'BUY' } }, { cid: 'QmNobody' } ] };
+	it( 'is told by this clock, in our own files\' songs and names, and no word of theirs', () => {
+		const s = heardAlong( data, files, 100000 );
+		expect( s.now ).toEqual( { cid: 'QmA', song: null, t: 60, playing: true, when: 98000, mark: { name: 'Harry Clark', instrument: null, why: 'chase' } } );
+		expect( s.queue ).toEqual( [ { cid: 'QmB', song: null, mark: null } ] );
+		expect( JSON.stringify( s ) ).not.toContain( 'BUY' );
+	} );
+	it( 'plays nothing our files don\'t know, and knows a goodbye and a muddle', () => {
+		expect( heardAlong( { ...data, now: { ...data.now, cid: 'QmNobody' } }, files ) ).toEqual( { lost: true } );
+		expect( heardAlong( { gone: true }, files ) ).toEqual( { gone: true } );
+		for ( const bad of [ null, 7, {}, { ...data, seq: '3' }, { ...data, now: { cid: 'QmA', t: -1 } } ] ) {
+			expect( heardAlong( bad, files ) ).toBeNull();
+		}
+	} );
+} );
+
+describe( 'what somebody listening along has just done', () => {
+	const s = { now: { cid: 'QmA', playing: true } }, rested = { now: { cid: 'QmA', playing: false } };
+	const at = ( cid, status, more = {} ) => ( { cid, status, over: false, held: null, ...more } );
+	it( 'is still along, paused, back, or on their own way', () => {
+		expect( alongDoes( at( 'QmA', 'PLAYING' ), s ) ).toBe( 'with' );
+		expect( alongDoes( at( 'QmA', 'PAUSED' ), s ) ).toBe( 'held' );
+		expect( alongDoes( at( 'QmA', 'PLAYING', { held: 'QmA' } ), s ) ).toBe( 'back' );
+		expect( alongDoes( at( 'QmB', 'PLAYING', { held: 'QmB' } ), s ) ).toBe( 'back' );     // theirs went on meanwhile
+		expect( alongDoes( at( 'QmB', 'PAUSED', { held: 'QmB' } ), s ) ).toBe( 'held' );
+		expect( alongDoes( at( 'QmC', 'PLAYING', { held: 'QmB' } ), s ) ).toBe( 'left' );
+		expect( alongDoes( at( 'QmB', 'PLAYING' ), s ) ).toBe( 'left' );
+		expect( alongDoes( at( 'QmB', 'PLAYING', { over: true } ), s ) ).toBe( 'with' );       // the song had ended: theirs is about to
+		expect( alongDoes( at( 'QmA', 'STOPPED', { over: true } ), s ) ).toBe( 'with' );
+		expect( alongDoes( at( 'QmA', 'PAUSED' ), rested ) ).toBe( 'with' );
+		expect( alongDoes( at( 'QmA', 'PLAYING' ), rested ) ).toBe( 'left' );
+		expect( alongDoes( at( 'QmB', 'PLAYING' ), null ) ).toBe( 'with' );
+	} );
+	it( 'a song is ending in its last five seconds', () => {
+		expect( [ ending( 194, 200 ), ending( 196, 200 ), ending( 3, 0 ) ] ).toEqual( [ false, true, false ] );
+	} );
+} );
+
+describe( 'listening along', () => {
+	let together, posts;
+	const settled = async () => {
+		await flushPromises();
+		await nextTick();
+		await flushPromises();
+	};
+	const says = async ( seq, cid, t = 10, playing = true, queue = [] ) => {
+		lines[ lines.length - 1 ].onSaying( JSON.stringify( { seq, by: 'akey1234', ago: 0, now: { cid, t, playing }, queue: queue.map( ( c ) => ( { cid: c } ) ) } ) );
+		await settled();
+	};
+	const model = { seekToTime: vi.fn( ( t ) => {
+		player.time = t;
+	} ), play: vi.fn( () => Object.assign( player, { status: 'PLAYING', playing: true } ) ), pause: vi.fn( () => Object.assign( player, { status: 'PAUSED', playing: false } ) ),
+	dropFromQueue: ( cid ) => {
+		player.upNext = player.upNext.filter( ( s ) => s._trackCid !== cid );
+	} };
+	beforeEach( async () => {
+		setActivePinia( createPinia() );
+		vi.clearAllMocks();
+		lines.length = 0;
+		posts = globalThis.fetch = vi.fn( async () => ( { ok: true } ) );
+		Object.assign( player, { song: { _trackCid: 'QmMine' }, status: 'PLAYING', playing: true, waiting: false, time: 50, duration: 200, upNext: [], model } );
+		together = useTogetherStore();
+		together.follow( { key: 'akey1234', name: 'Skyler' } );
+		await says( 1, 'QmA', 60, true, [ 'QmB' ] );
+	} );
+
+	it( 'puts on what they hear, where they are in it, with what they have next, and says nothing back', async () => {
+		expect( lines[ 0 ].url ).toBe( '/together/along/akey1234/events' );
+		expect( [ player.song._trackCid, Math.round( player.time ), player.upNext.map( ( s ) => s._trackCid ) ] ).toEqual( [ 'QmA', 60, [ 'QmB' ] ] );
+		expect( [ together.along, together.alongIs ] ).toEqual( [ { key: 'akey1234', name: 'Skyler' }, 'with' ] );
+		await says( 2, 'QmA', 61, false, [ 'QmB' ] );
+		expect( player.status ).toBe( 'PAUSED' );
+		await says( 3, 'QmC', 0 );
+		expect( player.song._trackCid ).toBe( 'QmC' );
+		expect( together.along ).not.toBeNull();
+		expect( posts ).not.toHaveBeenCalled();
+	} );
+
+	it( 'leaves a pause of their own be, and catches up when they play again', async () => {
+		model.pause();
+		await settled();
+		expect( together.alongIs ).toBe( 'held' );
+		await says( 2, 'QmC', 30 );
+		expect( [ player.song._trackCid, player.status ] ).toEqual( [ 'QmA', 'PAUSED' ] );
+		model.play();
+		await settled();
+		// what is on here is a song behind: playing it is asking to be back along, not to be left with it
+		expect( [ together.alongIs, player.song._trackCid, Math.round( player.time ) ] ).toEqual( [ 'with', 'QmC', 30 ] );
+	} );
+
+	it( 'is over when they put something else on, and the line is shut', async () => {
+		put( 'QmC', true );
+		await settled();
+		expect( [ together.along, together.parted ] ).toEqual( [ null, { name: 'Skyler', how: 'left' } ] );
+		expect( lines[ 0 ].close ).toHaveBeenCalled();
+		await says( 2, 'QmB' );
+		expect( player.song._trackCid ).toBe( 'QmC' );
+	} );
+
+	it( 'is over at once, though what they put on is still loading and the other has more to say', async () => {
+		player.waiting = true;
+		put( 'QmC', true );
+		await says( 2, 'QmA', 62 );
+		expect( [ player.song._trackCid, together.along ] ).toEqual( [ 'QmC', null ] );
+		player.waiting = false;
+	} );
+
+	it( 'goes on to the next song by itself a moment before they do, and is not pulled back for it', async () => {
+		player.time = 198;
+		await nextTick();
+		player.upNext = [];
+		put( 'QmB', true );
+		await settled();
+		expect( together.along ).not.toBeNull();
+		await says( 2, 'QmA', 198 );
+		expect( player.song._trackCid ).toBe( 'QmB' );
+		await says( 3, 'QmB', 0 );
+		expect( songs.playCid ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'says so when they are on something our files don\'t know, and is with them again after it', async () => {
+		await says( 2, 'QmNobody' );
+		expect( [ together.alongIs, player.song._trackCid ] ).toEqual( [ 'lost', 'QmA' ] );
+		await says( 3, 'QmB' );
+		expect( [ together.alongIs, player.song._trackCid ] ).toEqual( [ 'with', 'QmB' ] );
+	} );
+
+	it( 'ends when they stop, the music going on; and sharing a rabbithole of one\'s own ends it too', async () => {
+		lines[ 0 ].onSaying( '{"gone":true}' );
+		await settled();
+		expect( [ together.along, together.parted.how, player.status ] ).toEqual( [ null, 'gone', 'PLAYING' ] );
+		together.follow( { key: 'akey1234', name: null } );
+		expect( together.parted ).toBeNull();
+		await together.share();
+		expect( together.along ).toBeNull();
+		expect( together.room ).toMatch( /^[a-z0-9]{10}$/ );
+		together.follow( { key: 'akey1234', name: null } );
+		expect( [ together.room, window.location.search ] ).toEqual( [ null, '' ] );
+	} );
+} );

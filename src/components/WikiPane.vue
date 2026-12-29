@@ -16,7 +16,7 @@
  * stays in the pane and stops the chase; a Listen button hands its track
  * to the player.
  */
-import { ref, watch, watchEffect, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
+import { ref, shallowRef, watch, watchEffect, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { usePickerStore } from '../stores/picker.js';
@@ -26,10 +26,13 @@ import { useWalkStore, drawerDoes, aheadOf, leadLeft } from '../stores/walk.js';
 import { useSongStore } from '../stores/song.js';
 import { useRatingsStore } from '../stores/ratings.js';
 import { useSignInStore } from '../stores/signin.js';
+import { useHereStore } from '../stores/here.js';
+import { heardSaid } from '../here.js';
+import { isArchiveTrack } from '../wiki/archive.js';
 import { rateWord } from '../ratings.js';
 import { wikiPath } from '../wiki/urls.js';
 import { signInAsked } from '../wiki/signin.js';
-import { answerGraph, seekAsked } from '../wiki/search.js';
+import { answerGraph, searchFiles, seekAsked } from '../wiki/search.js';
 import { adoptPaneStyles } from '../wiki/pane-styles.js';
 import { night } from '../night.js';
 import { askOrPlay, interrupts, listenRequest, openTrack, playTrackInDock, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
@@ -58,6 +61,7 @@ const player = usePlayerStore();
 const walk = useWalkStore();
 const songs = useSongStore();
 const ratings = useRatingsStore();
+const here = useHereStore();
 const signin = useSignInStore();
 const host = ref( null );
 /* Where Vue renders: a div of our own inside the shadow root, made once. */
@@ -172,6 +176,7 @@ function tellGraphs() {
 			sentTo.set( frame, view.value );
 		}
 	}
+	tellHeard();                                                       // and who else is listening
 }
 
 /*
@@ -437,6 +442,30 @@ function tellFx() {
 }
 // Only when what is said changes: the player's clock ticks many times a second, the lights change a few times a song.
 watch( () => JSON.stringify( fxNow.value ), () => nextTick( tellFx ) );
+
+/*
+ * Who else is hearing what, said to the graphs, which send them round the song, or up and down the line that has it
+ * (here.js heardSaid; Justin, #connectome, 29 Dec 2026, 03:59Z). A song of a tape is named by our own files, which are
+ * read the first time somebody else is on one with a graph in sight.
+ */
+const heardFiles = shallowRef( null );
+const heardNow = computed( () => heardSaid( here.said, here.mine && here.mine.cid, heardFiles.value || {} ) );
+function tellHeard() {
+	for ( const frame of graphFrames() ) {
+		if ( frame.contentWindow ) {
+			frame.contentWindow.postMessage( JSON.parse( JSON.stringify( heardNow.value ) ), window.location.origin );
+		}
+	}
+	if ( ! heardFiles.value && graphFrames().length && heardNow.value.now.some( ( r ) => isArchiveTrack( r.cid ) ) ) {
+		heardFiles.value = {};
+		searchFiles().then( ( files ) => {
+			heardFiles.value = files;
+		} ).catch( () => {
+			heardFiles.value = null;
+		} );
+	}
+}
+watch( () => JSON.stringify( heardNow.value ), () => nextTick( tellHeard ) );
 
 // A graph hears the player when it arrives, and whenever any of it changes. Traverse mode going off or coming
 // on is one of those: it is what says whether the reader steers. Without it a picker pressed in the song's own
