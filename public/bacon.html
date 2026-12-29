@@ -180,7 +180,9 @@
 		{{- end -}}
 		{{- if eq ( index $it 0 ) "show" -}}
 			{{- $say = printf "Who played at %s, and who they have played with." ( index $it 2 ) -}}
-			{{- if and $song ( gt ( len $it ) 6 ) -}}
+			{{- /* A studio cut playing over a show's graph has no night, and Go will not compare a word with a number:
+			     asked anyway, it wrote no page at all, a 500 for whoever opened the link (found 29 Dec 2026). */ -}}
+			{{- if and $song $night ( gt ( len $it ) 6 ) -}}
 				{{- if and ( index $it 5 ) ( eq $night ( index $it 4 ) ) -}}
 					{{- $who := printf "%s (Live)" ( index $it 5 ) -}}
 					{{- $title = printf "%s - %s" $song $who -}}

@@ -3,15 +3,14 @@
  * "multiplayer-by-default").
  *
  * Everybody with a song playing is counted, by its song: what goes to the relay is a random name of this tab's own,
- * which it tells nobody. Three boxes in the panel (WhosListening.vue) say what more or less it is, and this browser
- * keeps them (Justin, 01:46Z the same night: "let's definitely give people the option to show their names, and to
- * listening along"):
+ * which it tells nobody. Whoever is counted can be dug along with (along.js): others hear where this rabbithole stands,
+ * and cannot move it. (There was a box of its own for that: Justin, 16:38Z the same day, "I think "let others dig
+ * along" doesn't even need to be an option, it's just how it is, no?") Two boxes in the panel (WhosListening.vue) say
+ * the rest, and this browser keeps them (01:46Z: "let's definitely give people the option to show their names"):
  *
  *   counted   on until unticked. Off, nothing is said of this listener at all.
  *   shows     off until ticked: their PickiPedia name, beside the song. It is kept as the name that was ticked, so
  *             another person signed in at this browser isn't shown on the first one's say.
- *   lets      on until unticked: others may listen along (along.js). They hear where this rabbithole stands, and
- *             cannot move it.
  */
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
@@ -26,7 +25,6 @@ import { hereLine } from '../here-line.js';
 
 const ALONE = 'rabbithole-not-counted';
 const NAMED = 'rabbithole-shows-name';
-const TO_SELF = 'rabbithole-not-along';
 
 function kept( what ) {
 	try {
@@ -52,7 +50,7 @@ export const useHereStore = defineStore( 'here', () => {
 	const account = useAccountStore();
 	const signin = useSignInStore();
 	const together = useTogetherStore();
-	const by = nameOf( 16 );
+	let by = nameOf( 16 );
 	let seq = 0;
 	const said = ref( null );
 	/** Is this listener to be counted, and their song shown? */
@@ -60,8 +58,6 @@ export const useHereStore = defineStore( 'here', () => {
 	const ticked = ref( kept( NAMED ) );
 	/** Is their name to be shown with it? */
 	const shows = computed( () => !! account.name && ticked.value === account.name );
-	/** May others listen along with them? */
-	const lets = ref( kept( TO_SELF ) !== '1' );
 	/** What this listener is heard to have on; a song the browser is keeping quiet until a press is not on yet;
 	 *  one still loading is. */
 	const mine = computed( () => {
@@ -71,19 +67,19 @@ export const useHereStore = defineStore( 'here', () => {
 	} );
 	/** How many are listening; null where the relay has not said. */
 	const listening = computed( () => ( said.value ? said.value.listening : null ) );
-	/** How many are listening along with this listener. */
+	/** How many are digging along with this listener. */
 	const along = computed( () => ( mine.value && said.value ? said.value.along : 0 ) );
 
 	let word = null;                                                    // the last said of where this rabbithole stands
 	/**
-	 * Where this rabbithole stands, for whoever listens along; not while it is itself following somebody's.
+	 * Where this rabbithole stands, for whoever digs along; not while it is itself following somebody's.
 	 *
 	 * While a song is on its way there is nothing new to hear, so the last word is said over, its clock moved on. A song
 	 * put on was said as paused at its top until it loaded, and everybody along was put out for playing it; one the
 	 * rabbit came to was said as at its top on every beat, and they were thrown back to it (seen 29 Dec 2026).
 	 */
 	function stands() {
-		if ( ! counted.value || ! lets.value || together.along ) {
+		if ( ! counted.value || together.along ) {
 			word = null;
 			return {};
 		}
@@ -127,9 +123,9 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 	}
 	// Whatever is said of this listener, said again when it changes: the song, their boxes, and while it plays whatever
-	// one listening along would have to do the same: a seek, a song that took a while to sound, what comes next.
-	watch( () => ( mine.value ? [ mine.value.cid, shows.value, lets.value, together.along && together.along.key,
-		lets.value && ! together.along ? [ together.jumps, !! player.coming, ( player.upNext || [] ).slice( 0, AHEAD ).map( ( s ) => s._trackCid ) ] : null ] : null ),
+	// one digging along would have to do the same: a seek, a song that took a while to sound, what comes next.
+	watch( () => ( mine.value ? [ mine.value.cid, shows.value, together.along && together.along.key,
+		! together.along ? [ together.jumps, !! player.coming, ( player.upNext || [] ).slice( 0, AHEAD ).map( ( s ) => s._trackCid ) ] : null ] : null ),
 	( now, was ) => {
 		if ( JSON.stringify( now ) !== JSON.stringify( was ) ) {
 			look();
@@ -139,10 +135,6 @@ export const useHereStore = defineStore( 'here', () => {
 	function count( yes ) {
 		counted.value = !! yes;
 		keep( ALONE, yes ? null : '1' );
-	}
-	function letAlong( yes ) {
-		lets.value = !! yes;
-		keep( TO_SELF, yes ? null : '1' );
 	}
 
 	/** Signing in to show it: ticked once they have (showName), and not if they think better of it. */
@@ -157,6 +149,20 @@ export const useHereStore = defineStore( 'here', () => {
 		ticked.value = yes ? account.name : null;
 		keep( NAMED, ticked.value );
 	}
+	/*
+	 * Their name off (unticked, or signed out), they are nobody again: gone from the relay, and back by another random
+	 * name. By the same one they were still, to anybody who had looked, whoever had been read beside it, and could be
+	 * followed as them.
+	 */
+	watch( shows, ( now ) => {
+		if ( ! now && line ) {
+			line.close();
+			line = null;
+			by = nameOf( 16 );
+			word = null;
+			start();
+		}
+	}, { flush: 'sync' } );
 	watch( () => [ account.name, signin.asking ], ( [ name, asking ] ) => {
 		if ( wants && name ) {
 			showName( true );
@@ -165,5 +171,5 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 	} );
 
-	return { said, listening, along, counted, shows, lets, mine, start, look, count, letAlong, showName };
+	return { said, listening, along, counted, shows, mine, start, look, count, showName };
 } );

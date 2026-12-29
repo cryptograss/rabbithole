@@ -664,9 +664,19 @@ export class WebampPlayer {
 		}
 	}
 
+	/**
+	 * Stop the sound. Only a pause: Webamp's own starts a song that isn't playing. One still on its way is had, and not
+	 * begun (_onStoreChange).
+	 */
 	pause() {
-		if ( this.webamp ) {
+		if ( ! this.webamp ) {
+			return;
+		}
+		if ( this.isPlaying() ) {
 			this.webamp.pause();
+		} else if ( this.state.coming ) {
+			this.state.coming = false;
+			this._pauseOnNextPlay = true;
 		}
 	}
 

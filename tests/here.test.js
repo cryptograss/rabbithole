@@ -101,7 +101,7 @@ describe( 'the list', () => {
 		const along = { name: 'Sky' }, someone = { name: null };
 		expect( [ { along, is: 'coming' }, { along, is: 'with' }, { along: someone, is: 'with' }, { along, is: 'with', paused: true }, { along: someone, is: 'held' }, { along, is: 'lost' },
 			{ parted: { name: 'Sky', how: 'gone' } }, { parted: { name: null, how: 'gone' } }, { parted: { name: 'Sky', how: 'left' } }, {} ].map( alongSays ) ).toEqual( [
-			'Catching up with Sky…', 'Listening along with Sky', 'Listening along', 'Sky has it paused', 'Paused. Press play and you catch up',
+			'Catching up with Sky…', 'Digging along with Sky', 'Digging along', 'Sky has it paused', 'Paused. Press play and you catch up',
 			'Sky is on something the bacon graphs don’t know: you’re with them again at the next song', 'Sky stopped listening: you’re on your own way again',
 			'They stopped listening: you’re on your own way again', 'You’re on your own way again', '' ] );
 	} );

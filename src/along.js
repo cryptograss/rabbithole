@@ -1,5 +1,6 @@
 /**
  * Listening along: hearing what somebody in the list of who is listening (here.js) hears, song after song.
+ * On the screen it is "Dig along" (Justin, #connectome, 29 Dec 2026, 16:38Z: "Oh dig along is good!").
  *
  * Justin, #connectome, 29 Dec 2026, 01:46Z: "let's definitely give people the option to show their names, and to
  * listening along". It is a shared rabbithole (together.js) with one side only: whoever is followed says where their

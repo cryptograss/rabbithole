@@ -5,6 +5,7 @@ import socket
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
@@ -130,6 +131,38 @@ class TestTogether(unittest.TestCase):
         self.assertTrue(h.hear('another1', 'QmA', 'A', 'two'))
         self.assertTrue(h.hear('listener0', 'QmB', 'B', 'one'))         # one already here may still change songs
         self.assertEqual(h.tell()['listening'], together.MOST_FROM_ONE + 1)
+
+    def test_one_address_does_not_shut_the_door_nor_hide_the_rest(self):
+        h = together.Here(now=0)
+        for i in range(3 * together.MOST_FROM_ONE):                     # paused ones: counted among no listeners
+            h.hear('paused%d' % i, 'QmA', 'A', 'one', now=1, stands=self.stands())
+            h.hear('paused%d' % i, None, None, 'one', now=1, stands=self.stands(playing=False))
+        self.assertEqual(len(h.along), together.MOST_FROM_ONE)
+        h.hear('another1', 'QmA', 'A', 'two', now=2, stands=self.stands())
+        self.assertIn(together.key_of('another1'), h.along)
+        h = together.Here(now=0)
+        for i in range(5):
+            h.hear('listener%d' % i, 'QmReal%d' % i, 'A', 'home%d' % i, now=1)
+        for i in range(together.MOST_SAID + 10):
+            h.hear('madeup%d' % i, 'QmMade%d' % i, 'A', 'one', now=2)
+        told = [r['cid'] for r in h.tell(now=3)['now']]
+        self.assertEqual(len(told), together.MOST_SAID)
+        self.assertEqual(len([c for c in told if c.startswith('QmReal')]), 5)
+
+    def test_one_address_holds_only_so_many_streams(self):
+        def open_from(address, room):
+            return urllib.request.urlopen(urllib.request.Request(
+                self.base + '/together/' + room + '/events', headers={'X-Forwarded-For': address}), timeout=10)
+        most, together.MOST_FROM_ONE = together.MOST_FROM_ONE, 2
+        try:
+            held = [open_from('10.9.9.9', 'streams%d' % i) for i in range(2)]
+            with self.assertRaises(urllib.error.HTTPError) as no:
+                open_from('10.9.9.9', 'streams9')
+            self.assertEqual(no.exception.code, 503)
+            held.append(open_from('10.9.9.8', 'streams9'))                # somebody else's are their own
+            self.assertEqual(together.STREAMS['10.9.9.9'], 2)
+        finally:
+            together.MOST_FROM_ONE = most
 
     def test_refuses_what_is_no_listener(self):
         for said in (b'not json', b'[1]', {'by': 'NO', 'cid': 'QmA'}, {'by': 'listener1', 'cid': 7}, {'by': 'listener1', 'cid': 'a\nb'},

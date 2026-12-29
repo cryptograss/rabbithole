@@ -146,6 +146,18 @@ describe( 'who is listening', () => {
 		await w.find( '.rh-here-count.name input' ).setValue( true );
 		await settled();
 		expect( sent[ sent.length - 1 ].named ).toBe( true );
+		// their name off, they are gone, and somebody new with no name: not to be told from the one who had it
+		const beacon = vi.fn();
+		vi.stubGlobal( 'navigator', Object.assign( Object.create( navigator ), { sendBeacon: beacon } ) );
+		const { by } = sent[ sent.length - 1 ], from = sent.length;
+		await w.find( '.rh-here-count.name input' ).setValue( false );
+		await settled();
+		vi.unstubAllGlobals();
+		expect( JSON.parse( beacon.mock.calls[ 0 ][ 1 ] ) ).toEqual( { by, cid: null } );
+		expect( sent.slice( from ).length ).toBeGreaterThan( 0 );
+		expect( sent.slice( from ).some( ( x ) => x.by === by || x.named ) ).toBe( false );
+		await w.find( '.rh-here-count.name input' ).setValue( true );
+		await settled();
 		account.name = 'SomebodyElse';                                             // at the same browser
 		await settled();
 		expect( here.shows ).toBe( false );
@@ -159,7 +171,7 @@ describe( 'who is listening', () => {
 		expect( here.shows ).toBe( true );
 	} );
 
-	it( 'names who shows it, offers to listen along with them, says how that stands, and lets nobody along who is not wanted', async () => {
+	it( 'names who shows it, offers to dig along with them, says how that stands, and is dug along with by being counted', async () => {
 		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
 		answer = { listening: 4, you: 'amine000', along: 1, now: [ { cid: 'QmV', song: 'Victory', n: 2, who: [ { name: 'Sky Ler', along: 'askyler0' }, { name: null, along: 'askyler0' } ] },
 			{ cid: 'QmA', song: 'August', n: 2, who: [ { name: 'Harry', along: 'amine000' }, { name: null, along: 'aother00' } ] } ] };
@@ -167,26 +179,23 @@ describe( 'who is listening', () => {
 		await settled();
 		await w.find( '.rh-here-btn' ).trigger( 'click' );
 		await settled();
-		expect( w.find( '.rh-here-with' ).text() ).toBe( '1 person along with you' );
-		expect( w.findAll( '.rh-here-one' ).map( ( p ) => p.text() ) ).toEqual( [ 'Sky LerListen along', 'Harryalong with you', 'somebody elseListen along' ] );
+		expect( w.find( '.rh-here-with' ).text() ).toBe( '1 person digging along with you' );
+		expect( w.findAll( '.rh-here-one' ).map( ( p ) => p.text() ) ).toEqual( [ 'Sky LerDig along', 'Harryalong with you', 'somebody elseDig along' ] );
 		await w.find( '.rh-search-act.along' ).trigger( 'click' );
 		expect( together.follow ).toHaveBeenCalledWith( { key: 'askyler0', name: 'Sky Ler' } );
 		expect( layout.openDock ).toHaveBeenCalled();
 		together.along = { key: 'askyler0', name: 'Sky Ler' };
 		await settled();
-		expect( w.find( '.rh-here-along' ).text() ).toContain( 'Listening along with Sky Ler' );
+		expect( w.find( '.rh-here-along' ).text() ).toContain( 'Digging along with Sky Ler' );
 		expect( w.findAll( '.rh-search-act.along' ) ).toHaveLength( 1 );             // with the one they are along with already, none
 		expect( sent[ sent.length - 1 ] ).toMatchObject( { with: 'askyler0' } );
 		expect( sent[ sent.length - 1 ].stands ).toBeUndefined();
 		await w.find( '.rh-here-along button' ).trigger( 'click' );
 		expect( together.part ).toHaveBeenCalledWith();
 		together.along = null;
-		await w.find( '.rh-here-count.lets input' ).setValue( false );
 		await settled();
-		expect( sent[ sent.length - 1 ].cid ).toBe( 'QmA' );
-		expect( sent[ sent.length - 1 ].stands ).toBeUndefined();
-		setActivePinia( createPinia() );
-		expect( useHereStore().lets ).toBe( false );
+		expect( sent[ sent.length - 1 ] ).toMatchObject( { cid: 'QmA', stands: { now: { cid: 'QmA' } } } );   // on their own again: no box for it
+		expect( w.findAll( '.rh-here-count input' ) ).toHaveLength( 1 );
 		await w.find( '.rh-here-one a' ).trigger( 'click' );
 		expect( pane.open ).toHaveBeenCalledWith( 'User:Sky Ler' );
 	} );

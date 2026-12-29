@@ -297,6 +297,17 @@ describe( 'sounding: asked to play, and the audio under way', () => {
 		expect( model.state.coming ).toBe( false );
 	} );
 
+	it( 'pauses what plays, has a song still coming come paused, and starts nothing: Webamp\'s own pause plays what is not', () => {
+		const { model, webamp } = wired();
+		model.pause();
+		expect( webamp.calls ).not.toContain( 'pause' );
+		model.loadSong( VICTORY, { play: true } );
+		model.pause();
+		expect( [ webamp.calls.includes( 'pause' ), model.state.coming ] ).toEqual( [ false, false ] );
+		webamp.set( { media: { status: 'PLAYING' } } );
+		expect( [ webamp.calls.filter( ( c ) => c === 'pause' ).length, model.state.status ] ).toEqual( [ 1, 'PAUSED' ] );
+	} );
+
 	it( 'with no element to ask, sounds once the time moves', () => {
 		const { model, webamp } = wired();
 		webamp.set( { media: { status: 'PLAYING', timeElapsed: 0 } } );

@@ -202,13 +202,16 @@ export function readRatings( text ) {
 	return out;
 }
 
-/** A song's row without a word on its sound, which is on its tape's now; null where that leaves nothing on it. */
+/**
+ * A song's row without a word on its sound, which is on its tape's now; null where that leaves nothing on it. Anything
+ * else a person wrote there (a note in a column of their own, "5/5") is theirs, and the row stays for it.
+ */
 function withoutSound( r ) {
 	const cells = r.split( /\|\||\n\|/ ).slice( 1 );
 	if ( ! grade( cells[ 0 ] ) ) {
 		return r;
 	}
-	return grade( cells[ 1 ] ) ? r.replace( /(\|\||\n\|)[^|\n]*/, '$1 ' ) : null;
+	return cells.slice( 1 ).join( '' ).trim() ? r.replace( /(\|\||\n\|)[^|\n]*/, '$1 ' ) : null;
 }
 
 /**

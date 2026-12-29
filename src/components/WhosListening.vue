@@ -12,12 +12,13 @@
  * first, each with a play button and its bacon graph. Play is the play button
  * there is everywhere (queue.js askOrPlay): over a song of yours, it asks.
  *
- * Under a song, whoever on it shows their name, and "Listen along": from then
- * you hear what they hear, song after song, until you put on something of your
- * own or press Stop here (along.js; Justin, 01:46Z the same night: "let's
+ * Under a song, whoever on it shows their name, and "Dig along": from then you
+ * hear what they hear, song after song, until you put on something of your own
+ * or press Stop here (along.js; Justin, 01:46Z the same night: "let's
  * definitely give people the option to show their names, and to listening
- * along"). It doesn't ask: it says what it does. The boxes at the foot are what
- * others get of you (stores/here.js).
+ * along"; and its name, 16:38Z: "Oh dig along is good!"). It doesn't ask: it
+ * says what it does. The boxes at the foot are what others get of you
+ * (stores/here.js).
  *
  * With nobody listening, or no relay to ask, there is no button: it stands
  * only while there is something behind it, or while it is where you would go
@@ -78,7 +79,7 @@ function play( r ) {
 	askOrPlay( r.cid ).catch( ( err ) => console.warn( 'Could not play it:', err ) );
 }
 
-/** Listen along with somebody: the player opens, and is where they are from then on. The list stays, saying so. */
+/** Dig along with somebody: the player opens, and is where they are from then on. The list stays, saying so. */
 function follow( p ) {
 	layout.openDock();
 	together.follow( { key: p.along, name: p.name } );
@@ -116,7 +117,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			<span class="rh-here-word">listening</span>
 		</button>
 		<div v-if="open" class="rh-search-results rh-here-list">
-			<p class="rh-here-head" aria-live="polite">{{ says }}<span v-if="here.along" class="rh-here-with">{{ people( here.along ) }} along with you</span></p>
+			<p class="rh-here-head" aria-live="polite">{{ says }}<span v-if="here.along" class="rh-here-with">{{ people( here.along ) }} digging along with you</span></p>
 			<p v-if="alongIs" class="rh-here-along" role="status"><span>🎧 {{ alongIs }}</span><button v-if="together.along" type="button" class="rh-search-act" @click="together.part()">Stop</button></p>
 			<p v-if="! files && here.listening" class="rh-search-note">reading the songs…</p>
 			<div v-for="r in list.rows" :key="r.cid" class="rh-search-row">
@@ -125,7 +126,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 					<span class="rh-search-title">{{ r.title }}</span>
 					<span v-if="r.line" class="rh-search-line">{{ r.line }}</span>
 					<span v-if="r.folk.length" class="rh-here-folk">
-						<span v-for="( p, i ) in r.folk" :key="i" class="rh-here-one"><a v-if="p.name" :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-else-if="i">somebody else</i><i v-if="p.with">along with you</i><button v-if="p.along" type="button" class="rh-search-act along" :title="'Hear what ' + ( p.name || 'they' ) + ( p.name ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Listen along' + ( p.name ? ' with ' + p.name : '' )" @click="follow( p )">Listen along</button></span>
+						<span v-for="( p, i ) in r.folk" :key="i" class="rh-here-one"><a v-if="p.name" :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-else-if="i">somebody else</i><i v-if="p.with">along with you</i><button v-if="p.along" type="button" class="rh-search-act along" :title="'Hear what ' + ( p.name || 'they' ) + ( p.name ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Dig along' + ( p.name ? ' with ' + p.name : '' )" @click="follow( p )">Dig along</button></span>
 					</span>
 				</span>
 				<span class="rh-search-acts">
@@ -135,10 +136,9 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			</div>
 			<p v-if="files && list.more" class="rh-search-note rh-search-more">{{ list.rows.length ? 'and ' + list.more + ' more' : people( list.more ) }}, on something the bacon graphs don’t know</p>
 			<div class="rh-here-mine">
-				<label class="rh-here-count"><input type="checkbox" :checked="here.counted" @change="here.count( $event.target.checked )"> Count me, and show the song I’m on</label>
+				<label class="rh-here-count"><input type="checkbox" :checked="here.counted" @change="here.count( $event.target.checked )"> Count me: others see the song I’m on, and can dig along</label>
 				<label v-if="account.name" class="rh-here-count name"><input type="checkbox" :checked="here.shows" :disabled="! here.counted" @change="here.showName( $event.target.checked )"> <span>Show my name with it, <b>{{ account.name }}</b></span></label>
 				<button v-else-if="account.name === null" type="button" class="rh-here-count name" :disabled="! here.counted" @click="here.showName( true )">Sign in to show my name with it</button>
-				<label class="rh-here-count lets"><input type="checkbox" :checked="here.lets" :disabled="! here.counted" @change="here.letAlong( $event.target.checked )"> Let others listen along with me: they hear what I hear, and can’t change it</label>
 			</div>
 		</div>
 	</div>

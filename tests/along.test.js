@@ -150,6 +150,75 @@ describe( 'listening along', () => {
 		expect( [ together.alongIs, player.song._trackCid, Math.round( player.time ) ] ).toEqual( [ 'with', 'QmC', 9 ] );
 	} );
 
+	it( 'lets their song go where Stop is pressed, or one of this listener\'s own put on, while it is being read', async () => {
+		for ( const own of [ null, 'QmMine' ] ) {
+			let read;
+			songs.playCid.mockImplementationOnce( async ( cid, { play, still } ) => {
+				await new Promise( ( r ) => {
+					read = r;
+				} );
+				return still() ? put( cid, play ) : null;
+			} );
+			await says( 2, 'QmC', 0, true, [ 'QmB' ] );
+			const queued = songs.queueCid.mock.calls.length;
+			if ( own ) {
+				put( own, true );
+			} else {
+				together.part();
+			}
+			await settled();
+			read();
+			await settled();
+			expect( [ together.along, player.song._trackCid ] ).toEqual( [ null, own || 'QmA' ] );
+			expect( together.parted ).toEqual( own ? { name: 'Skyler', how: 'left' } : null );
+			expect( songs.queueCid.mock.calls ).toHaveLength( queued );
+			together.follow( { key: 'akey1234', name: 'Skyler' } );
+			await says( 1, 'QmA', 60, true, [ 'QmB' ] );
+		}
+	} );
+
+	it( 'is along with a pause heard while what comes next is still being read, and does it straight after', async () => {
+		let read = null;
+		songs.queueCid.mockImplementationOnce( ( cid ) => new Promise( ( done ) => {
+			read = () => done( player.upNext.push( { _trackCid: cid } ) );
+		} ) );
+		await says( 2, 'QmC', 0, true, [ 'QmA', 'QmB' ] );
+		Object.assign( player, { status: 'STOPPED', playing: false, coming: true } );
+		await says( 3, 'QmC', 1, false, [ 'QmB' ] );
+		expect( player.status ).toBe( 'STOPPED' );                       // still at the queue
+		read();
+		await settled();
+		expect( together.alongIs ).toBe( 'with' );
+		expect( model.pause ).toHaveBeenCalled();
+		expect( player.upNext.map( ( x ) => x._trackCid ) ).toEqual( [ 'QmB' ] );
+	} );
+
+	it( 'does what they say while its own rabbit\'s pick is being put behind their queue', async () => {
+		let read = null;
+		songs.queueCid.mockImplementationOnce( ( cid ) => new Promise( ( done ) => {
+			read = () => done( player.upNext.push( { _trackCid: cid } ) );
+		} ) );
+		player.upNext = [ { _trackCid: 'QmPick' } ];                      // lined up here as the song began
+		await settled();
+		await says( 2, 'QmC', 0 );
+		expect( player.song._trackCid ).toBe( 'QmA' );
+		read();
+		await settled();
+		expect( [ player.song._trackCid, together.alongIs ] ).toEqual( [ 'QmC', 'with' ] );
+	} );
+
+	it( 'puts theirs on over the song a page begins with by itself, come up while theirs is being read', async () => {
+		put( 'QmX', false );
+		player.song = null;
+		songs.playCid.mockImplementationOnce( async ( cid, { play, still } ) => {
+			put( 'QmMine', false );
+			return still() ? put( cid, play ) : null;
+		} );
+		together.follow( { key: 'akey1234', name: null } );
+		await says( 1, 'QmA', 60 );
+		expect( [ player.song._trackCid, player.status, together.alongIs ] ).toEqual( [ 'QmA', 'PLAYING', 'with' ] );
+	} );
+
 	it( 'is along with a song they have paused, and does not play it', async () => {
 		songs.playCid.mockImplementationOnce( async ( cid, { play } ) => put( cid, play || player.playing ) );   // as loadSong: one where another plays, plays
 		await says( 2, 'QmC', 12, false );

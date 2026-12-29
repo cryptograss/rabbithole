@@ -53,6 +53,9 @@ describe( 'the bacon graph\'s social card', () => {
 		expect( calls[ 0 ] ).toContain( '{{- if or $m $play -}}' );
 		expect( calls[ 1 ] ).toContain( '{{- if and $tape ( gt ( len $tape ) 6 ) -}}' );
 		expect( template ).toContain( '{{- $play := and $track ( eq ( $q.Get "play" ) "1" ) -}}' );
+		// A song with no night (a studio cut) is not held against a show's: Go compares no word with a number, and the
+		// whole page was a 500. (Seen by asking for every kind of link over every graph, Caddy 2.11.7, 29 Dec 2026.)
+		expect( template ).toMatch( /if and \$song \$night \( gt \( len \$it \) 6 \) -\}\}\s*\{\{- if and \( index \$it 5 \) \( eq \$night \( index \$it 4 \) \)/ );
 	} );
 
 	it( 'asks how baconated any two ends are: pickers, two pieces, or those of a more complex relationship', () => {
@@ -90,7 +93,7 @@ describe( 'the bacon graph\'s social card', () => {
 		const tape = template.slice( template.indexOf( '{{- if regexMatch "^archive\\\\.org/[^/]+/." $track -}}' ), template.indexOf( '{{- $ends := list -}}' ) );
 		expect( tape.indexOf( 'httpInclude "/assets/connectome/card-songs.json"' ) ).toBeGreaterThan( tape.indexOf( '( gt ( len $tape ) 6 )' ) );
 		expect( tape ).toContain( '{{- $night = index $tape 4 -}}' );
-		const branch = template.slice( template.indexOf( '{{- if and $song ( gt ( len $it ) 6 ) -}}' ), template.indexOf( '{{- else if eq ( index $it 0 ) "track" -}}' ) );
+		const branch = template.slice( template.indexOf( '{{- if and $song $night ( gt ( len $it ) 6 ) -}}' ), template.indexOf( '{{- else if eq ( index $it 0 ) "track" -}}' ) );
 		expect( branch ).toContain( '{{- if and ( index $it 5 ) ( eq $night ( index $it 4 ) ) -}}' );
 		expect( branch ).toContain( '$title = printf "%s - %s" $song $who' );
 		expect( branch ).toContain( '$say = printf "%s - %s" $who $song' );

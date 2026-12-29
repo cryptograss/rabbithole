@@ -180,6 +180,20 @@ describe( 'signed in', () => {
 		await later();
 		expect( onPage() ).toEqual( { [ AUGUST ]: { sound: null, awesome: 4 } } );
 	} );
+	it( 'two tabs each save their own, say so, and put no older word of the other\'s back', async () => {
+		const a = await start( 'Fiddler' );
+		const b = await start( 'Fiddler' );
+		a.rate( song( AUGUST, 'August' ), 'awesome', 4 );
+		b.rate( song( JIG, 'Jig' ), 'awesome', 3 );
+		a.rate( song( AUGUST, 'August' ), 'awesome', 5 );                     // and so has seen the 3
+		b.rate( song( JIG, 'Jig' ), 'awesome', 5 );
+		await b.save();
+		await a.save();
+		await settle();
+		expect( [ a.state, b.state ] ).toEqual( [ 'saved', 'saved' ] );
+		expect( [ onPage()[ AUGUST ].awesome, onPage()[ JIG ].awesome ] ).toEqual( [ 5, 5 ] );
+	} );
+
 	it( 'nothing goes to somebody else\'s page', async () => {
 		const r = await start( 'Fiddler' );
 		r.rate( song( AUGUST, 'August' ), 'awesome', 5 );

@@ -97,6 +97,14 @@ describe( 'the sound is the tape\'s', () => {
 		const page = `{| class="rabbithole-ratings"\n! a !! b !! c\n|-\n| [https://x/?track=${ encodeURI( DREAM ) } A]\n| 3\n| 5\n|}`;
 		expect( readRatings( writeRatings( page, { [ TAPE ]: said( 1, null ) } ) ) ).toEqual( { [ TAPE ]: { sound: 1, awesome: null }, [ DREAM ]: { sound: null, awesome: 5 } } );
 	} );
+	it( 'a row with more on it than ours stays for that: a note in a column of their own, a grade in their own words', () => {
+		const at = ( key ) => 'https://x/?track=' + encodeURI( key );
+		const page = `{| class="rabbithole-ratings"\n! a !! b !! c !! d\n|-\n| [${ at( DREAM ) } A] || 3 || || the one with the train\n|-\n| [${ at( REPRISE ) } B] || 3 || 5/5\n|}`;
+		const text = writeRatings( page, { [ TAPE ]: said( 4, null ) } );
+		expect( text ).toMatch( / A\] \|\|\s+\|\| \|\| the one with the train\n/ );
+		expect( text ).toMatch( / B\] \|\|\s+\|\| 5\/5\n/ );
+		expect( readRatings( text ) ).toEqual( { [ TAPE ]: { sound: 4, awesome: null } } );
+	} );
 	it( 'a change a browser kept the old way goes onto the tape', () => {
 		expect( onTapes( { [ DREAM ]: said( 4, 5, 'Dream' ), [ AUGUST ]: said( 2, 2 ) } ) )
 			.toEqual( { [ DREAM ]: said( null, 5, 'Dream' ), [ TAPE ]: said( 4, null, WHOLE_TAPE ), [ AUGUST ]: said( 2, 2 ) } );

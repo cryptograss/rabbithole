@@ -9,7 +9,7 @@
  * along with somebody, or neither.
  */
 import { defineStore } from 'pinia';
-import { ref, computed, watch } from 'vue';
+import { ref, shallowRef, computed, watch } from 'vue';
 import { usePlayerStore } from './player.js';
 import { useSongStore } from './song.js';
 import { useWalkStore } from './walk.js';
@@ -52,7 +52,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 	const by = me();
 	const room = ref( null );
 	const host = ref( false );
-	const heard = ref( null );           // the newest saying, anyone's
+	const heard = shallowRef( null );    // the newest saying, anyone's: itself, as it is asked whether one is it (doing)
 	const others = ref( new Set() );     // who else has said anything
 	const linked = ref( false );         // the stream is open
 	const along = ref( null );           // whoever is listened along with: { key, name }
@@ -148,21 +148,70 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 	}
 
+	/**
+	 * Something the room or whoever is followed asks for, done with this listener's own changes not said meanwhile (busy).
+	 *
+	 * Songs are read from the wiki first, and while one is, the listener may have pressed Stop, or put on something of
+	 * their own: then theirs stands and what was asked for is let go, and what they did is minded once this is over (seen
+	 * 29 Dec 2026: Stop, and the other's song came on all the same). Where nothing was on, as on arriving by a link, the
+	 * song the page itself begins with is nobody's doing.
+	 *
+	 * A saying heard meanwhile is done straight after, before anything here is minded by it: left till a moment later, a
+	 * pause of the other's was taken for this listener playing on by themselves, and they were dropped (seen 29 Dec 2026).
+	 *
+	 * @param {Function} work Given still( cid ): is it still wanted, with that song on here?
+	 * @param {?string} to The song it goes to.
+	 */
+	async function doing( work, to ) {
+		const whose = along.value || room.value, was = here().cid;
+		busy = true;
+		next = null;
+		try {
+			await work( ( on = was ) => ( along.value || room.value ) === whose && ( on === null || here().cid === on || !! over ) );
+		} finally {
+			busy = false;
+			lastT = null;
+		}
+		if ( was !== null && here().cid !== was && here().cid !== to ) {
+			next = null;
+			changed();
+		} else if ( next && next === heard.value ) {
+			await stand( next );
+		}
+	}
+
+	/** The queue after the song that is on, as a saying has it; left off where a newer one waits, which has its own. */
+	async function lineUp( queue, still ) {
+		for ( const c of ( player.upNext || [] ).map( ( x ) => x._trackCid ) ) {
+			player.model.dropFromQueue( c );
+		}
+		for ( const q of queue ) {
+			if ( next || ! still() ) {
+				return;
+			}
+			walk.mark( q.cid, q.mark || null );
+			await songs.queueCid( q.cid, { still } ).catch( ( err ) => console.warn( 'Could not queue', q.cid, err ) );
+		}
+	}
+
 	/** Do what the room says. */
 	async function stand( s ) {
 		if ( busy ) {
 			next = s;                                                // one at a time: a song half put on, then another, raced
 			return;
 		}
-		busy = true;
-		try {
+		await doing( async ( still ) => {
 			const plan = toStand( here(), s );
+			let on = here().cid;
 			if ( plan.play ) {
 				walk.mark( plan.play, s.now.mark || null );
 				if ( ! s.now.playing && player.model ) {
 					player.model.pause();                            // else one put on where another plays, plays (model.js loadSong)
 				}
-				await songs.playCid( plan.play, { play: s.now.playing } );
+				if ( ! await songs.playCid( plan.play, { play: s.now.playing, still } ) ) {
+					return;
+				}
+				on = here().cid;
 				seekWhenReady( plan.play, s, plan.seek === null );
 			} else if ( plan.seek !== null && player.model ) {
 				player.model.seekToTime( plan.seek );
@@ -175,25 +224,9 @@ export const useTogetherStore = defineStore( 'together', () => {
 				}
 			}
 			if ( plan.queue && player.model ) {
-				for ( const c of ( player.upNext || [] ).map( ( x ) => x._trackCid ) ) {
-					player.model.dropFromQueue( c );
-				}
-				for ( const q of plan.queue ) {
-					walk.mark( q.cid, q.mark || null );
-					await songs.queueCid( q.cid ).catch( ( err ) => console.warn( 'Could not queue', q.cid, err ) );
-				}
+				await lineUp( plan.queue, () => still( on ) );
 			}
-		} finally {
-			busy = false;
-			lastT = null;
-		}
-		if ( next ) {
-			const then = next;
-			next = null;
-			if ( then === heard.value ) {
-				await stand( then );
-			}
-		}
+		}, s.now.cid );
 	}
 
 	/**
@@ -207,20 +240,8 @@ export const useTogetherStore = defineStore( 'together', () => {
 			return;
 		}
 		const plan = toStand( here(), s );
-		if ( ! plan.queue || plan.play ) {
-			return;
-		}
-		busy = true;
-		try {
-			for ( const c of ( player.upNext || [] ).map( ( x ) => x._trackCid ) ) {
-				player.model.dropFromQueue( c );
-			}
-			for ( const q of plan.queue ) {
-				walk.mark( q.cid, q.mark || null );
-				await songs.queueCid( q.cid ).catch( ( err ) => console.warn( 'Could not queue', q.cid, err ) );
-			}
-		} finally {
-			busy = false;
+		if ( plan.queue && ! plan.play ) {
+			await doing( ( still ) => lineUp( plan.queue, () => still() ), s.now.cid );
 		}
 	}
 
@@ -410,17 +431,20 @@ export const useTogetherStore = defineStore( 'together', () => {
 		history.replaceState( history.state, '', url );
 	}
 
+	/** Something changed here: minded where they are along with somebody, said where they are in a room. */
+	function changed() {
+		if ( along.value ) {
+			mind();
+		} else {
+			say();
+		}
+		roomQueueFirst().catch( ( err ) => console.warn( 'Could not keep the room\'s queue first:', err ) );
+	}
+
 	// Whatever this listener does to the music, said: the song, playing or not, the queue and what is said of it.
 	// Said after the rest of the page has caught up (flush: post), once a change has settled into the player's state.
 	watch( () => [ player.song && player.song._trackCid, player.playing, player.coming, ( player.upNext || [] ).map( ( x ) => x._trackCid ).join( ' ' ) ],
-		() => {
-			if ( along.value ) {
-				mind();
-			} else {
-				say();
-			}
-			roomQueueFirst().catch( ( err ) => console.warn( 'Could not keep the room\'s queue first:', err ) );
-		}, { flush: 'post' } );
+		changed, { flush: 'post' } );
 	// Whether the song on was at its end when it stopped, or gave way to another: known the moment it does, before the
 	// clock starts again on the next.
 	watch( () => [ player.song && player.song._trackCid, player.status ], ( now, [ cid ] ) => {

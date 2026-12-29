@@ -47,7 +47,8 @@ HERE = re.compile(r'^/together/here/?$')     # four letters: no room's name, whi
 WHO = re.compile(r'^[a-z0-9]{6,40}$')
 STAYS = 75                     # a listener is here this long after saying so: three of the player's beats, and some
 MOST_HERE = 5000
-MOST_FROM_ONE = 60             # listeners at one address: a house, or a room full of people on one wifi
+MOST_FROM_ONE = 60             # listeners at one address: a house, or a room full of people on one wifi; and rabbitholes
+                               # to be dug along with, played or paused, and streams held open
 MOST_SAID = 40                 # songs in an answer; the count is of everybody
 MOST_SAYING = 8 * 1024
 MOST_NAMED = 12                # people told of on one song, by name or to listen along with; the count is of everybody
@@ -139,7 +140,7 @@ class Here:
     def __init__(self, now=None):
         self.lock = threading.Lock()
         self.on = {}               # who -> {'cid', 'song', 'from': address, 'since', 'seen': times, 'name', 'with'}
-        self.along = {}            # key -> {'last': stands, 'heard': time, 'until': time, 'ears': [Ear]}
+        self.along = {}            # key -> {'from': address, 'last': stands, 'heard': time, 'until': time, 'ears': [Ear]}
         self.began = time.time() if now is None else now
 
     def hear(self, who, cid, song, address, now=None, name=None, stands=None, along=None):
@@ -153,27 +154,29 @@ class Here:
             if cid is None:
                 self.on.pop(who, None)
                 if key_of(who) in self.along:
-                    self.stand(key_of(who), stands, now, RESTS)
+                    self.stand(key_of(who), stands, now, RESTS, address)
                 return True
             if was is None and (len(self.on) >= MOST_HERE
                                 or sum(1 for x in self.on.values() if x['from'] == address) >= MOST_FROM_ONE):
                 return False
             since = was['since'] if was and was['cid'] == cid else now
             self.on[who] = {'cid': cid, 'song': song, 'from': address, 'since': since, 'seen': now, 'name': name, 'with': along}
-            self.stand(key_of(who), stands if stands and stands['now']['cid'] == cid else None, now, STAYS)
+            self.stand(key_of(who), stands if stands and stands['now']['cid'] == cid else None, now, STAYS, address)
             return True
 
-    def stand(self, key, stands, now, stays):
-        """Where a rabbithole stands, told to whoever listens along; None: it is there no longer, and they are told that."""
+    def stand(self, key, stands, now, stays, address=''):
+        """Where a rabbithole stands, told to whoever listens along; None: it is there no longer, and they are told that.
+        One address has room for as many as it has for listeners, those paused with them: a paused one is counted nowhere
+        else, and ten thousand of them from one shut the door on everybody (found 29 Dec 2026)."""
         a = self.along.get(key)
         if stands is None:
             if a:
                 self.gone(key)
             return
         if a is None:
-            if len(self.along) >= 2 * MOST_HERE:
+            if len(self.along) >= 2 * MOST_HERE or sum(1 for x in self.along.values() if x['from'] == address) >= MOST_FROM_ONE:
                 return
-            a = self.along[key] = {'ears': []}
+            a = self.along[key] = {'from': address, 'ears': []}
         a.update(last=stands, heard=now, until=now + stays)
         for ear in a['ears']:
             ear.append('stands')
@@ -229,21 +232,27 @@ class Here:
         """How many are listening, and what is on: the song most are on first, then the one that came on last. On each,
         whoever shows their name or can be listened along with, but the asker, who knows; somebody listening along is
         listened along with by going to whoever they do. To a listener, too: which key is theirs, and how many are
-        along with them."""
+        along with them. Where there are more songs than an answer holds, every address has its first in before any has
+        its second: forty made up at one address hid everybody else's (found 29 Dec 2026)."""
         now = time.time() if now is None else now
         with self.lock:
             self.forget(now)
-            songs = {}
+            songs, theirs = {}, {}
             for w, x in sorted(self.on.items(), key=lambda kv: kv[1]['since']):
-                row = songs.setdefault(x['cid'], {'cid': x['cid'], 'song': x['song'], 'n': 0, 'since': 0, 'who': []})
+                row = songs.setdefault(x['cid'], {'cid': x['cid'], 'song': x['song'], 'n': 0, 'since': 0, 'who': [], 'turn': MOST_HERE})
                 row['n'] += 1
+                told = theirs.setdefault(x['from'], [])               # the songs of one address, in the order they came on
+                if x['cid'] not in told:
+                    told.append(x['cid'])
+                row['turn'] = min(row['turn'], told.index(x['cid']))
                 row['since'] = max(row['since'], x['since'])
                 key = x['with'] if x['with'] in self.along else key_of(w) if key_of(w) in self.along else None
                 if w != who and (x['name'] or key):
                     row['who'].append({'name': x['name'], 'along': key})
             for r in songs.values():
                 r['who'] = sorted(r['who'], key=lambda p: p['name'] is None)[:MOST_NAMED]
-            rows = sorted(songs.values(), key=lambda r: (-r['n'], -r['since'], r['cid']))[:MOST_SAID]
+            rows = sorted(songs.values(), key=lambda r: (r['turn'], -r['n'], -r['since'], r['cid']))[:MOST_SAID]
+            rows.sort(key=lambda r: (-r['n'], -r['since'], r['cid']))
             told = {'listening': len(self.on), 'now': [{k: r[k] for k in ('cid', 'song', 'n', 'who')} for r in rows]}
             if who is not None:
                 told['you'] = key_of(who)
@@ -307,10 +316,13 @@ class Ear(list):
 ROOMS = Rooms()
 LISTENERS = Here()
 THE_WIKI = Wiki()
+STREAMS = {}                   # address -> streams it holds open
+STREAMS_LOCK = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = 'together/1'
+    timeout = 60                  # an asker who says nothing, or takes nothing in, for so long is let go
 
     def log_message(self, *args):
         pass
@@ -339,6 +351,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def address(self):
+        """Where the asker is. Caddy writes it, and drops any the asker wrote; the last is Caddy's in any case."""
+        return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
+
     def hear_here(self):
         n = int(self.headers.get('Content-Length') or 0)
         if n <= 0 or n > MOST_SAYING:
@@ -351,10 +367,8 @@ class Handler(BaseHTTPRequestHandler):
         cid = said.get('cid') if isinstance(said, dict) else None
         if not isinstance(who, str) or not WHO.match(who) or (cid is not None and words(cid, 400) is None):
             return self.plain(400, 'a listener has a by, and a cid or none')
-        # Caddy writes the address it was asked from, and drops any the asker wrote; the last is Caddy's in any case.
-        address = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
         key = said.get('with') if isinstance(said.get('with'), str) and WHO.match(said['with']) else None
-        if not LISTENERS.hear(who, cid, words(said.get('song'), 300), address, along=key,
+        if not LISTENERS.hear(who, cid, words(said.get('song'), 300), self.address(), along=key,
                               name=self.signed_in() if cid is not None and said.get('named') is True else None,
                               stands=stands_of(said.get('stands'))):
             return self.plain(503, 'too many listeners')
@@ -443,7 +457,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def stream(self, ear, news, ends=False):
         """Server-Sent Events: whatever news() has each time the ear is rung, and a beat where it hasn't, until the
-        listener has gone; or, where it ends, the news is that there will be no more."""
+        listener has gone; or, where it ends, the news is that there will be no more. Each is a thread held, so one
+        address has only so many; the browser asks again (together-link.js)."""
+        at = self.address()
+        with STREAMS_LOCK:
+            full = STREAMS.get(at, 0) >= MOST_FROM_ONE
+            if not full:
+                STREAMS[at] = STREAMS.get(at, 0) + 1
+        if full:
+            return self.plain(503, 'too many from here')
+        try:
+            self.streaming(ear, news, ends)
+        finally:
+            with STREAMS_LOCK:
+                STREAMS[at] -= 1
+                if not STREAMS[at]:
+                    del STREAMS[at]
+
+    def streaming(self, ear, news, ends):
         self.send_response(200)
         self.cors()
         self.send_header('Content-Type', 'text/event-stream')

@@ -155,7 +155,7 @@ export function alongSays( { along, is, paused, parted } ) {
 			is === 'held' ? 'Paused. Press play and you catch up' + ( n ? ' with ' + n : '' ) :
 				is === 'lost' ? ( n ? n + ' is' : 'They’re' ) + ' on something the bacon graphs don’t know: you’re with them again at the next song' :
 					paused ? ( n ? n + ' has' : 'They have' ) + ' it paused' :
-						'Listening along' + ( n ? ' with ' + n : '' );
+						'Digging along' + ( n ? ' with ' + n : '' );
 	}
 	if ( parted ) {
 		return ( parted.how === 'gone' ? ( parted.name || 'They' ) + ' stopped listening: ' : '' ) + ( parted.how === 'gone' ? 'you’re' : 'You’re' ) + ' on your own way again';

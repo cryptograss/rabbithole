@@ -43,6 +43,13 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 	/** The wiki's page of them, as last read or written. */
 	const page = ref( {} );
 	const unsaved = ref( readUnsaved() );
+	/**
+	 * What was said in this tab, until it is on the wiki. The rest of `unsaved` is other tabs' to change and to save, so
+	 * it is read again each time and never written over: a tab that had seen 🔥 3 said in another put the 3 back over
+	 * the 5 it was changed to, and said "saving…" for good over what was the other's to save (found 29 Dec 2026).
+	 */
+	let here = {};
+	const gather = () => ( { ...readUnsaved(), ...here } );
 	/** 'saving', 'saved', 'login' (kept here until they sign in), 'error', or null: nothing to say. */
 	const state = ref( null );
 	const trouble = ref( null );
@@ -74,8 +81,8 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 			sound: was.sound || null, awesome: was.awesome || null, title: ( key === track ? title : WHOLE_TAPE ) || '', by: by || '', who: account.name || null,
 			[ dial ]: was[ dial ] === n ? null : n,
 		};
-		// (read again: another tab of this browser may hold some of its own)
-		unsaved.value = { ...readUnsaved(), ...unsaved.value, [ key ]: now };
+		here[ key ] = now;
+		unsaved.value = gather();
 		writeUnsaved( unsaved.value );
 		tapped.value = track;
 		write.drop();
@@ -164,6 +171,7 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 
 	async function saveNow() {
 		const user = account.name;
+		unsaved.value = gather();
 		const changes = ownUnsaved();
 		const tracks = Object.keys( changes );
 		if ( ! tracks.length ) {
@@ -202,15 +210,16 @@ export const useRatingsStore = defineStore( 'ratings', () => {
 			page.value = readRatings( text );
 		}
 		// What was tapped while this was going stays, for the save its own tap has set.
-		const left = { ...readUnsaved(), ...unsaved.value };
+		const left = gather();
 		for ( const track of tracks ) {
 			if ( JSON.stringify( left[ track ] ) === JSON.stringify( changes[ track ] ) ) {
 				delete left[ track ];
+				delete here[ track ];
 			}
 		}
 		unsaved.value = left;
 		writeUnsaved( left );
-		state.value = Object.keys( ownUnsaved() ).length ? 'saving' : 'saved';
+		state.value = Object.values( here ).some( theirs ) ? 'saving' : 'saved';
 		trouble.value = null;
 	}
 
