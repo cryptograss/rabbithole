@@ -19,11 +19,12 @@ const MISSED = 2;
  * @param {Object} how
  * @param {Function} how.saying What this listener has on now, {by, cid, song}, or null: nothing, or not to be counted.
  * @param {string} how.by This listener's name, for saying they have gone.
+ * @param {Function} [how.rest] What is said once when what was on is on no longer: that, and where it rests.
  * @param {Function} how.onHeard Given the relay's answer.
  * @param {Function} how.onLost The relay has stopped answering.
  * @return {{tell: Function, close: Function}} tell(): what is on has changed, or somebody is looking: ask now.
  */
-export function hereLine( url, { saying, by, onHeard, onLost = () => {} },
+export function hereLine( url, { saying, by, rest: resting = () => ( { by, cid: null } ), onHeard, onLost = () => {} },
 	{ win = globalThis.window, clock = globalThis, ask = ( ...a ) => globalThis.fetch( ...a ) } = {} ) {
 	const doc = win.document;
 	let alarm = null, asking = false, again = false, shut = false;
@@ -50,7 +51,7 @@ export function hereLine( url, { saying, by, onHeard, onLost = () => {} },
 		}
 		asking = true;
 		again = false;
-		const said = mine || ( counted ? { by, cid: null } : null );
+		const said = mine || ( counted ? resting() : null );
 		try {
 			const r = await ask( url, said ? { method: 'POST', body: JSON.stringify( said ) } : { cache: 'no-store' } );
 			if ( ! r.ok ) {
@@ -89,9 +90,17 @@ export function hereLine( url, { saying, by, onHeard, onLost = () => {} },
 		}
 	}
 
+	/**
+	 * And once more, if the first was cut off. Shutting a tab, Firefox stops the first pagehide listener it finds running
+	 * and lets the rest go on: with one, a tab shut after a click left its listener counted for another 75 seconds, five
+	 * times in seven (Playwright's Firefox, 29 Dec 2026).
+	 */
+	const stillGone = () => gone();
+
 	doc.addEventListener( 'visibilitychange', seen );
 	win.addEventListener( 'online', tell );
 	win.addEventListener( 'pagehide', gone );
+	win.addEventListener( 'pagehide', stillGone );
 	win.addEventListener( 'pageshow', back );
 	/** Back to a page the browser kept, with its song still on. */
 	function back( e ) {
@@ -110,6 +119,7 @@ export function hereLine( url, { saying, by, onHeard, onLost = () => {} },
 			doc.removeEventListener( 'visibilitychange', seen );
 			win.removeEventListener( 'online', tell );
 			win.removeEventListener( 'pagehide', gone );
+			win.removeEventListener( 'pagehide', stillGone );
 			win.removeEventListener( 'pageshow', back );
 		},
 	};

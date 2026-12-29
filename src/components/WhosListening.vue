@@ -11,25 +11,35 @@
  * the bar as the search's answers do, and goes the same ways: others' songs
  * first, each with a play button and its bacon graph. Play is the play button
  * there is everywhere (queue.js askOrPlay): over a song of yours, it asks.
- * Nobody is named, and the box at the foot takes you out of it (stores/here.js).
+ *
+ * Under a song, whoever on it shows their name, and "Listen along": from then
+ * you hear what they hear, song after song, until you put on something of your
+ * own or press Stop here (along.js; Justin, 01:46Z the same night: "let's
+ * definitely give people the option to show their names, and to listening
+ * along"). It doesn't ask: it says what it does. The boxes at the foot are what
+ * others get of you (stores/here.js).
  *
  * With nobody listening, or no relay to ask, there is no button: it stands
  * only while there is something behind it, or while it is where you would go
  * to be counted again.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { headline, named, onNow, people } from '../here.js';
+import { alongSays, headline, named, onNow, people } from '../here.js';
 import { searchFiles } from '../wiki/search.js';
 import { askOrPlay } from '../wiki/queue.js';
+import { useAccountStore } from '../stores/account.js';
 import { useHereStore } from '../stores/here.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useSongStore } from '../stores/song.js';
+import { useTogetherStore } from '../stores/together.js';
 
+const account = useAccountStore();
 const here = useHereStore();
 const layout = useLayoutStore();
 const pane = usePaneStore();
 const songs = useSongStore();
+const together = useTogetherStore();
 
 const open = ref( false );
 const files = ref( null );
@@ -38,16 +48,22 @@ const box = ref( null );
 const shown = computed( () => open.value || here.listening > 0 || ( here.listening !== null && ! here.counted ) );
 const mine = computed( () => here.mine && here.mine.cid );
 const known = computed( () => ( { ...files.value, charted: songs.charted } ) );
-const list = computed( () => ( files.value ? onNow( here.said, mine.value, known.value ) : { rows: [], more: 0 } ) );
+const list = computed( () => ( files.value ? onNow( here.said, mine.value, known.value, together.along && together.along.key ) : { rows: [], more: 0 } ) );
 const says = computed( () => headline( here.listening, !! mine.value ) );
+const alongIs = computed( () => alongSays( { along: together.along, is: together.alongIs, parted: together.parted,
+	paused: !! ( together.heard && together.heard.now && ! together.heard.now.playing ) } ) );
 
 async function show() {
 	open.value = true;
 	here.look();
+	if ( account.name === undefined ) {
+		account.refresh();
+	}
 	files.value = await searchFiles();
 }
 function close() {
 	open.value = false;
+	together.parted = null;                                                    // said, and seen
 }
 
 // A cut the graph has no line for is named by the wiki's own list, asked only where there is one.
@@ -60,6 +76,19 @@ watch( () => files.value && here.said && here.said.now.some( ( r ) => /^(Qm|ba)/
 function play( r ) {
 	close();
 	askOrPlay( r.cid ).catch( ( err ) => console.warn( 'Could not play it:', err ) );
+}
+
+/** Listen along with somebody: the player opens, and is where they are from then on. The list stays, saying so. */
+function follow( p ) {
+	layout.openDock();
+	together.follow( { key: p.along, name: p.name } );
+}
+
+/** Whose name it is, in the pane: their page on the wiki. */
+function visit( name ) {
+	layout.stopTraversing();
+	pane.open( 'User:' + name );
+	close();
 }
 
 /** Its bacon graph, in the pane. Going somewhere yourself ends traverse mode. */
@@ -80,20 +109,24 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 
 <template>
 	<div v-if="shown" ref="box" class="rh-here" @keydown.esc="close">
-		<button type="button" class="rh-bar-btn rh-here-btn" :aria-expanded="open" :title="says + ': what’s on'"
-			:aria-label="says + ': what’s on'" @click="open ? close() : show()">
+		<button type="button" class="rh-bar-btn rh-here-btn" :class="{ along: !! together.along }" :aria-expanded="open" :title="( together.along ? alongIs + '. ' : '' ) + says + ': what’s on'"
+			:aria-label="( together.along ? alongIs + '. ' : '' ) + says + ': what’s on'" @click="open ? close() : show()">
 			<!-- The number, with headphones on. -->
 			<span class="rh-here-n"><svg viewBox="0 0 24 22" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2.6 12v-1.5a9.4 9 0 0 1 18.8 0V12" /><rect x="1" y="10.5" width="3.6" height="8" rx="1.5" /><rect x="19.4" y="10.5" width="3.6" height="8" rx="1.5" /></svg>{{ here.listening || 0 }}</span>
 			<span class="rh-here-word">listening</span>
 		</button>
 		<div v-if="open" class="rh-search-results rh-here-list">
-			<p class="rh-here-head" aria-live="polite">{{ says }}</p>
+			<p class="rh-here-head" aria-live="polite">{{ says }}<span v-if="here.along" class="rh-here-with">{{ people( here.along ) }} along with you</span></p>
+			<p v-if="alongIs" class="rh-here-along" role="status"><span>🎧 {{ alongIs }}</span><button v-if="together.along" type="button" class="rh-search-act" @click="together.part()">Stop</button></p>
 			<p v-if="! files && here.listening" class="rh-search-note">reading the songs…</p>
 			<div v-for="r in list.rows" :key="r.cid" class="rh-search-row">
 				<span class="rh-search-kind">{{ r.who }}</span>
 				<span class="rh-search-what">
 					<span class="rh-search-title">{{ r.title }}</span>
 					<span v-if="r.line" class="rh-search-line">{{ r.line }}</span>
+					<span v-if="r.folk.length" class="rh-here-folk">
+						<span v-for="( p, i ) in r.folk" :key="i" class="rh-here-one"><a v-if="p.name" :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-else-if="i">somebody else</i><i v-if="p.with">along with you</i><button v-if="p.along" type="button" class="rh-search-act along" :title="'Hear what ' + ( p.name || 'they' ) + ( p.name ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Listen along' + ( p.name ? ' with ' + p.name : '' )" @click="follow( p )">Listen along</button></span>
+					</span>
 				</span>
 				<span class="rh-search-acts">
 					<button v-if="! r.you" type="button" class="rh-search-act play" title="Play it here" @click="play( r )">▶ Play</button>
@@ -101,7 +134,12 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 				</span>
 			</div>
 			<p v-if="files && list.more" class="rh-search-note rh-search-more">{{ list.rows.length ? 'and ' + list.more + ' more' : people( list.more ) }}, on something the bacon graphs don’t know</p>
-			<label class="rh-here-count"><input type="checkbox" :checked="here.counted" @change="here.count( $event.target.checked )"> Count me, and show the song I’m on (never my name)</label>
+			<div class="rh-here-mine">
+				<label class="rh-here-count"><input type="checkbox" :checked="here.counted" @change="here.count( $event.target.checked )"> Count me, and show the song I’m on</label>
+				<label v-if="account.name" class="rh-here-count name"><input type="checkbox" :checked="here.shows" :disabled="! here.counted" @change="here.showName( $event.target.checked )"> <span>Show my name with it, <b>{{ account.name }}</b></span></label>
+				<button v-else-if="account.name === null" type="button" class="rh-here-count name" :disabled="! here.counted" @click="here.showName( true )">Sign in to show my name with it</button>
+				<label class="rh-here-count lets"><input type="checkbox" :checked="here.lets" :disabled="! here.counted" @change="here.letAlong( $event.target.checked )"> Let others listen along with me: they hear what I hear, and can’t change it</label>
+			</div>
 		</div>
 	</div>
 </template>
@@ -115,10 +153,28 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 .rh-here-n rect { fill: currentColor; }
 .rh-here-head { margin: 0; padding: 8px 10px; border-bottom: 1px solid #efe6da; font-weight: 600; }
 .rh-here-list .rh-search-row { grid-template-columns: 4.2rem minmax( 0, 1fr ) auto; }
-.rh-here-count { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid #efe6da; color: #6b4f3a; font-size: 12px; cursor: pointer; }
-.rh-here-count input { margin: 0; }
+.rh-here-with { margin-left: 8px; font-weight: 400; color: #3f6b4c; }
+/* Along with somebody: the number turned about, light round it, and not a pixel wider. */
+.rh-here-btn.along .rh-here-n { background: #f4fbf5; color: #2d5016; border-radius: 7px; }
+.rh-here-along { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 7px 10px; background: #eaf1ea; color: #2f5039; }
+.rh-here-folk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; }
+.rh-here-one { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; }
+.rh-here-one a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rh-here-one i { color: #6b4f3a; }
+.rh-search-act.along { border-color: #4a7c59; color: #3f6b4c; }
+.rh-here-mine { padding: 5px 0; border-top: 1px solid #efe6da; }
+.rh-here-count { display: flex; align-items: flex-start; gap: 6px; padding: 4px 10px; color: #6b4f3a; font-size: 12px; line-height: 1.35; cursor: pointer; }
+.rh-here-count input { flex: none; margin: 1px 0 0; }
+button.rh-here-count { border: 0; background: none; font: inherit; font-size: 12px; text-align: left; text-decoration: underline; padding-left: 29px; }
+button.rh-here-count:disabled { opacity: .5; cursor: default; }
+.rh-here-count:has( input:disabled ) { opacity: .5; cursor: default; }
 .rh-night .rh-here-head { border-bottom-color: #2e2721; }
-.rh-night .rh-here-count { border-top-color: #2e2721; color: #b9a58f; }
+.rh-night .rh-here-with { color: #9cc7a8; }
+.rh-night .rh-here-along { background: #1f2a22; color: #b5d6be; }
+.rh-night .rh-here-one i { color: #b9a58f; }
+.rh-night .rh-search-act.along { border-color: #5f9670; color: #9cc7a8; }
+.rh-night .rh-here-mine { border-top-color: #2e2721; }
+.rh-night .rh-here-count { color: #b9a58f; }
 /* A bar short of room: the headphones and what they are on, with no chip round them. */
 @media ( max-width: 1100px ) {
 	.rh-here-word { display: none; }

@@ -10,11 +10,19 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, reactive } from 'vue';
 
 const player = reactive( { song: null, playing: false, held: false } );
-const pane = { openGraph: vi.fn() };
-const layout = { stopTraversing: vi.fn() };
+const pane = { openGraph: vi.fn(), open: vi.fn() };
+const layout = { stopTraversing: vi.fn(), openDock: vi.fn() };
 const songs = { charted: [], chartedList: vi.fn() };
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
-vi.mock( '../../src/stores/together.js', () => ( { relayBase: () => '/together' } ) );
+const together = reactive( { along: null, alongIs: 'with', parted: null, heard: null, jumps: 0, follow: vi.fn(), part: vi.fn(),
+	standing: () => ( { now: { cid: player.song && player.song._trackCid, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ) } ) } );
+const account = reactive( { name: null, refresh: vi.fn() } );
+const signin = reactive( { asking: null, open: vi.fn( ( why ) => {
+	signin.asking = { why };
+} ) } );
+vi.mock( '../../src/stores/together.js', () => ( { relayBase: () => '/together', useTogetherStore: () => together } ) );
+vi.mock( '../../src/stores/account.js', () => ( { useAccountStore: () => account } ) );
+vi.mock( '../../src/stores/signin.js', () => ( { useSignInStore: () => signin } ) );
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => pane } ) );
 vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => layout } ) );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => songs } ) );
@@ -37,6 +45,8 @@ beforeEach( () => {
 	window.localStorage.clear();
 	setActivePinia( createPinia() );
 	Object.assign( player, { song: null, playing: false, held: false } );
+	Object.assign( together, { along: null, alongIs: 'with', parted: null, heard: null } );
+	account.name = signin.asking = null;
 	vi.clearAllMocks();
 	sent = [];
 	answer = { listening: 0, now: [] };
@@ -94,10 +104,77 @@ describe( 'who is listening', () => {
 		expect( sent ).toEqual( [ null ] );                                       // the browser is keeping it quiet: not on yet
 		player.held = false;
 		await settled();
-		expect( sent[ 1 ] ).toEqual( { by: expect.stringMatching( /^[a-z0-9]{16}$/ ), cid: 'QmA', song: 'August' } );
+		const { by, stands, ...rest } = sent[ 1 ];
+		expect( by ).toMatch( /^[a-z0-9]{16}$/ );
+		expect( rest ).toEqual( { cid: 'QmA', song: 'August' } );                   // no word of a name
+		expect( stands ).toMatchObject( { seq: 1, now: { cid: 'QmA', playing: true }, queue: [ {}, {}, {} ] } );
 		player.playing = false;
 		await settled();
-		expect( sent[ 2 ] ).toEqual( { by: sent[ 1 ].by, cid: null } );
+		// paused: not counted, and there still for whoever listens along
+		expect( sent[ 2 ] ).toMatchObject( { by, cid: null, stands: { seq: 2, now: { cid: 'QmA', playing: false } } } );
+	} );
+
+	it( 'shows a name only once its owner has ticked it, as the name that ticked it, the sign-in first where it must be', async () => {
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+		answer = { listening: 1, now: [ { cid: 'QmA', song: 'August', n: 1 } ] };
+		const here = useHereStore();
+		here.start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await w.find( 'button.rh-here-count.name' ).trigger( 'click' );
+		expect( signin.open ).toHaveBeenCalledWith( 'name' );
+		signin.asking = null;                                                      // thought better of it
+		await settled();
+		account.name = 'Skyler';                                                   // signed in later, for something else
+		await settled();
+		expect( here.shows ).toBe( false );
+		expect( w.find( '.rh-here-count.name' ).text() ).toContain( 'Skyler' );
+		await w.find( '.rh-here-count.name input' ).setValue( true );
+		await settled();
+		expect( sent[ sent.length - 1 ].named ).toBe( true );
+		account.name = 'SomebodyElse';                                             // at the same browser
+		await settled();
+		expect( here.shows ).toBe( false );
+		expect( sent[ sent.length - 1 ].named ).toBeUndefined();
+		// asked by the sign-in, and signed in: shown
+		account.name = null;
+		await settled();
+		here.showName( true );
+		account.name = 'SomebodyElse';
+		await settled();
+		expect( here.shows ).toBe( true );
+	} );
+
+	it( 'names who shows it, offers to listen along with them, says how that stands, and lets nobody along who is not wanted', async () => {
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+		answer = { listening: 4, you: 'amine000', along: 1, now: [ { cid: 'QmV', song: 'Victory', n: 2, who: [ { name: 'Sky Ler', along: 'askyler0' }, { name: null, along: 'askyler0' } ] },
+			{ cid: 'QmA', song: 'August', n: 2, who: [ { name: 'Harry', along: 'amine000' }, { name: null, along: 'aother00' } ] } ] };
+		useHereStore().start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		expect( w.find( '.rh-here-with' ).text() ).toBe( '1 person along with you' );
+		expect( w.findAll( '.rh-here-one' ).map( ( p ) => p.text() ) ).toEqual( [ 'Sky LerListen along', 'Harryalong with you', 'somebody elseListen along' ] );
+		await w.find( '.rh-search-act.along' ).trigger( 'click' );
+		expect( together.follow ).toHaveBeenCalledWith( { key: 'askyler0', name: 'Sky Ler' } );
+		expect( layout.openDock ).toHaveBeenCalled();
+		together.along = { key: 'askyler0', name: 'Sky Ler' };
+		await settled();
+		expect( w.find( '.rh-here-along' ).text() ).toContain( 'Listening along with Sky Ler' );
+		expect( w.findAll( '.rh-search-act.along' ) ).toHaveLength( 1 );             // with the one they are along with already, none
+		expect( sent[ sent.length - 1 ] ).toMatchObject( { with: 'askyler0' } );
+		expect( sent[ sent.length - 1 ].stands ).toBeUndefined();
+		await w.find( '.rh-here-along button' ).trigger( 'click' );
+		expect( together.part ).toHaveBeenCalledWith();
+		together.along = null;
+		await w.find( '.rh-here-count.lets input' ).setValue( false );
+		await settled();
+		expect( sent[ sent.length - 1 ].cid ).toBe( 'QmA' );
+		expect( sent[ sent.length - 1 ].stands ).toBeUndefined();
+		setActivePinia( createPinia() );
+		expect( useHereStore().lets ).toBe( false );
+		await w.find( '.rh-here-one a' ).trigger( 'click' );
+		expect( pane.open ).toHaveBeenCalledWith( 'User:Sky Ler' );
 	} );
 
 	it( 'takes a listener out who would rather not be counted, keeps that, and leaves them the way back in', async () => {

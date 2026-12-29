@@ -4,14 +4,19 @@
  * a chase, a skip, a pause, a seek, the queue -- is said to the room, and whatever anyone else in it says is done
  * here. The relay is /together on this site; a page can be pointed elsewhere for testing
  * (localStorage "rabbithole-together-base").
+ *
+ * And listening along with somebody (along.js): the same, but only heard. A listener is in a shared rabbithole, or
+ * along with somebody, or neither.
  */
 import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import { usePlayerStore } from './player.js';
 import { useSongStore } from './song.js';
 import { useWalkStore } from './walk.js';
-import { nameOf, roomOk, newer, saying, gist, toStand } from '../together.js';
+import { nameOf, roomOk, newer, saying, gist, standsAt, toStand } from '../together.js';
 import { link as line } from '../together-link.js';
+import { alongDoes, ending, heardAlong } from '../along.js';
+import { searchFiles } from '../wiki/search.js';
 
 // What doing the room's saying changes here (the song, playing, the queue) is the room's, not this listener's, and is
 // not said again: it is said only where it differs from the newest saying (gist), not while the room's saying is being
@@ -50,7 +55,13 @@ export const useTogetherStore = defineStore( 'together', () => {
 	const heard = ref( null );           // the newest saying, anyone's
 	const others = ref( new Set() );     // who else has said anything
 	const linked = ref( false );         // the stream is open
+	const along = ref( null );           // whoever is listened along with: { key, name }
+	const alongIs = ref( 'coming' );     // 'coming' | 'with' | 'held' (paused here) | 'lost' (on a song our files don't know)
+	const parted = ref( null );          // how the last listening along ended: { name, how: 'gone' | 'left' }
+	const jumps = ref( 0 );              // how often the clock has jumped: a seek (stores/here.js says it on)
 	let seq = 0, stream = null, lastT = null, busy = false;  // stream: the line to the relay (together-link.js)
+	let paused = null;                  // the song this listener paused while listening along
+	let over = null;                    // the song that was at its end when it stopped or gave way: { cid, length }
 	let next = null;                    // a saying heard while another was being done: done after it, the newest only
 
 	const link = computed( () => ( room.value ? new URL( '/rabbithole/?together=' + room.value, window.location.origin ).toString() : '' ) );
@@ -75,6 +86,9 @@ export const useTogetherStore = defineStore( 'together', () => {
 				return last && s && last.cid === s._trackCid ? { name: last.via && last.via.name, instrument: last.via && last.via.instrument, why: last.why } : null;
 			} )() } );
 	}
+
+	/** Where this listener's rabbithole stands, for whoever listens along with them (stores/here.js). */
+	const standing = () => ( { ...mine(), queue: saying( { upNext: player.upNext, markOf: walk.markOf, host: true } ).queue } );
 
 	/** Say where this listener's rabbithole stands, if that is new and of their own doing. */
 	function say( force = false ) {
@@ -106,16 +120,27 @@ export const useTogetherStore = defineStore( 'together', () => {
 			.catch( ( err ) => console.warn( 'The shared rabbithole did not hear that:', err ) );
 	}
 
-	/** Go to a point in the song on now, once it has loaded: by the player's state, not a clock; given up if another song comes on. */
-	function seekWhenReady( cid, at ) {
-		const stop = watch( () => [ player.song && player.song._trackCid, player.duration ], ( [ on, length ] ) => {
-			if ( on !== cid ) {
+	/**
+	 * Go to where a saying stands in the song on now, once it has loaded: by the player's state, not a clock; given up if
+	 * another song comes on. Reckoned when it goes there, since loading took its time.
+	 */
+	function seekWhenReady( cid, s ) {
+		let done = false, stop = null;
+		stop = watch( () => [ player.song && player.song._trackCid, player.duration ], ( [ on, length ] ) => {
+			if ( done || ( on === cid && ! ( length > 0 && player.model ) ) ) {
+				return;
+			}
+			done = true;                                             // at once, where the song was there already: nothing to stop yet
+			if ( stop ) {
 				stop();
-			} else if ( length > 0 && player.model ) {
-				stop();
-				player.model.seekToTime( Math.min( at, Math.max( 0, length - 1 ) ) );
+			}
+			if ( on === cid ) {
+				player.model.seekToTime( Math.min( standsAt( s ), Math.max( 0, length - 1 ) ) );
 			}
 		}, { immediate: true } );
+		if ( done ) {
+			stop();
+		}
 	}
 
 	/** Do what the room says. */
@@ -131,7 +156,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 				walk.mark( plan.play, s.now.mark || null );
 				await songs.playCid( plan.play, { play: s.now.playing } );
 				if ( plan.seek !== null ) {
-					seekWhenReady( plan.play, plan.seek );
+					seekWhenReady( plan.play, s );
 				}
 			} else if ( plan.seek !== null && player.model ) {
 				player.model.seekToTime( plan.seek );
@@ -172,7 +197,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 	 */
 	async function roomQueueFirst() {
 		const s = heard.value;
-		if ( ! room.value || host.value || busy || ! s || s.by === by || ! player.model ) {
+		if ( ! ( room.value || along.value ) || ( host.value && ! along.value ) || busy || ! s || s.by === by || ! player.model || alongIs.value === 'held' ) {
 			return;
 		}
 		const plan = toStand( here(), s );
@@ -240,11 +265,97 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 	}
 
+	/**
+	 * Listen along with somebody: { key, name }, as the list of who is listening has them (here.js). Out of any shared
+	 * rabbithole first.
+	 */
+	function follow( who ) {
+		leave();
+		parted.value = null;
+		heard.value = null;
+		alongIs.value = 'coming';
+		along.value = { key: who.key, name: who.name || null };
+		stream = line( relayBase() + '/along/' + who.key + '/events', {
+			onOpen: () => {
+				linked.value = true;
+			},
+			onDown: () => {
+				linked.value = false;
+			},
+			onSaying: ( data ) => hearAlong( who.key, data ).catch( ( err ) => console.warn( 'Could not listen along:', err ) ),
+		} );
+	}
+
+	/** No longer along with anybody; the music goes on, this listener's own. */
+	function part( how = null ) {
+		if ( along.value ) {
+			parted.value = how && { name: along.value.name, how };
+			leave();
+		}
+	}
+
+	async function hearAlong( key, data ) {
+		let said;
+		try {
+			said = JSON.parse( data );
+		} catch ( err ) {
+			return;
+		}
+		const [ files ] = await Promise.all( [ searchFiles(), songs.chartedList() ] );
+		const s = heardAlong( said, { ...files, charted: songs.charted } );
+		if ( ! s || ! along.value || along.value.key !== key ) {
+			return;
+		}
+		mind();                                                              // something of their own just put on is theirs to keep
+		if ( ! along.value ) {
+			return;
+		}
+		if ( s.gone ) {
+			part( 'gone' );
+		} else if ( s.lost ) {
+			alongIs.value = 'lost';
+		} else if ( newer( s, heard.value ) && ! ( over && s.now.cid === over.cid && ending( standsAt( s ) + 5, over.length ) ) ) {
+			// (Theirs is a few seconds from the end of the song this one has just come to the end of: not back for those.)
+			heard.value = s;
+			if ( alongIs.value !== 'held' ) {
+				alongIs.value = 'with';
+				await stand( s ).catch( ( err ) => {
+					alongIs.value = 'lost';                                  // asked for again at their next word
+					heard.value = null;
+					throw err;
+				} );
+			}
+		}
+	}
+
+	/**
+	 * Something changed here while listening along: still along, or paused, or off on their own (along.js). Minded as soon
+	 * as it changes, the song still loading or not: next pressed as theirs began was undone by their next word, which
+	 * came while this listener's own pick was on its way (seen 29 Dec 2026).
+	 */
+	function mind() {
+		if ( busy ) {
+			return;
+		}
+		const cid = ( player.song && player.song._trackCid ) || null;
+		const does = alongDoes( { cid, status: player.status, over: !! over, held: alongIs.value === 'held' ? paused : null }, heard.value );
+		if ( does === 'left' ) {
+			part( 'left' );
+		} else if ( does === 'held' ) {
+			alongIs.value = 'held';
+			paused = cid;
+		} else if ( does === 'back' ) {
+			alongIs.value = 'with';
+			stand( heard.value ).catch( ( err ) => console.warn( 'Could not catch up:', err ) );
+		}
+	}
+
 	/** Into a room: this listener's changes said there from now, and everyone else's done here. */
 	function join( name, { hosting = false } = {} ) {
 		if ( ! roomOk( name ) ) {
 			return false;
 		}
+		part();
 		room.value = name;
 		host.value = hosting;
 		try {
@@ -278,8 +389,16 @@ export const useTogetherStore = defineStore( 'together', () => {
 			stream.close();
 		}
 		stream = null;
-		room.value = null;
 		linked.value = false;
+		along.value = null;
+		next = null;
+		if ( ! room.value ) {
+			return;
+		}
+		room.value = null;
+		host.value = false;
+		others.value = new Set();
+		heard.value = null;
 		const url = new URL( window.location.href );
 		url.searchParams.delete( 'together' );
 		history.replaceState( history.state, '', url );
@@ -289,16 +408,26 @@ export const useTogetherStore = defineStore( 'together', () => {
 	// Said after the rest of the page has caught up (flush: post), once a change has settled into the player's state.
 	watch( () => [ player.song && player.song._trackCid, player.playing, player.waiting, ( player.upNext || [] ).map( ( x ) => x._trackCid ).join( ' ' ) ],
 		() => {
-			say();
+			if ( along.value ) {
+				mind();
+			} else {
+				say();
+			}
 			roomQueueFirst().catch( ( err ) => console.warn( 'Could not keep the room\'s queue first:', err ) );
 		}, { flush: 'post' } );
+	// Whether the song on was at its end when it stopped, or gave way to another: known the moment it does, before the
+	// clock starts again on the next.
+	watch( () => [ player.song && player.song._trackCid, player.status ], ( now, [ cid ] ) => {
+		over = lastT && ending( lastT.t, lastT.length ) ? { cid, length: lastT.length } : null;
+	}, { flush: 'sync' } );
 	// And a seek: the clock jumping further than time has gone.
 	watch( () => player.time, ( t ) => {
 		const now = Date.now();
 		if ( lastT && player.playing && Math.abs( t - ( lastT.t + ( now - lastT.at ) / 1000 ) ) > 4 ) {
+			jumps.value++;
 			say( true );
 		}
-		lastT = { t, at: now };
+		lastT = { t, at: now, length: player.duration };
 	} );
 
 	// Come by a shared rabbithole's link: into its room.
@@ -313,5 +442,5 @@ export const useTogetherStore = defineStore( 'together', () => {
 		join( asked, { hosting } );
 	}
 
-	return { room, host, link, linked, others, heard, share, join, leave, say };
+	return { room, host, link, linked, others, heard, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part };
 } );

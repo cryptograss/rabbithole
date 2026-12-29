@@ -8,21 +8,33 @@
  * The relay passes on what anybody says to it, so nothing it says is shown as it was said. A song is named here only
  * from our own files: a cut by the graph's songcast or the wiki's charted list, a song of a tape by the songs' index,
  * where the tape has a song by the name that was said; else by its show. What none of them know is counted and not
- * named. The rules here are pure; stores/here.js does them, and here-line.js keeps the line.
+ * named. A person's name is shown as the relay says it, since the relay has it of the wiki they are signed in to and
+ * of nobody else (server/together.py, Wiki): theirs to show or not (Justin, 01:46Z the same night: "let's definitely
+ * give people the option to show their names, and to listening along"; along.js is the other half).
+ *
+ * The rules here are pure; stores/here.js does them, and here-line.js keeps the line.
  */
 import { archiveParts, isArchiveTrack, nightOf, titleKey } from './wiki/archive.js';
 
 const ROWS = 40;
 
-/** The relay's answer, or null where it isn't one: {listening, now: [{cid, song, n}]}. */
+const key = ( k ) => ( typeof k === 'string' && /^[a-z0-9]{6,40}$/.test( k ) ? k : null );
+
+/**
+ * The relay's answer, or null where it isn't one: {listening, now: [{cid, song, n, who: [{name, along}]}], you, along}.
+ * `who`: those on it who show their name or can be listened along with (`along`, the key to do it by), but this one;
+ * `you`: this listener's own key; `along`: how many are along with them.
+ */
 export function hereSaid( answer ) {
 	const count = ( n ) => Number.isInteger( n ) && n >= 0;
 	if ( ! answer || ! count( answer.listening ) || ! Array.isArray( answer.now ) ) {
 		return null;
 	}
 	const now = answer.now.filter( ( r ) => r && typeof r.cid === 'string' && r.cid && count( r.n ) && r.n > 0 )
-		.map( ( r ) => ( { cid: r.cid, song: typeof r.song === 'string' ? r.song : null, n: r.n } ) );
-	return { listening: answer.listening, now: now.slice( 0, ROWS ) };
+		.map( ( r ) => ( { cid: r.cid, song: typeof r.song === 'string' ? r.song : null, n: r.n,
+			who: ( Array.isArray( r.who ) ? r.who : [] ).filter( ( p ) => p && typeof p === 'object' )
+				.map( ( p ) => ( { name: typeof p.name === 'string' && p.name ? p.name : null, along: key( p.along ) } ) ) } ) );
+	return { listening: answer.listening, now: now.slice( 0, ROWS ), you: key( answer.you ), along: count( answer.along ) ? answer.along : 0 };
 }
 
 const joined = ( parts ) => parts.filter( Boolean ).join( ' · ' );
@@ -88,20 +100,67 @@ export function named( { cid, song }, { graph = null, index = null, charted = []
  * @param {?{listening: number, now: Array}} said hereSaid's.
  * @param {?string} mine The song this listener is on, where they are counted.
  * @param {Object} files named's.
- * @return {{rows: Array<{cid, title, line, graph, n: number, who: string, you: boolean}>, more: number}}
+ * @param {?string} [with_] The key of whoever this listener is along with already.
+ * @return {{rows: Array<{cid, title, line, graph, n: number, who: string, you: boolean, folk: Array}>, more: number}}
  */
-export function onNow( said, mine, files ) {
+export function onNow( said, mine, files, with_ = null ) {
 	if ( ! said ) {
 		return { rows: [], more: 0 };
 	}
 	const rows = said.now.map( ( r ) => {
 		const what = named( r, files );
 		const you = r.cid === mine;
-		return what && { ...what, cid: r.cid, n: r.n, you, who: whoIs( r.n, you ) };
+		return what && { ...what, cid: r.cid, n: r.n, you, who: whoIs( r.n, you ), folk: folkOn( r.who, said.you, with_ ) };
 	} ).filter( Boolean );
 	const alone = ( r ) => ( r.you && r.n === 1 ? 1 : 0 );
 	rows.sort( ( a, b ) => alone( a ) - alone( b ) );
 	return { rows, more: Math.max( 0, said.listening - rows.reduce( ( sum, r ) => sum + r.n, 0 ) ) };
+}
+
+/**
+ * Those told of on a song, as the list has them: each who shows their name, with a way to listen along where there is
+ * one; and one way more where only people with no name shown can be listened along with, one of them being as good as
+ * another. Nobody is offered twice (a listener along with somebody is listened along with by going to them), nor
+ * yourself, nor whoever you are along with already. Pure.
+ *
+ * @return {Array<{name: ?string, along: ?string, with: ?string}>} `with`: 'you', where they are along with you.
+ */
+export function folkOn( who, you = null, with_ = null ) {
+	const offered = new Set( [ you, with_ ].filter( Boolean ) );
+	const out = [];
+	let stranger = false;
+	for ( const p of who || [] ) {
+		const along = p.along && ! offered.has( p.along ) && ( p.name || ! stranger ) ? p.along : null;
+		if ( ! p.name && ! along ) {
+			continue;
+		}
+		if ( along ) {
+			offered.add( along );
+			stranger = stranger || ! p.name;
+		}
+		out.push( { name: p.name, along, with: you && p.along === you ? 'you' : null } );
+	}
+	return out;
+}
+
+/**
+ * How it stands with whoever this listener is along with, or has just parted from, in words; '' for neither. Pure.
+ *
+ * @param {Object} how along: {name}|null; is: stores/together.js alongIs; paused: theirs is; parted: {name, how}|null.
+ */
+export function alongSays( { along, is, paused, parted } ) {
+	if ( along ) {
+		const n = along.name;
+		return is === 'coming' ? 'Catching up' + ( n ? ' with ' + n : '' ) + '…' :
+			is === 'held' ? 'Paused. Press play and you catch up' + ( n ? ' with ' + n : '' ) :
+				is === 'lost' ? ( n ? n + ' is' : 'They’re' ) + ' on something the bacon graphs don’t know: you’re with them again at the next song' :
+					paused ? ( n ? n + ' has' : 'They have' ) + ' it paused' :
+						'Listening along' + ( n ? ' with ' + n : '' );
+	}
+	if ( parted ) {
+		return ( parted.how === 'gone' ? ( parted.name || 'They' ) + ' stopped listening: ' : '' ) + ( parted.how === 'gone' ? 'you’re' : 'You’re' ) + ' on your own way again';
+	}
+	return '';
 }
 
 export const people = ( n ) => n + ( n === 1 ? ' person' : ' people' );
