@@ -122,6 +122,9 @@ export class WebampPlayer {
 			sounding: false,
 			// Asked to play, the file here, and the browser keeping it quiet until the page is pressed (_checkHeld).
 			held: false,
+			// A song put on to be played, and Webamp still fetching it: it says STOPPED for all of that, which is no
+			// stop of anybody's (loadSong). Over once it plays or is paused, or its file fails.
+			coming: false,
 		} );
 
 		const s = this.state;
@@ -291,6 +294,9 @@ export class WebampPlayer {
 		for ( const kind of [ 'loadstart', 'emptied', 'waiting' ] ) {
 			el.addEventListener( kind, quiet );
 		}
+		el.addEventListener( 'error', () => {
+			this.state.coming = false;
+		} );
 		for ( const kind of [ 'loadstart', 'canplay', 'playing', 'pause' ] ) {
 			el.addEventListener( kind, () => this._checkHeld() );
 		}
@@ -355,6 +361,9 @@ export class WebampPlayer {
 		}
 		if ( status !== this.state.status ) {
 			this.state.status = status;
+			if ( status !== 'STOPPED' ) {
+				this.state.coming = false;
+			}
 			this._checkHeld();
 		}
 		this.state.volume = wa.media.volume;
@@ -561,6 +570,7 @@ export class WebampPlayer {
 		this._asked = toRaw( song ).audioFile;
 		this.state.sounding = false;
 		this.webamp.stop();
+		this.state.coming = play || wasPlaying;
 		this.webamp.setTracksToPlay( [ this._webampTrack( toRaw( song ) ) ] );
 		this._pauseOnNextPlay = ! ( play || wasPlaying );
 	}

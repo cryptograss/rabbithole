@@ -39,6 +39,9 @@ export const usePlayerStore = defineStore( 'player', () => {
 	/** Asked to play, and nothing to hear yet: the audio is still coming (model.js state.sounding). */
 	const waiting = computed( () => status.value === 'PLAYING' && ! ( state.value && state.value.sounding ) );
 
+	/** On its way, whatever Webamp calls it: waiting, or a song just put on, which it calls STOPPED till it has it. */
+	const coming = computed( () => waiting.value || !! ( state.value && state.value.coming ) );
+
 	/** Asked to play, and the browser keeping it quiet until the page is pressed (model.js _checkHeld). */
 	const held = computed( () => waiting.value && !! state.value.held );
 
@@ -83,7 +86,7 @@ export const usePlayerStore = defineStore( 'player', () => {
 
 	return {
 		model, create,
-		song, status, playing, time, duration, upNext, currentSolo, effects, ready, error, shaded, waiting, held,
+		song, status, playing, time, duration, upNext, currentSolo, effects, ready, error, shaded, waiting, coming, held,
 		cards, parts, partIndex, eaten,
 		togglePlay, pause, seekToPart, seekToFraction,
 	};

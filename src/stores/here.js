@@ -19,7 +19,7 @@ import { usePlayerStore } from './player.js';
 import { useAccountStore } from './account.js';
 import { useSignInStore } from './signin.js';
 import { relayBase, useTogetherStore } from './together.js';
-import { nameOf } from '../together.js';
+import { nameOf, standsAt } from '../together.js';
 import { AHEAD } from '../along.js';
 import { hereSaid } from '../here.js';
 import { hereLine } from '../here-line.js';
@@ -62,10 +62,11 @@ export const useHereStore = defineStore( 'here', () => {
 	const shows = computed( () => !! account.name && ticked.value === account.name );
 	/** May others listen along with them? */
 	const lets = ref( kept( TO_SELF ) !== '1' );
-	/** What this listener is heard to have on; a song the browser is keeping quiet until a press is not on yet. */
+	/** What this listener is heard to have on; a song the browser is keeping quiet until a press is not on yet;
+	 *  one still loading is. */
 	const mine = computed( () => {
 		const song = player.song;
-		return counted.value && player.playing && ! player.held && song && song._trackCid ?
+		return counted.value && ( player.playing || player.coming ) && ! player.held && song && song._trackCid ?
 			{ cid: song._trackCid, song: song.title || null } : null;
 	} );
 	/** How many are listening; null where the relay has not said. */
@@ -73,13 +74,35 @@ export const useHereStore = defineStore( 'here', () => {
 	/** How many are listening along with this listener. */
 	const along = computed( () => ( mine.value && said.value ? said.value.along : 0 ) );
 
-	/** Where this rabbithole stands, for whoever listens along; not while it is itself following somebody's. */
+	let word = null;                                                    // the last said of where this rabbithole stands
+	/**
+	 * Where this rabbithole stands, for whoever listens along; not while it is itself following somebody's.
+	 *
+	 * While a song is on its way there is nothing new to hear, so the last word is said over, its clock moved on. A song
+	 * put on was said as paused at its top until it loaded, and everybody along was put out for playing it; one the
+	 * rabbit came to was said as at its top on every beat, and they were thrown back to it (seen 29 Dec 2026).
+	 */
 	function stands() {
 		if ( ! counted.value || ! lets.value || together.along ) {
+			word = null;
 			return {};
 		}
+		if ( player.coming ) {
+			return word ? { stands: { ...word, now: { ...word.now, t: Math.round( standsAt( word ) * 10 ) / 10 } } } : {};
+		}
 		const { now, queue } = together.standing();
-		return now ? { stands: { seq: ++seq, now, queue: queue.slice( 0, AHEAD ) } } : {};
+		word = now ? { seq: ++seq, now, queue: queue.slice( 0, AHEAD ) } : null;
+		return word ? { stands: word } : {};
+	}
+
+	/** What the relay is told: the song on, or while the next is on its way, the one their word still stands in. */
+	function saying() {
+		if ( ! mine.value ) {
+			return null;
+		}
+		const at = stands();
+		const on = at.stands ? { cid: at.stands.now.cid, song: at.stands.now.song } : mine.value;
+		return { by, ...on, ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : {} ), ...at };
 	}
 
 	let line = null;
@@ -87,8 +110,7 @@ export const useHereStore = defineStore( 'here', () => {
 	function start() {
 		line = line || hereLine( relayBase() + '/here', {
 			by,
-			saying: () => mine.value && { by, ...mine.value, ...( shows.value ? { named: true } : {} ),
-				...( together.along ? { with: together.along.key } : {} ), ...stands() },
+			saying,
 			rest: () => ( { by, cid: null, ...stands() } ),
 			onHeard: ( answer ) => {
 				said.value = hereSaid( answer );
@@ -107,7 +129,7 @@ export const useHereStore = defineStore( 'here', () => {
 	// Whatever is said of this listener, said again when it changes: the song, their boxes, and while it plays whatever
 	// one listening along would have to do the same: a seek, a song that took a while to sound, what comes next.
 	watch( () => ( mine.value ? [ mine.value.cid, shows.value, lets.value, together.along && together.along.key,
-		lets.value && ! together.along ? [ together.jumps, player.waiting, ( player.upNext || [] ).slice( 0, AHEAD ).map( ( s ) => s._trackCid ) ] : null ] : null ),
+		lets.value && ! together.along ? [ together.jumps, !! player.coming, ( player.upNext || [] ).slice( 0, AHEAD ).map( ( s ) => s._trackCid ) ] : null ] : null ),
 	( now, was ) => {
 		if ( JSON.stringify( now ) !== JSON.stringify( was ) ) {
 			look();

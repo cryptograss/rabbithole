@@ -9,7 +9,7 @@ import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, reactive } from 'vue';
 
-const player = reactive( { song: null, status: 'STOPPED', playing: false, waiting: false, time: 0, duration: 0, upNext: [], model: null } );
+const player = reactive( { song: null, status: 'STOPPED', playing: false, waiting: false, coming: false, time: 0, duration: 0, upNext: [], model: null } );
 const lines = [];
 const files = { graph: { people: [ [ 'Harry Clark' ] ], music: [ [ 'discogs:1', 'record', 'Justin Holmes', '', 'Vowel Sounds' ] ],
 	songcast: { QmA: { song: 'August', on: [ 0 ] }, QmB: { song: 'Bee', on: [ 0 ] }, QmC: { song: 'Sea', on: [ 0 ] } } }, index: { tapes: [] } };
@@ -92,7 +92,7 @@ describe( 'listening along', () => {
 		vi.clearAllMocks();
 		lines.length = 0;
 		posts = globalThis.fetch = vi.fn( async () => ( { ok: true } ) );
-		Object.assign( player, { song: { _trackCid: 'QmMine' }, status: 'PLAYING', playing: true, waiting: false, time: 50, duration: 200, upNext: [], model } );
+		Object.assign( player, { song: { _trackCid: 'QmMine' }, status: 'PLAYING', playing: true, waiting: false, coming: false, time: 50, duration: 200, upNext: [], model } );
 		together = useTogetherStore();
 		together.follow( { key: 'akey1234', name: 'Skyler' } );
 		await says( 1, 'QmA', 60, true, [ 'QmB' ] );
@@ -132,11 +132,28 @@ describe( 'listening along', () => {
 	} );
 
 	it( 'is over at once, though what they put on is still loading and the other has more to say', async () => {
-		player.waiting = true;
+		player.waiting = player.coming = true;
 		put( 'QmC', true );
 		await says( 2, 'QmA', 62 );
 		expect( [ player.song._trackCid, together.along ] ).toEqual( [ 'QmC', null ] );
-		player.waiting = false;
+		player.waiting = player.coming = false;
+	} );
+
+	it( 'is along still while the song is on its way here, which is no pause of theirs, and catches up where it was slow', async () => {
+		songs.playCid.mockImplementationOnce( async ( cid ) => Object.assign( player, { song: { _trackCid: cid }, status: 'STOPPED', playing: false, coming: true, time: 0, duration: 200 } ) );
+		await says( 2, 'QmC', 0 );
+		expect( [ together.alongIs, model.seekToTime.mock.calls.length ] ).toEqual( [ 'with', 1 ] );   // (the one, joining)
+		vi.spyOn( Date, 'now' ).mockReturnValue( Date.now() + 9000 );
+		Object.assign( player, { status: 'PLAYING', playing: true, coming: false } );
+		await settled();
+		vi.restoreAllMocks();
+		expect( [ together.alongIs, player.song._trackCid, Math.round( player.time ) ] ).toEqual( [ 'with', 'QmC', 9 ] );
+	} );
+
+	it( 'is along with a song they have paused, and does not play it', async () => {
+		songs.playCid.mockImplementationOnce( async ( cid, { play } ) => put( cid, play || player.playing ) );   // as loadSong: one where another plays, plays
+		await says( 2, 'QmC', 12, false );
+		expect( [ together.alongIs, player.song._trackCid, player.status ] ).toEqual( [ 'with', 'QmC', 'PAUSED' ] );
 	} );
 
 	it( 'goes on to the next song by itself a moment before they do, and is not pulled back for it', async () => {

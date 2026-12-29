@@ -13,14 +13,14 @@ import { ref, computed, watch } from 'vue';
 import { usePlayerStore } from './player.js';
 import { useSongStore } from './song.js';
 import { useWalkStore } from './walk.js';
-import { nameOf, roomOk, newer, saying, gist, standsAt, toStand } from '../together.js';
+import { nameOf, roomOk, newer, saying, gist, standsAt, toStand, SLACK } from '../together.js';
 import { link as line } from '../together-link.js';
 import { alongDoes, ending, heardAlong } from '../along.js';
 import { searchFiles } from '../wiki/search.js';
 
 // What doing the room's saying changes here (the song, playing, the queue) is the room's, not this listener's, and is
 // not said again: it is said only where it differs from the newest saying (gist), not while the room's saying is being
-// done (busy), nor while a song loads (player.waiting). Nothing here waits on a clock (tests/shell/product.test.js:
+// done (busy), nor while a song loads (player.coming). Nothing here waits on a clock (tests/shell/product.test.js:
 // stores wait for state, never for a clock).
 
 /** Where the relay is: who is listening is asked of it too (stores/here.js). */
@@ -68,7 +68,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 
 	function here() {
 		const s = player.song;
-		return { cid: ( s && s._trackCid ) || null, t: player.time || 0, playing: !! player.playing,
+		return { cid: ( s && s._trackCid ) || null, t: player.time || 0, playing: !! ( player.playing || player.coming ),
 			queue: ( player.upNext || [] ).map( ( x ) => x._trackCid ) };
 	}
 
@@ -93,7 +93,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 	/** Say where this listener's rabbithole stands, if that is new and of their own doing. */
 	function say( force = false ) {
 		// not while doing what the room said, nor while a song is still loading: playing-but-silent is no pause
-		if ( ! room.value || busy || player.waiting ) {
+		if ( ! room.value || busy || player.coming ) {
 			return;
 		}
 		const s = mine();
@@ -123,19 +123,24 @@ export const useTogetherStore = defineStore( 'together', () => {
 	/**
 	 * Go to where a saying stands in the song on now, once it has loaded: by the player's state, not a clock; given up if
 	 * another song comes on. Reckoned when it goes there, since loading took its time.
+	 *
+	 * late: it was put on from its top, as they began it too. Only if it was slow to come, and began behind them, is it
+	 * to catch up; that is known once it plays.
 	 */
-	function seekWhenReady( cid, s ) {
+	function seekWhenReady( cid, s, late = false ) {
 		let done = false, stop = null;
-		stop = watch( () => [ player.song && player.song._trackCid, player.duration ], ( [ on, length ] ) => {
-			if ( done || ( on === cid && ! ( length > 0 && player.model ) ) ) {
+		stop = watch( () => [ player.song && player.song._trackCid, player.duration, late && player.coming ], ( [ on, length, coming ] ) => {
+			if ( done || ( on === cid && ( coming || ! ( length > 0 && player.model ) ) ) ) {
 				return;
 			}
 			done = true;                                             // at once, where the song was there already: nothing to stop yet
 			if ( stop ) {
 				stop();
 			}
-			if ( on === cid ) {
-				player.model.seekToTime( Math.min( standsAt( s ), Math.max( 0, length - 1 ) ) );
+			const at = standsAt( heard.value && heard.value.now && heard.value.now.cid === cid ? heard.value : s );
+			if ( on === cid && ( ! late || at - player.time > SLACK ) ) {
+				lastT = null;                                      // no seek of this listener's own
+				player.model.seekToTime( Math.min( at, Math.max( 0, length - 1 ) ) );
 			}
 		}, { immediate: true } );
 		if ( done ) {
@@ -154,10 +159,11 @@ export const useTogetherStore = defineStore( 'together', () => {
 			const plan = toStand( here(), s );
 			if ( plan.play ) {
 				walk.mark( plan.play, s.now.mark || null );
-				await songs.playCid( plan.play, { play: s.now.playing } );
-				if ( plan.seek !== null ) {
-					seekWhenReady( plan.play, s );
+				if ( ! s.now.playing && player.model ) {
+					player.model.pause();                            // else one put on where another plays, plays (model.js loadSong)
 				}
+				await songs.playCid( plan.play, { play: s.now.playing } );
+				seekWhenReady( plan.play, s, plan.seek === null );
 			} else if ( plan.seek !== null && player.model ) {
 				player.model.seekToTime( plan.seek );
 			}
@@ -338,7 +344,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 			return;
 		}
 		const cid = ( player.song && player.song._trackCid ) || null;
-		const does = alongDoes( { cid, status: player.status, over: !! over, held: alongIs.value === 'held' ? paused : null }, heard.value );
+		const does = alongDoes( { cid, status: player.coming ? 'PLAYING' : player.status, over: !! over, held: alongIs.value === 'held' ? paused : null }, heard.value );
 		if ( does === 'left' ) {
 			part( 'left' );
 		} else if ( does === 'held' ) {
@@ -406,7 +412,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 
 	// Whatever this listener does to the music, said: the song, playing or not, the queue and what is said of it.
 	// Said after the rest of the page has caught up (flush: post), once a change has settled into the player's state.
-	watch( () => [ player.song && player.song._trackCid, player.playing, player.waiting, ( player.upNext || [] ).map( ( x ) => x._trackCid ).join( ' ' ) ],
+	watch( () => [ player.song && player.song._trackCid, player.playing, player.coming, ( player.upNext || [] ).map( ( x ) => x._trackCid ).join( ' ' ) ],
 		() => {
 			if ( along.value ) {
 				mind();

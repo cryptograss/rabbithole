@@ -15,7 +15,7 @@ const layout = { stopTraversing: vi.fn(), openDock: vi.fn() };
 const songs = { charted: [], chartedList: vi.fn() };
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
 const together = reactive( { along: null, alongIs: 'with', parted: null, heard: null, jumps: 0, follow: vi.fn(), part: vi.fn(),
-	standing: () => ( { now: { cid: player.song && player.song._trackCid, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ) } ) } );
+	standing: () => ( { now: { cid: player.song && player.song._trackCid, song: player.song && player.song.title, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ) } ) } );
 const account = reactive( { name: null, refresh: vi.fn() } );
 const signin = reactive( { asking: null, open: vi.fn( ( why ) => {
 	signin.asking = { why };
@@ -44,7 +44,7 @@ const settled = async () => {
 beforeEach( () => {
 	window.localStorage.clear();
 	setActivePinia( createPinia() );
-	Object.assign( player, { song: null, playing: false, held: false } );
+	Object.assign( player, { song: null, playing: false, coming: false, held: false } );
 	Object.assign( together, { along: null, alongIs: 'with', parted: null, heard: null } );
 	account.name = signin.asking = null;
 	vi.clearAllMocks();
@@ -112,6 +112,20 @@ describe( 'who is listening', () => {
 		await settled();
 		// paused: not counted, and there still for whoever listens along
 		expect( sent[ 2 ] ).toMatchObject( { by, cid: null, stands: { seq: 2, now: { cid: 'QmA', playing: false } } } );
+	} );
+
+	it( 'says over where they stood while the next song is on its way, still counted, and the new one once it sounds', async () => {
+		useHereStore().start();
+		await settled();
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+		await settled();
+		// put on, and Webamp saying STOPPED till it has it: the relay lets nobody along with a song that isn't the one said
+		Object.assign( player, { song: { title: 'Victory', _trackCid: 'QmV' }, playing: false, coming: true } );
+		await settled();
+		expect( sent[ 2 ] ).toMatchObject( { cid: 'QmA', stands: { seq: 1, now: { cid: 'QmA', playing: true } } } );
+		Object.assign( player, { playing: true, coming: false } );
+		await settled();
+		expect( sent[ 3 ] ).toMatchObject( { cid: 'QmV', stands: { seq: 2, now: { cid: 'QmV', playing: true } } } );
 	} );
 
 	it( 'shows a name only once its owner has ticked it, as the name that ticked it, the sign-in first where it must be', async () => {

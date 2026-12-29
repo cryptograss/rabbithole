@@ -83,6 +83,9 @@ export function gist( s ) {
 	return s ? JSON.stringify( [ s.now && s.now.cid, s.now && s.now.playing, ( s.queue || [] ).map( ( q ) => q.cid ) ] ) : '';
 }
 
+/** Seconds two listeners may be apart and be left so. */
+export const SLACK = 4;
+
 /** How far into the song on now a saying stands, by now: where it said, and the time since, while it plays. */
 export function standsAt( s, now = Date.now() ) {
 	if ( ! s || ! s.now ) {
@@ -96,7 +99,7 @@ export function standsAt( s, now = Date.now() ) {
  * Returns { play: cid | null, seek: seconds | null, playing: bool | null, queue: [{ cid, mark }] | null }: a song to
  * put on, where to go in it, whether to play or pause, and the queue to have after it (null: theirs is right).
  */
-export function toStand( here, s, now = Date.now(), slack = 4 ) {
+export function toStand( here, s, now = Date.now(), slack = SLACK ) {
 	const out = { play: null, seek: null, playing: null, queue: null };
 	if ( ! s || ! s.now ) {
 		return out;
