@@ -91,6 +91,7 @@ import kevin from '../images/kevin-bacon.jpg';
 import chef from '../images/chef.png';
 import TraverseSwitch from './TraverseSwitch.vue';
 import BarSearch from './BarSearch.vue';
+import WhosListening from './WhosListening.vue';
 
 const layout = useLayoutStore();
 const account = useAccountStore();
@@ -191,6 +192,8 @@ function onWiki( e ) {
 				@click="layout.askBar( 'faq' )">FAQ</button>
 		</span>
 		<div class="rh-bar-end">
+			<!-- How many are listening, and to what (Justin, #connectome, 29 Dec 2026, 01:12Z): WhosListening.vue. -->
+			<WhosListening />
 			<!-- A song, a picker, a show or a record by name (Justin, #connectome, 16 Dec 2026, 03:51Z): BarSearch.vue. -->
 			<BarSearch />
 			<!-- The three ways home, always: delivery-kid's front, the Oracle's, PickiPedia's. Each in the pane; the music plays on. -->

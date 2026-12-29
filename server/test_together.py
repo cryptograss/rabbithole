@@ -90,6 +90,53 @@ class TestTogether(unittest.TestCase):
         self.assertTrue(together.newer({'seq': 2, 'by': 'b'}, {'seq': 2, 'by': 'a'}))
         self.assertFalse(together.newer({'seq': 2, 'by': 'a'}, {'seq': 2, 'by': 'b'}))
 
+    def here(self, said=None, code=False, **headers):
+        data = None if said is None else said if isinstance(said, bytes) else json.dumps(said).encode()
+        req = urllib.request.Request(self.base + '/together/here', data=data, headers=headers)
+        try:
+            r = urllib.request.urlopen(req, timeout=5)
+            return r.status if code else json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_who_is_listening_is_counted_and_told_by_song_and_nobody_is_named(self):
+        together.LISTENERS = together.Here()
+        self.assertEqual(self.here(), {'listening': 0, 'now': []})
+        self.here({'by': 'listener1', 'cid': 'archive.org/tape/one', 'song': 'One'})
+        self.here({'by': 'listener2', 'cid': 'QmTwo', 'song': 'Two'})
+        told = self.here({'by': 'listener3', 'cid': 'archive.org/tape/one', 'song': 'One'})
+        self.assertEqual(told, {'listening': 3, 'now': [{'cid': 'archive.org/tape/one', 'song': 'One', 'n': 2},
+                                                        {'cid': 'QmTwo', 'song': 'Two', 'n': 1}]})
+        self.assertNotIn('listener', json.dumps(told))
+        # saying it again is the same listener; another song is a move; nothing on is gone, at once
+        self.here({'by': 'listener3', 'cid': 'archive.org/tape/one', 'song': 'One'})
+        self.assertEqual(self.here({'by': 'listener1', 'cid': 'QmTwo', 'song': 'Two'})['now'][0], {'cid': 'QmTwo', 'song': 'Two', 'n': 2})
+        self.assertEqual(self.here({'by': 'listener2', 'cid': None})['listening'], 2)
+
+    def test_a_listener_who_stops_saying_so_is_forgotten(self):
+        h = together.Here()
+        h.hear('listener1', 'QmA', 'A', 'x', now=1000)
+        h.hear('listener2', 'QmB', 'B', 'x', now=1050)
+        self.assertEqual(h.tell(now=1000 + together.STAYS)['listening'], 2)
+        self.assertEqual(h.tell(now=1001 + together.STAYS), {'listening': 1, 'now': [{'cid': 'QmB', 'song': 'B', 'n': 1}]})
+        self.assertEqual(list(h.on), ['listener2'])
+
+    def test_one_address_is_no_crowd_of_its_own_making(self):
+        h = together.Here()
+        said = [h.hear('listener%d' % i, 'QmA', 'A', 'one') for i in range(together.MOST_FROM_ONE + 1)]
+        self.assertEqual(said.count(False), 1)
+        self.assertTrue(h.hear('another1', 'QmA', 'A', 'two'))
+        self.assertTrue(h.hear('listener0', 'QmB', 'B', 'one'))         # one already here may still change songs
+        self.assertEqual(h.tell()['listening'], together.MOST_FROM_ONE + 1)
+
+    def test_refuses_what_is_no_listener(self):
+        for said in (b'not json', b'[1]', {'by': 'NO', 'cid': 'QmA'}, {'by': 'listener1', 'cid': 7}, {'by': 'listener1', 'cid': 'a\nb'},
+                     {'by': 'listener1', 'cid': 'Q' * 401}):
+            self.assertEqual(self.here(said, code=True), 400, said)
+        self.assertEqual(self.here({'by': 'listener1', 'cid': 'QmA', 'song': 'x' * 3000}, code=True), 413)
+        together.LISTENERS = together.Here()
+        self.assertIsNone(self.here({'by': 'listener1', 'cid': 'QmA', 'song': 'x' * 301})['now'][0]['song'])
+
 
 if __name__ == '__main__':
     unittest.main()

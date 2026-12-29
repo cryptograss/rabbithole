@@ -19,6 +19,7 @@ import { usePaneStore } from './stores/pane.js';
 import { usePlayerStore } from './stores/player.js';
 import { usePickerStore } from './stores/picker.js';
 import { useTogetherStore } from './stores/together.js';
+import { useHereStore } from './stores/here.js';
 import { useDeliveriesStore } from './stores/deliveries.js';
 import { SHELVES } from './deliveries/catalog.js';
 import * as wiki from './wiki/api.js';
@@ -49,6 +50,8 @@ const layout = useLayoutStore();
 const songs = useSongStore();
 // A shared rabbithole: made here, so a listener come by its link is in the room before anything plays (stores/together.js).
 useTogetherStore();
+// Who else is listening, and to what; and this listener's song said to them (stores/here.js).
+useHereStore().start();
 const pane = usePaneStore();
 const player = usePlayerStore();
 // The timeline is there only for a song in production: a chart not yet checked has no business beside the page

@@ -6,7 +6,9 @@
  * where it is short of room is all layout, so this opens the app and reads
  * where things are.
  *
- * What holds at every width from 320 up, signed out and signed in:
+ * What holds at every width from 320 up, signed out and signed in, with
+ * nobody listening and with a crowd (WhosListening.vue; the relay is a
+ * stand-in too):
  *
  * - Nothing in the bar runs past the window.
  * - The Oracle's name shows whole pieces, the last ones, and never fewer
@@ -39,6 +41,9 @@ const WIDER_ROCKER = [ 360, 761 ];
 const NAME = [ 'The', 'Oracle of', 'Bluegrass', 'Bacon' ];
 /** Nobody, a short name, and one longer than any bar has room for. */
 const READERS = [ null, 'JMyles', 'Skyler Golden Of Nashville' ];
+
+/** How many are listening: nobody, so nothing in the bar; and three digits' worth. */
+const LISTENING = [ 0, 128 ];
 
 let failures = 0;
 function check( name, ok, detail = '' ) {
@@ -82,21 +87,25 @@ function measure() {
 const browser = await playwright[ ENGINE ].launch( ENGINE === 'chromium' ? { executablePath: process.env.RH_CHROMIUM || undefined } : {} );
 console.log( `The bar at ${ BASE }, in ${ ENGINE }` );
 
-for ( const reader of READERS ) {
+await Promise.all( READERS.flatMap( ( r ) => LISTENING.map( ( n ) => [ r, n ] ) ).map( async ( [ reader, listening ] ) => {
 	const context = await browser.newContext( { viewport: { width: 1280, height: 700 } } );
 	const page = await context.newPage();
 	await page.route( '**/api.php?action=query&meta=userinfo*', ( route ) => route.fulfill( {
 		contentType: 'application/json',
 		body: JSON.stringify( { query: { userinfo: reader ? { id: 5, name: reader } : { id: 0, name: '203.0.113.9', anon: '' } } } ),
 	} ) );
+	await page.route( '**/together/here', ( route ) => route.fulfill( { contentType: 'application/json', body: JSON.stringify( { listening, now: [] } ) } ) );
 	await page.goto( BASE, { waitUntil: 'domcontentloaded' } );
 	await page.waitForSelector( '.rabbithole-header .traverse-pos', { timeout: 30000 } );
 	// The far end is at its widest once the graph is in front and the wiki has said who this is.
 	await page.waitForSelector( reader ? '.rh-account-name' : '.rh-account.signed-out', { timeout: 30000 } );
 	await page.waitForSelector( '#rh-bar-faq', { timeout: 30000 } ).catch( () => {} );
+	if ( listening ) {
+		await page.waitForSelector( '.rh-here-btn', { timeout: 30000 } );
+	}
 	await page.evaluate( () => document.fonts.ready );
 
-	const who = reader || 'signed out';
+	const who = ( reader || 'signed out' ) + ( listening ? `, ${ listening } listening` : '' );
 	let before = 0;
 	const row = [];
 	for ( const width of WIDTHS ) {
@@ -126,11 +135,15 @@ for ( const reader of READERS ) {
 			const words = want === 'whole' ? 'bacon graphs|off|pickipedia pages' : 'graphs|off|pages';
 			check( `the rocker's words: ${ at }`, m.words.join( '|' ) === words, m.words.join( ' / ' ) );
 		}
+		if ( listening ) {
+			const chip = await page.locator( '.rh-here-btn' ).boundingBox();
+			check( `how many are listening is there: ${ at }`, chip && chip.width > 20, JSON.stringify( chip ) );
+		}
 		row.push( `${ width }: ${ shown.join( ' ' ) || '(nothing)' }${ m.account && m.account.whole > m.account.width + 0.5 ? ' [their name cut]' : '' }` );
 	}
 	console.log( `  ${ who }\n    ${ row.join( '\n    ' ) }` );
 	await context.close();
-}
+} ) );
 
 await browser.close();
 console.log( failures ? `${ failures } failed` : 'All hold.' );

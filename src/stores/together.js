@@ -18,7 +18,8 @@ import { link as line } from '../together-link.js';
 // done (busy), nor while a song loads (player.waiting). Nothing here waits on a clock (tests/shell/product.test.js:
 // stores wait for state, never for a clock).
 
-function base() {
+/** Where the relay is: who is listening is asked of it too (stores/here.js). */
+export function relayBase() {
 	try {
 		return window.localStorage.getItem( 'rabbithole-together-base' ) || '/together';
 	} catch ( e ) {
@@ -96,7 +97,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 	// Not heard by the relay (it's down, or restarting): the saying is still the newest here, and is said again when
 	// the line comes back (listen).
 	function post( s ) {
-		fetch( base() + '/' + room.value, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify( s ) } )
+		fetch( relayBase() + '/' + room.value, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify( s ) } )
 			.then( ( r ) => {
 				if ( ! r.ok ) {
 					console.warn( 'The shared rabbithole did not hear that:', r.status );
@@ -202,7 +203,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		if ( stream ) {
 			stream.close();
 		}
-		stream = line( base() + '/' + room.value + '/events', {
+		stream = line( relayBase() + '/' + room.value + '/events', {
 			onOpen: () => {
 				linked.value = true;
 				if ( heard.value ) {

@@ -12,6 +12,13 @@ newest is the one with the higher `seq`, a tie going to the higher `by`: every l
 they come to the same rabbithole whatever order the posts arrive in. Nothing is kept on disk; a room nobody has
 posted to or listened in for a day is forgotten.
 
+And who is listening at all, shared rabbithole or not (Justin, #connectome, 29 Dec 2026, 01:12Z: "I'd like for
+rabbithole to be a little more multiplayer-by-default. For example, if others are listening, I'd like to see what
+they're listening to. And I'd like to show how many total people are listening."). Each player with a song on says
+which to /together/here, again every so often while it plays, and is answered with how many are listening and what is
+on, by song (class Here). It is asked and answered, not a stream: a stream holds a thread, and every page open would
+have had one. A listener is a random name the answer never gives out; nobody's own name is asked for or kept.
+
 Python's standard library only. python3 together.py [port] [host]
 """
 import json
@@ -27,6 +34,14 @@ MOST_ROOMS = 2000
 MOST_EARS = 64                 # listeners in one room
 IDLE = 24 * 3600               # a room forgotten after a day of nothing
 BEAT = 20                      # a comment down every stream this often, so no proxy shuts a quiet one
+
+HERE = re.compile(r'^/together/here/?$')     # four letters: no room's name, which has six at least
+WHO = re.compile(r'^[a-z0-9]{6,40}$')
+STAYS = 75                     # a listener is here this long after saying so: three of the player's beats, and some
+MOST_HERE = 5000
+MOST_FROM_ONE = 60             # listeners at one address: a house, or a room full of people on one wifi
+MOST_SAID = 40                 # songs in an answer; the count is of everybody
+MOST_SAYING = 2048
 
 
 def newer(a, b):
@@ -66,6 +81,52 @@ class Rooms:
         return True
 
 
+def words(value, most):
+    """A string fit to pass on: printable, and no longer than most; None for anything else."""
+    return value if isinstance(value, str) and 0 < len(value) <= most and value.isprintable() else None
+
+
+class Here:
+    """Who is listening, and to what: kept in memory for as long as each goes on saying so, and nowhere else."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.on = {}               # who -> {'cid', 'song', 'from': address, 'since': time, 'seen': time}
+
+    def hear(self, who, cid, song, address, now=None):
+        """A listener says what is on; cid None: nothing, they have stopped. False where there is no room for them."""
+        now = time.time() if now is None else now
+        with self.lock:
+            self.forget(now)
+            was = self.on.get(who)
+            if cid is None:
+                self.on.pop(who, None)
+                return True
+            if was is None and (len(self.on) >= MOST_HERE
+                                or sum(1 for x in self.on.values() if x['from'] == address) >= MOST_FROM_ONE):
+                return False
+            since = was['since'] if was and was['cid'] == cid else now
+            self.on[who] = {'cid': cid, 'song': song, 'from': address, 'since': since, 'seen': now}
+            return True
+
+    def forget(self, now):
+        for who in [w for w, x in self.on.items() if now - x['seen'] > STAYS]:
+            del self.on[who]
+
+    def tell(self, now=None):
+        """How many are listening, and what is on: the song most are on first, then the one that came on last."""
+        now = time.time() if now is None else now
+        with self.lock:
+            self.forget(now)
+            songs = {}
+            for x in self.on.values():
+                row = songs.setdefault(x['cid'], {'cid': x['cid'], 'song': x['song'], 'n': 0, 'since': 0})
+                row['n'] += 1
+                row['since'] = max(row['since'], x['since'])
+            rows = sorted(songs.values(), key=lambda r: (-r['n'], -r['since'], r['cid']))[:MOST_SAID]
+            return {'listening': len(self.on), 'now': [{k: r[k] for k in ('cid', 'song', 'n')} for r in rows]}
+
+
 class Ear(list):
     def __init__(self):
         super().__init__()
@@ -73,6 +134,7 @@ class Ear(list):
 
 
 ROOMS = Rooms()
+LISTENERS = Here()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -95,12 +157,42 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def say_here(self):
+        body = json.dumps(LISTENERS.tell(), separators=(',', ':')).encode()
+        self.send_response(200)
+        self.cors()
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def hear_here(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        if n <= 0 or n > MOST_SAYING:
+            return self.plain(413, 'too big')
+        try:
+            said = json.loads(self.rfile.read(n))
+        except ValueError:
+            return self.plain(400, 'not JSON')
+        who = said.get('by') if isinstance(said, dict) else None
+        cid = said.get('cid') if isinstance(said, dict) else None
+        if not isinstance(who, str) or not WHO.match(who) or (cid is not None and words(cid, 400) is None):
+            return self.plain(400, 'a listener has a by, and a cid or none')
+        # Caddy writes the address it was asked from, and drops any the asker wrote; the last is Caddy's in any case.
+        address = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
+        if not LISTENERS.hear(who, cid, words(said.get('song'), 300), address):
+            return self.plain(503, 'too many listeners')
+        self.say_here()
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.cors()
         self.end_headers()
 
     def do_POST(self):
+        if HERE.match(self.path):
+            return self.hear_here()
         m = ROOM.match(self.path)
         if not m or m.group(2):
             return self.plain(404, 'no such room')
@@ -118,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
         self.plain(204)
 
     def do_GET(self):
+        if HERE.match(self.path):
+            return self.say_here()
         m = ROOM.match(self.path)
         if not m or not m.group(2):
             return self.plain(404, 'no such room')

@@ -1,0 +1,123 @@
+/**
+ * Who is listening, and to what: what the relay's answer (server/together.py, Here) is read as.
+ *
+ * Justin, #connectome, 29 Dec 2026, 01:12Z: "I'd like for rabbithole to be a little more multiplayer-by-default. For
+ * example, if others are listening, I'd like to see what they're listening to. And I'd like to show how many total
+ * people are listening."
+ *
+ * The relay passes on what anybody says to it, so nothing it says is shown as it was said. A song is named here only
+ * from our own files: a cut by the graph's songcast or the wiki's charted list, a song of a tape by the songs' index,
+ * where the tape has a song by the name that was said; else by its show. What none of them know is counted and not
+ * named. The rules here are pure; stores/here.js does them, and here-line.js keeps the line.
+ */
+import { archiveParts, isArchiveTrack, nightOf, titleKey } from './wiki/archive.js';
+
+const ROWS = 40;
+
+/** The relay's answer, or null where it isn't one: {listening, now: [{cid, song, n}]}. */
+export function hereSaid( answer ) {
+	const count = ( n ) => Number.isInteger( n ) && n >= 0;
+	if ( ! answer || ! count( answer.listening ) || ! Array.isArray( answer.now ) ) {
+		return null;
+	}
+	const now = answer.now.filter( ( r ) => r && typeof r.cid === 'string' && r.cid && count( r.n ) && r.n > 0 )
+		.map( ( r ) => ( { cid: r.cid, song: typeof r.song === 'string' ? r.song : null, n: r.n } ) );
+	return { listening: answer.listening, now: now.slice( 0, ROWS ) };
+}
+
+const joined = ( parts ) => parts.filter( Boolean ).join( ' · ' );
+
+/** A song of a tape by the tape's own list of songs, as the taper wrote it; null where the tape has none by that name. */
+function songOn( tape, said ) {
+	const key = titleKey( said );
+	return ( key && ( ( tape && tape[ 2 ] ) || [] ).find( ( t ) => titleKey( t ) === key ) ) || null;
+}
+
+/**
+ * A song somebody is on, by our own files: {title, line, graph}, `graph` its bacon graph's address or null where it
+ * has none. Null where none of them know it.
+ *
+ * @param {{cid: string, song: ?string}} row The relay's.
+ * @param {Object} files
+ * @param {?Object} files.graph graph.json.
+ * @param {?Object} files.index songs-index.json.
+ * @param {Array<{cid: string, title: string, album: ?string}>} [files.charted] The wiki's (stores/song.js).
+ */
+export function named( { cid, song }, { graph = null, index = null, charted = [] } = {} ) {
+	const music = ( graph && graph.music ) || [];
+	const at = ( id ) => music.findIndex( ( m ) => m && m[ 0 ] === id );
+	const m = ( id ) => '?' + new URLSearchParams( { m: id } );
+	const where = ( row ) => ( Array.isArray( row[ 9 ] ) ? row[ 9 ].slice( 1 ) : [] ).filter( Boolean ).join( ', ' );
+
+	if ( isArchiveTrack( cid ) ) {
+		const { item } = archiveParts( cid );
+		const side = music[ at( '78:' + item ) ];
+		if ( side ) {
+			return { title: side[ 4 ], line: joined( [ side[ 2 ], side[ 3 ] ] ), graph: m( side[ 0 ] ) };
+		}
+		const tape = ( ( index && index.tapes ) || [] ).find( ( t ) => t && t[ 0 ] === item ) || null;
+		const [ , , , artist, date, venue, city ] = tape || [];
+		const night = music[ nightOf( graph, item, { artist, date } )[ 0 ] ] || null;
+		if ( ! tape && ! night ) {
+			return null;
+		}
+		const by = night ? night[ 2 ] : artist;
+		const day = night ? night[ 3 ] : date;
+		const place = night ? where( night ) : [ venue, city ].filter( Boolean ).join( ', ' );
+		const title = songOn( tape, song );
+		const show = night ? night[ 4 ] : [ by, venue && 'Live at ' + venue, day && 'on ' + day ].filter( Boolean ).join( ' ' );
+		return { title: title || show || item, line: title ? joined( [ by, day, place ] ) : 'a song of this show', graph: night ? m( night[ 0 ] ) : null };
+	}
+	const cut = graph && graph.songcast && Object.hasOwn( graph.songcast, cid ) ? graph.songcast[ cid ] : null;
+	if ( cut ) {
+		const on = music[ ( cut.on || [] )[ 0 ] ] || [];
+		return { title: cut.song, line: joined( [ on[ 2 ], on[ 4 ] ] ), graph: '?' + new URLSearchParams( { cut: cid } ) };
+	}
+	const video = music[ at( 'video:' + cid ) ];
+	if ( video ) {
+		return { title: video[ 4 ], line: joined( [ video[ 2 ], where( video ) ] ), graph: m( video[ 0 ] ) };
+	}
+	const known = ( charted || [] ).find( ( t ) => t && t.cid === cid );
+	return known ? { title: known.title, line: known.album || '', graph: null } : null;
+}
+
+/**
+ * What the panel lists: others' songs in the relay's order, then the one only you are on; and how many are on songs
+ * our files don't know.
+ *
+ * @param {?{listening: number, now: Array}} said hereSaid's.
+ * @param {?string} mine The song this listener is on, where they are counted.
+ * @param {Object} files named's.
+ * @return {{rows: Array<{cid, title, line, graph, n: number, who: string, you: boolean}>, more: number}}
+ */
+export function onNow( said, mine, files ) {
+	if ( ! said ) {
+		return { rows: [], more: 0 };
+	}
+	const rows = said.now.map( ( r ) => {
+		const what = named( r, files );
+		const you = r.cid === mine;
+		return what && { ...what, cid: r.cid, n: r.n, you, who: whoIs( r.n, you ) };
+	} ).filter( Boolean );
+	const alone = ( r ) => ( r.you && r.n === 1 ? 1 : 0 );
+	rows.sort( ( a, b ) => alone( a ) - alone( b ) );
+	return { rows, more: Math.max( 0, said.listening - rows.reduce( ( sum, r ) => sum + r.n, 0 ) ) };
+}
+
+export const people = ( n ) => n + ( n === 1 ? ' person' : ' people' );
+
+/** Who is on a song: "you", "you + 2", "1 person", "3 people". Pure. */
+export function whoIs( n, you = false ) {
+	return you ? ( n > 1 ? 'you + ' + ( n - 1 ) : 'you' ) : people( n );
+}
+
+/** How many are listening, in words, over the list. Pure. */
+export function headline( listening, counted ) {
+	if ( ! listening ) {
+		return 'Nobody is listening just now';
+	}
+	if ( counted && listening === 1 ) {
+		return 'Just you listening, right now';
+	}
+	return people( listening ) + ' listening right now' + ( counted ? ', you among them' : '' );
+}
