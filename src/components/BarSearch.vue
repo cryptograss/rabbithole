@@ -30,6 +30,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settleArchive } from '../wiki/archive.js';
+import { choicesSay } from '../wiki/choices.js';
 import { searchFiles, seek } from '../wiki/search.js';
 import { playInstead, playWay, queueTrail, trailToTrack } from '../wiki/queue.js';
 import { useLayoutStore } from '../stores/layout.js';
@@ -52,6 +53,8 @@ const NOTHING = { rows: [], total: 0, closest: false, read: [] };
 const found = computed( () => ( data.value ? seek( typed.value, data.value ) : NOTHING ) );
 const results = computed( () => found.value.rows );
 const more = computed( () => found.value.total - results.value.length );
+/** What instead and chase do, in the same words as the question's (wiki/choices.js). */
+const says = computed( () => choicesSay( songs.current && songs.current.title ) );
 const playing = computed( () => !! songs.current );
 
 async function load() {
@@ -213,10 +216,10 @@ const readAs = computed( () => found.value.read.map( ( [ typedWord, known ] ) =>
 					<template v-if="r.kind === 'song'">
 						<button type="button" class="rh-search-act play" title="Play it now" @click="play( r, keyOf( r, i ) )">▶ Play</button>
 						<button v-if="playing" type="button" class="rh-search-act"
-							:title="'Now, in the place of ' + songs.current.title + ', which this rabbithole leaves out and won\'t pick again'"
+							:title="says.instead"
 							@click="instead( r, keyOf( r, i ) )">Instead</button>
 						<button v-if="playing" type="button" class="rh-search-act"
-							title="Chase to here: a rabbithole from what is playing to this song, by the pickers between"
+							:title="says.chase"
 							@click="chase( r, keyOf( r, i ) )">Chase to here</button>
 					</template>
 					<template v-else>

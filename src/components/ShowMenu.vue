@@ -20,6 +20,7 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
+import ChoiceHelp from './ChoiceHelp.vue';
 import WhereNext from './WhereNext.vue';
 import { useShowMenuStore } from '../stores/showmenu.js';
 import { usePlayerStore } from '../stores/player.js';
@@ -27,6 +28,7 @@ import { usePickerStore } from '../stores/picker.js';
 import { useWalkStore } from '../stores/walk.js';
 import { playInstead, playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
 import { archiveParts, titleKey } from '../wiki/archive.js';
+import { choicesSay } from '../wiki/choices.js';
 
 const shows = useShowMenuStore();
 const player = usePlayerStore();
@@ -62,6 +64,11 @@ const here = computed( () => {
 	const at = m.songs.findIndex( ( t ) => t.cid === s._trackCid );
 	return at >= 0 || m.record ? at : m.songs.findIndex( ( t ) => titleKey( t.title ) === titleKey( s.title || '' ) );
 } );
+
+/** What each answer does, for the words over its button and the legend (wiki/choices.js). */
+const says = computed( () => choicesSay( player.song && player.song.title, last.value ) );
+/** The answers some row here offers: on the show already there is no chase. */
+const offered = computed( () => ( onShow.value ? [ 'now', 'next', 'instead' ] : [ 'now', 'next', 'instead', 'chase' ] ) );
 
 const count = ( n ) => n + ( n === 1 ? ' song' : ' songs' );
 
@@ -160,6 +167,7 @@ onBeforeUnmount( () => window.removeEventListener( 'keydown', onKey ) );
 		<div class="listen-choice show-menu" role="dialog" aria-modal="true" :aria-label="'This ' + kind + ': ' + ( shows.menu.title || 'a ' + kind )">
 			<p class="listen-choice-says" v-if="on"><strong>{{ player.song.title }}</strong> is {{ player.playing ? 'playing' : 'paused' }}.</p>
 			<p class="listen-choice-asks show-menu-title">{{ shows.menu.title || 'This ' + kind }}</p>
+			<ChoiceHelp v-if="on && ! shows.menu.loading && rows.length" :title="player.song.title" :last="last" :which="offered" rabbit />
 			<WhereNext v-if="on && ! shows.menu.loading && rows.length" v-model="last" />
 			<p v-if="shows.menu.loading" class="listen-choice-said">Listing the show…</p>
 			<p v-else-if="shows.menu.failed || ! rows.length" class="listen-choice-said">archive.org won't list this show's songs.</p>
@@ -171,14 +179,13 @@ onBeforeUnmount( () => window.removeEventListener( 'keydown', onKey ) );
 					</span>
 					<span class="show-menu-acts">
 						<template v-if="on">
-							<button type="button" :disabled="!!busy" :title="row.rest ? 'Skip to the next song ' + ( kind === 'record' ? 'on it' : 'of the night' ) + ', and the rest after it' : 'Play it now'" @click="playNow( row )">now</button>
-							<button type="button" :disabled="!!busy" :title="row.rest ? 'Keep playing this ' + kind + ' to its end, after this song' : 'Play it next, after this song'" @click="playNext( row )">next</button>
-							<button v-if="canStand( row )" type="button" :disabled="!!busy"
-								:title="'Now, in the place of ' + player.song.title + ', which this rabbithole leaves out and won\'t pick again'" @click="instead( row )">instead</button>
+							<button type="button" :disabled="!!busy" :title="row.rest ? 'Skip to the next song ' + ( kind === 'record' ? 'on it' : 'of the night' ) + ', and the rest after it' : says.now" @click="playNow( row )">now</button>
+							<button type="button" :disabled="!!busy" :title="row.rest ? 'Keep playing this ' + kind + ' to its end, after this song' : says.next" @click="playNext( row )">next</button>
+							<button v-if="canStand( row )" type="button" :disabled="!!busy" :title="says.instead" @click="instead( row )">instead</button>
 							<!-- Chase is the rabbit's: a white button, the rabbit in outline in it (Justin, #connectome,
 							     18 Dec 2026, 23:39Z). The outline is the automatic rabbit's own (App.vue's filters). -->
 							<button v-if="! onShow" type="button" class="show-menu-chase" :disabled="!!busy" aria-label="Chase to here"
-								title="Chase to here: find a rabbithole from here to there, through the people who played on both, and queue every song on the way"
+								:title="says.chase"
 								@click="chaseHere( row )"><span class="show-menu-rabbit" aria-hidden="true">🐇</span></button>
 						</template>
 						<button v-else type="button" :disabled="!!busy" title="Play it" aria-label="Play it" @click="playNow( row )">▶</button>

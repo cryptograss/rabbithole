@@ -22,7 +22,9 @@ import { useListenStore } from '../stores/listen.js';
 import { usePickerStore } from '../stores/picker.js';
 import { useSongStore } from '../stores/song.js';
 import { useWalkStore } from '../stores/walk.js';
+import ChoiceHelp from './ChoiceHelp.vue';
 import WhereNext from './WhereNext.vue';
+import { choicesSay } from '../wiki/choices.js';
 import { playInstead, playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
 
 const listen = useListenStore();
@@ -38,6 +40,8 @@ watch( () => !! listen.asking, () => {
 const playing = computed( () => ( songs.current && songs.current.title ) || 'what is playing' );
 const wanted = computed( () => ( listen.asking && listen.asking.song ) || 'that track' );
 // A show or a record asked for whole by its first song: what follows it, whichever answer (queue.js playWay).
+/** What each answer does, for the words over its button and the legend (wiki/choices.js). */
+const says = computed( () => choicesSay( songs.current && songs.current.title, last.value ) );
 const after = computed( () => ( listen.asking && listen.asking.about ) || '' );
 
 /*
@@ -104,14 +108,12 @@ async function chaseHere() {
 				<strong>{{ playing }}</strong> is playing.
 			</p>
 			<p class="listen-choice-asks">What about <strong>{{ wanted }}</strong><template v-if="after">, {{ after }}</template>?</p>
+			<ChoiceHelp :title="songs.current && songs.current.title" :last="last" />
 			<div class="listen-choice-buttons">
-				<button type="button" :disabled="!!busy" @click="playNow()">Play now</button>
-				<button type="button" :disabled="!!busy" @click="playNext()">Play next</button>
-				<button type="button" :disabled="!!busy" :title="'Now, in the place of ' + playing + ', which this rabbithole leaves out and won\'t pick again'"
-					@click="instead()">Play instead</button>
-				<button type="button" :disabled="!!busy"
-					title="Find a rabbithole from here to there, through the people who played on both, and queue every song on the way"
-					@click="chaseHere()">Chase to here</button>
+				<button type="button" :disabled="!!busy" :title="says.now" @click="playNow()">Play now</button>
+				<button type="button" :disabled="!!busy" :title="says.next" @click="playNext()">Play next</button>
+				<button type="button" :disabled="!!busy" :title="says.instead" @click="instead()">Play instead</button>
+				<button type="button" :disabled="!!busy" :title="says.chase" @click="chaseHere()">Chase to here</button>
 			</div>
 			<WhereNext v-model="last" />
 			<p v-if="listen.said" class="listen-choice-said">{{ listen.said }}</p>

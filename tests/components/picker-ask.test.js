@@ -26,6 +26,7 @@ vi.mock( '../../src/wiki/queue.js', () => ( {
 
 import { useListenStore } from '../../src/stores/listen.js';
 import { usePlayerStore } from '../../src/stores/player.js';
+import { choicesSay } from '../../src/wiki/choices.js';
 import ListenChoice from '../../src/components/ListenChoice.vue';
 
 const TAPE = 'archive.org/SGP2025-03-09/05.flac';
@@ -79,7 +80,7 @@ describe( 'a picker\'s play button, asked about by the song of theirs a chase re
 	// Justin, #connectome, 30 Dec 2026, 16:24Z
 	it( '"Play instead" is the chase of them, in the place of the song on now', async () => {
 		const w = await asked();
-		expect( w.findAll( '.listen-choice-buttons button' )[ 2 ].attributes( 'title' ) ).toBe( 'Now, in the place of August, which this rabbithole leaves out and won\'t pick again' );
+		expect( w.findAll( '.listen-choice-buttons button' )[ 2 ].attributes( 'title' ) ).toBe( choicesSay( 'August' ).instead );
 		await w.findAll( '.listen-choice-buttons button' )[ 2 ].trigger( 'click' );
 		await flushPromises();
 		expect( playInstead.mock.calls ).toEqual( [ [ TAPE, { rest: [], restWhy: 'record', rabbit: { name: 'Max Flansburg', pick: PICK } } ] ] );
