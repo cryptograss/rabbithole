@@ -53,6 +53,9 @@ function said( m ) {
 		// The reader sent the rabbit to somebody who is not on this song (Justin, #connectome, 7 Dec 2026, 22:01Z:
 		// "If ... there's no playable connection to that picker, then just warp to them and note that on the
 		// rabbithole"): what follows, and how it connects, or that nothing does.
+		if ( m.hops > 1 ) {
+			return `${ m.to } is ${ m.hops } songs away. Next is ${ songName( m.song ) }, by way of ${ m.with }.`;
+		}
 		return m.warp
 			? `Nothing playable connects this song to ${ m.to }: the rabbit warps to them next, for ${ songName( m.song ) }.`
 			: `The rabbit is on ${ m.to }. Next is ${ songName( m.song ) }, which ${ m.with } is on too.`;

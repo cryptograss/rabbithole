@@ -108,7 +108,7 @@ async function playRecord() {
 		return;
 	}
 	await play( first );
-	await queueBehind( rest );
+	await queueBehind( rest, 'record', { after: first } );
 }
 
 /* A record's face, and a song's record. */

@@ -195,7 +195,13 @@
 		background: #3c6749;
 		color: #fff;
 	}
-	.listen-choice-said { color: var(--night-soft); }
+	.listen-choice-said,
+	.where-next { color: var(--night-soft); }
+	.where-next button {
+		background: var(--night-paper);
+		color: var(--night-green-pale);
+	}
+	.where-next button[aria-pressed="true"] { background: #35523c; color: #fff; }
 	.show-menu-rows { border-top-color: var(--night-line); }
 	.show-menu-rows li { border-bottom-color: var(--night-line); }
 	.show-menu-rows li.whole { background: var(--night-wash); }

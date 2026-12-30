@@ -20,6 +20,7 @@ const queueBehind = vi.fn( async () => {} );
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	trailToTrack: ( ...args ) => trailToTrack( ...args ), playTrackInDock: ( ...args ) => playTrackInDock( ...args ),
 	queueTrack: ( ...args ) => queueTrack( ...args ), queueBehind: ( ...args ) => queueBehind( ...args ),
+	linedUp: () => globalThis.__lined || [],
 } ) );
 
 import { useListenStore } from '../../src/stores/listen.js';
@@ -90,7 +91,7 @@ describe( 'a picker\'s play button, asked about by the song of theirs a chase re
 		await flushPromises();
 		await w.findAll( '.listen-choice-buttons button' )[ 1 ].trigger( 'click' );
 		await flushPromises();
-		expect( queueTrack ).toHaveBeenCalledWith( 'QmPaint' );
+		expect( queueTrack ).toHaveBeenCalledWith( 'QmPaint', null, { last: false } );
 		expect( chase ).not.toHaveBeenCalled();
 		w.unmount();
 	} );

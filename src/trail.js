@@ -151,6 +151,10 @@ export function reach( graph ) {
  *   at 4, and a tie goes to the shorter route -- which is the hub, which is
  *   the answer this whole weighting exists to avoid.
  * @param {number} [options.maxHops] Give up past this many hops.
+ * @param {boolean} [options.shortest] The fewest hops first, and only among those the
+ *   weighting above, a hop into a studio song (a Song page) before one into a tape. What a chase goes by:
+ *   Justin, #connectome, 30 Dec 2026, 05:03Z, "chase (after this song, play the shortest path from this song
+ *   to the one I've select[ed])", and 05:12Z, "the shortest/highest-priority path".
  * @return {?Array<{from: string, via: string, instrument: string, to: string}>}
  *   The hops in order, or null when there is no route.
  */
@@ -161,6 +165,9 @@ export function findTrail( graph, from, to, options = {} ) {
 	const avoidSongs = new Set( options.avoidSongs || [] );
 	const hubPenalty = options.hubPenalty === undefined ? 2 : options.hubPenalty;
 	const maxHops = options.maxHops || 6;
+	// So much for a hop that no saving on whom it goes through buys another; and so much more for a tape.
+	const perHop = options.shortest ? 1e7 : 1;
+	const perTape = options.shortest ? 1e4 : 0;
 
 	if ( !band[ from ] || !band[ to ] ) {
 		return null;
@@ -204,12 +211,13 @@ export function findTrail( graph, from, to, options = {} ) {
 				continue;
 			}
 
-			const cost = current.cost + 1 + hubPenalty * ( ( plays[ person ] || [] ).length - 1 );
+			const through = current.cost + perHop + hubPenalty * ( ( plays[ person ] || [] ).length - 1 );
 
 			for ( const nextSong of plays[ person ] || [] ) {
 				if ( nextSong === current.song || ( nextSong !== to && avoidSongs.has( nextSong ) ) ) {
 					continue;
 				}
+				const cost = through + ( nextSong !== to && ! nextSong.startsWith( 'Song:' ) ? perTape : 0 );
 				if ( best[ nextSong ] !== undefined && best[ nextSong ] <= cost ) {
 					continue;
 				}

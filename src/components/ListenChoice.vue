@@ -12,18 +12,24 @@
  * the way queued. It can take a moment and it can come back empty-handed,
  * so the dialogue stays up and says what happened.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { useListenStore } from '../stores/listen.js';
 import { usePickerStore } from '../stores/picker.js';
 import { useSongStore } from '../stores/song.js';
 import { useWalkStore } from '../stores/walk.js';
+import WhereNext from './WhereNext.vue';
 import { playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
 
 const listen = useListenStore();
 const songs = useSongStore();
 
 const busy = ref( '' );
+/** Next and chase go after everything lined up, not after this song (WhereNext.vue). Asked anew for each question. */
+const last = ref( false );
+watch( () => !! listen.asking, () => {
+	last.value = false;
+} );
 
 const playing = computed( () => ( songs.current && songs.current.title ) || 'what is playing' );
 const wanted = computed( () => ( listen.asking && listen.asking.song ) || 'that track' );
@@ -49,17 +55,17 @@ async function playNow() {
 	}
 	await playTrackInDock( cid );
 	// A record asked for whole: the rest of it follows, whichever answer.
-	await queueBehind( rest, restWhy );
+	await queueBehind( rest, restWhy, { after: cid } );
 }
 
 async function playNext() {
 	const { cid, rest, restWhy, rabbit } = listen.asking;
 	busy.value = 'next';
-	if ( rabbit ) {
+	if ( rabbit && ! last.value ) {
 		await usePickerStore().chase( rabbit.name, null, { pick: rabbit.pick } );
 	} else {
-		await queueTrack( cid );
-		await queueBehind( rest, restWhy );
+		await queueTrack( cid, null, { last: last.value } );
+		await queueBehind( rest, restWhy, last.value ? {} : { after: cid } );
 	}
 	busy.value = '';
 	listen.close();
@@ -70,9 +76,9 @@ async function chaseHere() {
 	busy.value = 'chase';
 	const found = await trailToTrack( cid, ( message ) => {
 		listen.said = message;
-	} );
+	}, { last: last.value } );
 	if ( found ) {
-		await queueBehind( rest, restWhy );
+		await queueBehind( rest, restWhy, last.value ? {} : { after: found.end } );
 	}
 	busy.value = '';
 	if ( found ) {
@@ -95,6 +101,7 @@ async function chaseHere() {
 					title="Find a rabbithole from here to there, through the people who played on both, and queue every song on the way"
 					@click="chaseHere()">Chase to here</button>
 			</div>
+			<WhereNext v-model="last" />
 			<p v-if="listen.said" class="listen-choice-said">{{ listen.said }}</p>
 			<button class="listen-choice-close" type="button" title="Leave it alone" @click="listen.close()">×</button>
 		</div>

@@ -184,3 +184,17 @@ describe( 'a cut left off Rabbithole', () => {
 		expect( saysOmit( {} ) ).toBe( false );
 	} );
 } );
+
+// Justin, #connectome, 30 Dec 2026, 05:03Z: a chase is "the shortest path from this song to the one I've select[ed]"
+describe( 'the shortest trail', () => {
+	it( 'takes one hop through somebody on everything over two through people on little', () => {
+		expect( findTrail( graph, 'Song:A', 'Song:D' ).map( ( h ) => h.via ) ).toEqual( [ 'Grier', 'Walker' ] );
+		expect( findTrail( graph, 'Song:A', 'Song:D', { shortest: true } ).map( ( h ) => h.via ) ).toEqual( [ 'Hub' ] );
+	} );
+	it( 'among those as short, goes by the one on fewer songs, and by a studio song before a tape', () => {
+		const g = widened( buildGraph( Object.fromEntries( [ subobject( 'Song:A', 'Ann', 'fiddle' ), subobject( 'Song:M', 'Ann', 'fiddle' ),
+			subobject( 'Song:M', 'Zed', 'bass' ), subobject( 'Song:Z', 'Zed', 'bass' ) ] ) ), { 'archive.org/t': { Ann: [], Zed: [] } } );
+		expect( findTrail( g, 'Song:A', 'Song:Z', { shortest: true } ).map( ( h ) => h.to ) ).toEqual( [ 'Song:M', 'Song:Z' ] );
+		expect( findTrail( g, 'Song:A', 'Song:Z', { shortest: true, avoidSongs: [ 'Song:M' ] } ).map( ( h ) => h.to ) ).toEqual( [ 'archive.org/t', 'Song:Z' ] );
+	} );
+} );
