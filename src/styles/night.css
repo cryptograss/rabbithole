@@ -104,6 +104,12 @@
 		background-color: var(--night-warn);
 		color: var(--night-gold);
 	}
+	#rh-bar-new {
+		border-color: var(--night-gold);
+		background-color: var(--night-warn);
+		color: var(--night-gold);
+	}
+	#rh-bar-new:hover { background-color: var(--night-press); }
 	.mini-time { color: var(--night-soft); }
 	.mini-musician { color: var(--night-soft); }
 	/* The strip's lights are their own grounds by night as by day: white on the lead's green, dark on the featured

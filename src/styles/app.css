@@ -656,6 +656,11 @@ body.bottom-bar .rh-account { margin-left: 0; max-width: 100%; font-size: 10px; 
 
 .rh-bar-btn:hover { background: rgba(0,0,0,0.4); }
 
+/* A newer Rabbithole is out than this page is (fresh.js): pale on the bar, as "Log in" is, so it is seen; where the
+   beta badge stands, which says nothing on an old page anyway. A phone's has the arrow alone. */
+#rh-bar-new { gap: 4px; background: #fff3cd; border-color: #fff3cd; color: #2d5016; white-space: nowrap; }
+#rh-bar-new:hover { background: #fff; }
+
 .rh-bar-btn:focus-visible,
 .rh-home:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 
@@ -2046,7 +2051,8 @@ body.bottom-bar:has(.parts-chart.two-rows) {
     }
 
     /* and the badge after the Oracle's name goes: the name itself is cut short here. */
-    .rabbithole-header .rh-brand .alpha {
+    .rabbithole-header .rh-brand .alpha,
+    .rh-new-word {
         display: none;
     }
 
@@ -2075,6 +2081,10 @@ body.bottom-bar:has(.parts-chart.two-rows) {
         min-width: 22px;
         padding: 0 4px;
     }
+    /* no room for both: the graphs' questions are back with the new version */
+    #rh-bar-new ~ #rh-bar-faq {
+        display: none;
+    }
     .rh-account.signed-out {
         display: inline-flex;
         align-items: center;
@@ -2087,6 +2097,24 @@ body.bottom-bar:has(.parts-chart.two-rows) {
     }
     .rh-login-mark {
         display: block;
+    }
+}
+
+/* On the smallest phones the chef lay over half of Search once the headphones came (30 Dec 2026): the three ways home are
+   a little smaller there. */
+@media ( max-width: 380px ) {
+    .rh-homes {
+        gap: 2px;
+    }
+    .rh-home-dk,
+    .rh-home-oracle,
+    .rabbithole-header .rh-homes img {
+        width: 20px;
+        height: 20px;
+    }
+    .rh-chef {
+        width: 18px;
+        height: 18px;
     }
 }
 

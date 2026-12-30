@@ -86,6 +86,7 @@ import { useSignInStore } from '../stores/signin.js';
 import { useSongStore } from '../stores/song.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useDeliveriesStore } from '../stores/deliveries.js';
+import { useFreshStore } from '../stores/fresh.js';
 import { feedAddress, loginHref } from '../wiki/urls.js';
 import kevin from '../images/kevin-bacon.jpg';
 import chef from '../images/chef.png';
@@ -99,6 +100,7 @@ const signin = useSignInStore();
 const songs = useSongStore();
 const pane = usePaneStore();
 const deliveries = useDeliveriesStore();
+const fresh = useFreshStore();
 
 onMounted( () => account.refresh() );
 
@@ -186,7 +188,11 @@ function onWiki( e ) {
 			<a class="rh-oracle" href="/bacon/" title="The Oracle of Bluegrass Bacon: back to the start" @click="onOracle"><h1><span>The</span> <span>Oracle of</span> <span>Bluegrass</span> <span>Bacon</span></h1></a>
 			<!-- Justin, #connectome, 4 Dec 2026, 06:30Z: "Let's put a 'beta 2' badge after instances of 'The Oracle of
 			     Bluegrass Bacon'." Outside the link and its heading, so the name is what gives where the bar is short. -->
-			<span class="alpha">BETA 3</span>
+			<!-- A newer build out than this page is (fresh.js): the badge's place is the button that loads it. -->
+			<button v-if="fresh.stale" id="rh-bar-new" type="button" class="rh-bar-btn" :disabled="fresh.going"
+				title="A newer version of this is out. Load it: a song that is on stops, and your rabbithole is kept."
+				aria-label="Load the new version" @click="fresh.renew()"><span aria-hidden="true">↻</span><span class="rh-new-word">{{ fresh.going ? 'loading…' : 'new version' }}</span></button>
+			<span v-else class="alpha">BETA 3</span>
 			<!-- The graph's FAQ, while the graph is in front: just after the badge (Justin, 15 Dec 2026, 20:07Z). -->
 			<button v-if="graphFront" id="rh-bar-faq" type="button" class="rh-bar-btn" title="Bacon graphs: questions and answers"
 				@click="layout.askBar( 'faq' )">FAQ</button>
