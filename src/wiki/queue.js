@@ -160,6 +160,12 @@ export async function askOrPlay( cid, via = null, song = null, { menu = true } =
 		await listen.ask( cid, await calledOf( cid ), via );
 		return;
 	}
+	const player = usePlayerStore();
+	if ( player.song && player.song._trackCid === cid && linedUp().length ) {
+		player.model.seekToTime( 0 );                                // the song on now: from its top, what is lined up still behind it
+		player.model.play();
+		return;
+	}
 	if ( via ) {
 		useWalkStore().mark( cid, via );
 	}
@@ -170,10 +176,15 @@ export async function askOrPlay( cid, via = null, song = null, { menu = true } =
  * Whether playing this now would cut something off: a track is on, and it
  * is not this one. The one test every play button answers to, so that no
  * door plays over a song without asking.
+ *
+ * Paused, it would too, where a rabbithole is being made: with songs lined
+ * up by hand a play took all of them away, without a word (Justin,
+ * #connectome, 30 Dec 2026, 17:50Z: "thinking of _authoring_ a rabbithole,
+ * I need an easier / more obvious way to hop around and add steps").
  */
 export function interrupts( cid ) {
 	const player = usePlayerStore();
-	return !! player.playing && cid !== ( player.song && player.song._trackCid );
+	return ( !! player.playing || ( !! player.song && linedUp().length > 0 ) ) && cid !== ( player.song && player.song._trackCid );
 }
 
 /**
@@ -229,21 +240,23 @@ export async function queueBehind( cids, why = 'record', { after } = {} ) {
  * out of it, not to be handed out again (Justin, #connectome, 30 Dec 2026, 16:24Z: "There are times when I just don't
  * like (and don't want the rabbithole dug to) a song that gets chosen. I want to be able to "instead" a different song,
  * and not only have it play now, but also direct the rabbithole to this song instead, and not include the one that had
- * been selected at all"). "Play now" starts a rabbithole of its own, and empties the queue; this does neither.
+ * been selected at all"). It was a fourth answer beside "Play now", which emptied the queue and began a rabbithole of its
+ * own; it is what now does since 17:50Z the same day ("I don't need "now" - I really only ever want "instead". So let's
+ * just make the "now" button perform the "instead" function and get rid of "instead""). A rabbithole of one's own begins
+ * from the drawer, "start a new one".
  *
- * On the walk it is as a song asked for next while the one before was on, which says how the two join by who is on
- * them, not by the song sent away. What a person lined up stays, behind it. The rabbithole's own pick, reached from
+ * On the walk it is jumped to from the song before the one sent away, and how those two join is said by who is on them. What a person lined up stays, behind it. The rabbithole's own pick, reached from
  * the song sent away, stands aside, and another is chosen from this one as it comes on (stores/picker.js).
  *
  * @param {string} cid The recording.
  * @param {Object} [how]
- * @param {function(?Object): string} [how.why] What joins it to the hop before it (stores/walk.js before): next, or the
+ * @param {function(?Object): string} [how.why] What joins it to the hop before it (stores/walk.js before): now, or the
  *   show or the record both are of.
  * @param {string[]} [how.rest] What follows it, a show or a record asked for whole. @param {string} [how.restWhy] What joins them.
  * @param {?Object} [how.rabbit] The picker whose play button asked, { name, pick }: the chase of them, from this song.
  * @return {Promise<boolean>} Whether it plays; where it won't load, the song on now stays, and stays in the walk.
  */
-export async function playInstead( cid, { why = () => 'next', rest = [], restWhy = 'record', rabbit = null } = {} ) {
+export async function playInstead( cid, { why = () => 'now', rest = [], restWhy = 'record', rabbit = null } = {} ) {
 	const player = usePlayerStore(), songs = useSongStore(), walk = useWalkStore(), picker = usePickerStore();
 	const on = player.song;
 	let lined = true;
@@ -368,7 +381,7 @@ export async function playWay( plays, { why = null, menu = true, title = null } 
 			return { menu: title || 'record', queued: 0 };
 		}
 	}
-	if ( why && WHOLE_WHY.includes( why ) && usePlayerStore().playing ) {
+	if ( why && WHOLE_WHY.includes( why ) && ( usePlayerStore().playing || linedUp().length ) ) {
 		const all = await wholeOf( plays );
 		if ( all.length && interrupts( all[ 0 ].cid ) ) {
 			const [ head, ...rest ] = all;
@@ -526,14 +539,14 @@ export async function openTrack( cid ) {
 
 /**
  * What is lined up behind the song on now, by a person's asking: the rest of a show or a record, songs asked for next,
- * a trail. The rabbithole's own pick is none of it: that stands aside for whatever is asked for. While there is any,
- * a song can be asked for after all of it as well as after this one (components/WhereNext.vue).
+ * a trail. The rabbithole's own pick is none of it: that stands aside for whatever is asked for. A chase goes behind all
+ * of it, and while there is any can be sent straight after this song instead (components/WhereNext.vue).
  *
  * @return {string[]} The recordings, in the order they play.
  */
 export function linedUp() {
 	const ours = usePickerStore().ours, walk = useWalkStore();
-	return useSongStore().queuedCids.filter( ( cid ) => {
+	return ( useSongStore().queuedCids || [] ).filter( ( cid ) => {
 		const mark = walk.markOf( cid );
 		return cid !== ours && ! ( mark && typeof mark.step === 'number' );
 	} );
@@ -551,36 +564,26 @@ export function linedUp() {
  *
  * @param {string} cid The recording.
  * @param {?HTMLElement} [button] What was pressed, to say so on.
- * @param {Object} [how]
- * @param {boolean} [how.last] After everything lined up, instead: the same message, "after the currently
- *   rabithole is done, play this song".
  * @return {Promise<boolean>} Whether it is lined up; false where it would not load.
  */
-export async function queueTrack( cid, button, { last = false } = {} ) {
+export async function queueTrack( cid, button ) {
 	const songs = useSongStore();
-	if ( last && linedUp().includes( cid ) ) {
-		flashButton( button, 'already queued' );
-		return true;
-	}
 	flashButton( button, 'queuing…' );
 	usePickerStore().giveWay();
 	// Queued next is how it connects to what is playing (Justin, 15 Nov
 	// 2026): the walk says so, or the song would read as played cold and
 	// close the rabbithole.
-	useWalkStore().mark( cid, { why: last ? 'after' : 'next' } );
+	useWalkStore().mark( cid, { why: 'next' } );
 	try {
-		await songs.queueCid( cid, last ? {} : { after: null } );
+		await songs.queueCid( cid, { after: null } );
 	} catch ( err ) {
 		console.warn( 'Could not queue', cid, err );
 		useWalkStore().forget( cid );
 		flashButton( button, 'could not load that track' );
 		return false;
 	}
-	if ( ! last ) {
-		fromHere( songs.queuedCids[ 1 ] );
-	}
-	const waiting = songs.queuedCids.length;
-	flashButton( button, ! last || waiting === 1 ? 'queued — plays next' : 'queued — ' + waiting + ' waiting' );
+	fromHere( songs.queuedCids[ 1 ] );
+	flashButton( button, 'queued — plays next' );
 	return true;
 }
 
@@ -688,12 +691,16 @@ async function stopOf( key, skip ) {
  * @param {Object} [how]
  * @param {?Object} [how.place] The target's band, where it is no Song page: { name: [instruments] }.
  * @param {?string} [how.name] What the target is called, where it is no Song page.
- * @param {boolean} [how.last] From the last song lined up, and behind it, not from the song on now (Justin,
- *   #connectome, 30 Dec 2026, 05:03Z: "after the currently rabithole is done, chase to this song").
- * @return {?{hops: number, queued: number, end: ?string}} Null when there was no trail. `end`: the last recording of
- *   it, for what follows to go after.
+ * @param {?string} [how.cut] The recording that was pressed, where it was one: its page may play another.
+ * @param {boolean} [how.last] On the end of the rabbithole: from the last song lined up, and behind it, which is how a
+ *   chase goes unless it is told otherwise (Justin, #connectome, 30 Dec 2026, 17:50Z: ""chase" puts the song (and
+ *   whatever songs are needed to chase to it) right after the current playing song, rather than at the end of the
+ *   rabbithole. I think that by default, it needs to go at the end"). False: straight after the song on now.
+ * @return {?{hops: number, queued: number, end: ?string, warp: ?boolean}} Null when nothing was lined up. `end`: the last
+ *   recording of it, for what follows to go after. `warp`: nothing playable joins the two, and the song goes there all the
+ *   same, the walk saying so, as the rabbit's do (stores/picker.js sentVia): a step asked for is a step made.
  */
-export async function queueTrail( target, say = () => {}, { place = null, name = null, last = false } = {} ) {
+export async function queueTrail( target, say = () => {}, { place = null, name = null, last = true, cut = null } = {} ) {
 	const songs = useSongStore();
 	const pane = usePaneStore();
 
@@ -705,14 +712,27 @@ export async function queueTrail( target, say = () => {}, { place = null, name =
 	say( 'looking…' );
 	const waiting = last ? linedUp().at( -1 ) : null;
 	const from = ( waiting && usePlayerStore().upNext.find( ( s ) => s._trackCid === waiting ) ) || songs.current;
-	const [ performers, bacon, here ] = await whereFrom( from );
-	if ( ! here ) {
-		say( from === songs.current ? 'nobody known on this song to start from' : 'nobody known on the last song lined up to start from' );
+	const cid = ! target ? null : cut ? cut : target.startsWith( 'Song:' ) ? await songCid( target ).catch( () => null ) : target;
+	if ( cid && last && linedUp().includes( cid ) ) {
+		say( cid === waiting ? 'it is the last song lined up already' : 'it is lined up already' );
 		return null;
 	}
-	if ( ! target || here.key === target ) {
+	const [ performers, bacon, here ] = await whereFrom( from );
+	const known = ( performers.band || {} )[ target ];
+	if ( cid && target !== cid && ( ! known || ( cut && cut !== await songCid( target ).catch( () => null ) ) ) ) {
+		// Its Song page says nothing of who is on it (Song:Reuben's Train, a traditional), or is of another recording of it
+		// than the one asked for (Barlow's Jig is on Vowel Sounds and on 4masks): who is on the recording itself.
+		const track = await wiki.loadTrack( cid ).catch( () => null ), band = bandOf( track && track.ensemble );
+		place = Object.keys( band ).length ? band : known || {};
+		name = name || ( track && track.title ) || target.replace( /^Song:/, '' );
+		target = cid;
+	}
+	if ( ! target || ( here && here.key === target ) ) {
 		say( 'you are already here' );
 		return null;
+	}
+	if ( ! here ) {
+		return warpTo( cid, say, last );
 	}
 	// The tapes a rabbithole may pass through; not the one it starts on or the one it ends on, by another song of it.
 	const tapes = greenNodes( bacon );
@@ -722,10 +742,12 @@ export async function queueTrail( target, say = () => {}, { place = null, name =
 		}
 	}
 	const graph = widened( performers, { ...tapes, ...here.places, ...( place ? { [ target ]: place } : {} ) } );
-	const hops = await readyTrail( graph, here.key, target, async ( key ) => isArchiveTrack( key ) || songs.isReady( await songCid( key ) ) );
+	// A song lined up already can't be lined up again between two others, so the way goes round it, where there is one.
+	const round = ( on ) => readyTrail( graph, here.key, target, async ( key ) => isArchiveTrack( key ) ||
+		( ! on.includes( await songCid( key ) ) && await songs.isReady( await songCid( key ) ) ) );
+	const hops = await round( last ? songs.queuedCids : [] ) || ( last ? await round( [] ) : null );
 	if ( ! hops ) {
-		say( 'no way there from here' );
-		return null;
+		return warpTo( cid, say, last );
 	}
 
 	// The trail is the way to the song you asked for: the rabbithole's own
@@ -763,8 +785,41 @@ export async function queueTrail( target, say = () => {}, { place = null, name =
 		}
 	}
 	pane.trail = { from: here.name, hops: shown };
+	tellLined( queued, last );
 	say( hops.length + ' hop' + ( hops.length === 1 ? '' : 's' ) + ', ' + queued.length + ' queued' );
 	return { hops: hops.length, queued: queued.length, end: queued.at( -1 ) || null };
+}
+
+/** What a chase lined up, said under the player (components/RabbitMoved.vue): the question is gone by then, and on a
+ *  graph nothing else shows that it took. */
+function tellLined( cids, last, warp = false ) {
+	const coming = usePlayerStore().upNext || [];
+	const names = cids.map( ( cid ) => ( coming.find( ( s ) => s._trackCid === cid ) || {} ).title ).filter( Boolean );
+	if ( names.length ) {
+		usePickerStore().moved = { lined: names, last: last && linedUp().length > cids.length, warp };
+	}
+}
+
+/** A song nothing playable joins to the one it follows, lined up there all the same, and said on the walk to be a warp. */
+async function warpTo( cid, say, last ) {
+	const songs = useSongStore(), walk = useWalkStore();
+	if ( ! cid ) {
+		say( 'no way there from here' );
+		return null;
+	}
+	usePickerStore().giveWay();
+	walk.mark( cid, { why: 'warp' } );
+	try {
+		await songs.queueCid( cid, last ? {} : { after: null } );
+	} catch ( err ) {
+		console.warn( 'Could not queue', cid, err );
+		walk.forget( cid );
+		say( 'could not load that track' );
+		return null;
+	}
+	tellLined( [ cid ], last, true );
+	say( 'nothing playable joins them, so the rabbit warps' );
+	return { hops: 0, queued: 1, end: cid, warp: true };
 }
 
 /** The performer graph, graph.json, and where a trail from this song starts (trailStart). */
@@ -840,10 +895,10 @@ export async function trailToHere( button ) {
  * track to trail to". OK, but even if there's no _song_ page, we can still
  * craft a rabbithole to get there").
  */
-export async function trailToTrack( cid, say = () => {}, { last = false } = {} ) {
+export async function trailToTrack( cid, say = () => {}, { last = true } = {} ) {
 	const page = await wiki.songPageOf( cid, null ).catch( () => null );
 	if ( page ) {
-		return queueTrail( page, say, { last } );
+		return queueTrail( page, say, { last, cut: cid } );
 	}
 	say( 'looking…' );
 	let track = null;
@@ -853,10 +908,6 @@ export async function trailToTrack( cid, say = () => {}, { last = false } = {} )
 		console.warn( 'Could not read who is on', cid, err );
 	}
 	const place = bandOf( track && track.ensemble );
-	if ( ! Object.keys( place ).length ) {
-		say( 'nobody known on that track to trail to' );
-		return null;
-	}
 	return queueTrail( cid, say, { place, name: track.title || null, last } );
 }
 

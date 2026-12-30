@@ -32,7 +32,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settleArchive } from '../wiki/archive.js';
 import { choicesSay } from '../wiki/choices.js';
 import { searchFiles, seek } from '../wiki/search.js';
-import { playInstead, playWay, queueTrail, trailToTrack } from '../wiki/queue.js';
+import { linedUp, playInstead, playWay, queueTrack, queueTrail, trailToTrack } from '../wiki/queue.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useSongStore } from '../stores/song.js';
@@ -53,8 +53,8 @@ const NOTHING = { rows: [], total: 0, closest: false, read: [] };
 const found = computed( () => ( data.value ? seek( typed.value, data.value ) : NOTHING ) );
 const results = computed( () => found.value.rows );
 const more = computed( () => found.value.total - results.value.length );
-/** What instead and chase do, in the same words as the question's (wiki/choices.js). */
-const says = computed( () => choicesSay( songs.current && songs.current.title ) );
+/** What now, next and chase do, in the same words as the question's (wiki/choices.js). */
+const says = computed( () => choicesSay( songs.current && songs.current.title, true, linedUp().length ) );
 const playing = computed( () => !! songs.current );
 
 async function load() {
@@ -89,23 +89,15 @@ function sayFor( key ) {
 	};
 }
 
-/** A song, now: the player's own wait shows while it comes (playWay). */
-async function play( r, key ) {
-	sayFor( key )( 'starting…' );
-	const done = await playWay( [ { play: r.play, song: r.song } ] );
-	if ( done ) {
-		close();
-	} else {
-		sayFor( key )( 'that one would not play' );
-	}
-}
+/** The recording a row names: a song of a tape named whole is settled on that song first. */
+const nameOf = ( r ) => ( r.song ? settleArchive( r.play, { song: r.song } ) : r.play );
 
-/** This song in the place of the one on now (queue.js playInstead). */
-async function instead( r, key ) {
+/** A song, now: the player's own wait shows while it comes. With one on, in its place (queue.js playInstead). */
+async function play( r, key ) {
 	sayFor( key )( 'starting…' );
 	let done = false;
 	try {
-		done = await playInstead( r.song ? await settleArchive( r.play, { song: r.song } ) : r.play );
+		done = playing.value ? await playInstead( await nameOf( r ) ) : await playWay( [ { play: r.play, song: r.song } ] );
 	} catch ( err ) {
 		console.warn( 'Could not find that song:', err );
 	}
@@ -127,14 +119,25 @@ async function playShow( r, key ) {
 	}
 }
 
-/** A rabbithole from what is playing to this song, queued behind it (queue.js queueTrail). */
+/** This song when the one on now ends. */
+async function next( r, key ) {
+	const say = sayFor( key );
+	say( 'finding the song…' );
+	try {
+		say( await queueTrack( await nameOf( r ) ) ? 'plays next' : 'that one would not play' );
+	} catch ( err ) {
+		say( 'archive.org did not answer' );
+	}
+}
+
+/** A rabbithole to this song, on the end of what is lined up (queue.js queueTrail). */
 async function chase( r, key ) {
 	const say = sayFor( key );
 	let target = r.play;
 	if ( r.song ) {
 		say( 'finding the song…' );
 		try {
-			target = await settleArchive( r.play, { song: r.song } );
+			target = await nameOf( r );
 		} catch ( err ) {
 			say( 'archive.org did not answer' );
 			return;
@@ -214,13 +217,14 @@ const readAs = computed( () => found.value.read.map( ( [ typedWord, known ] ) =>
 				</span>
 				<span class="rh-search-acts">
 					<template v-if="r.kind === 'song'">
-						<button type="button" class="rh-search-act play" title="Play it now" @click="play( r, keyOf( r, i ) )">▶ Play</button>
+						<button type="button" class="rh-search-act play" :title="playing ? says.now : 'Play it'"
+							@click="play( r, keyOf( r, i ) )">{{ playing ? '▶ Now' : '▶ Play' }}</button>
 						<button v-if="playing" type="button" class="rh-search-act"
-							:title="says.instead"
-							@click="instead( r, keyOf( r, i ) )">Instead</button>
+							:title="says.next"
+							@click="next( r, keyOf( r, i ) )">Next</button>
 						<button v-if="playing" type="button" class="rh-search-act"
 							:title="says.chase"
-							@click="chase( r, keyOf( r, i ) )">Chase to here</button>
+							@click="chase( r, keyOf( r, i ) )">Chase</button>
 					</template>
 					<template v-else>
 						<button v-if="r.tape" type="button" class="rh-search-act play" title="Play the show, or a song of it"

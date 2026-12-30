@@ -25,6 +25,7 @@ vi.mock( '../../src/wiki/live.js', () => ( {
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
+	linedUp: () => globalThis.__lined || [],
 	// no longer way to anybody unless a test says so
 	towards: async ( name ) => ( globalThis.__towards || {} )[ name ] || null,
 	// queue.js's own rule: a track is on, and it is not this one

@@ -15,7 +15,8 @@ vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => ( { stopT
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => ( { openGraph: vi.fn() } ) } ) );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => ( { current: globalThis.__on || null } ) } ) );
 vi.mock( '../../src/wiki/archive.js', () => ( { settleArchive: async ( n ) => n } ) );
-vi.mock( '../../src/wiki/queue.js', () => ( { playWay: vi.fn( async () => ( { menu: 'x', queued: 0 } ) ), queueTrail: vi.fn(), trailToTrack: vi.fn(), playInstead: vi.fn( async () => true ) } ) );
+vi.mock( '../../src/wiki/queue.js', () => ( { playWay: vi.fn( async () => ( { menu: 'x', queued: 0 } ) ), queueTrail: vi.fn(), trailToTrack: vi.fn(), playInstead: vi.fn( async () => true ),
+	queueTrack: vi.fn( async () => true ), linedUp: () => [] } ) );
 vi.mock( '../../src/wiki/search.js', () => ( {
 	searchFiles: async () => ( { graph: {}, index: {} } ),
 	seek: ( typed ) => {
@@ -38,7 +39,7 @@ vi.mock( '../../src/wiki/search.js', () => ( {
 } ) );
 
 import BarSearch from '../../src/components/BarSearch.vue';
-import { playInstead, playWay } from '../../src/wiki/queue.js';
+import { playInstead, playWay, queueTrack, trailToTrack } from '../../src/wiki/queue.js';
 
 const WORDS = '❗search is early-alpha; expect breakage';
 
@@ -100,16 +101,25 @@ describe( 'what the box says of how it read the words', () => {
 		w.unmount();
 	} );
 
-	// Justin, #connectome, 30 Dec 2026, 16:24Z: "I want to be able to "instead" a different song"
-	it( 'offers a song in the place of the one on, where one is on', async () => {
+	// Justin, #connectome, 30 Dec 2026, 17:50Z: now is in the place of the song on; and "an easier / more obvious way to
+	// hop around and add steps"
+	it( 'offers a song now, next and by a chase, where one is on, and stays open while steps are added', async () => {
 		let w = await typing( 'august' );
 		expect( w.findAll( '.rh-search-act' ).map( ( b ) => b.text() ) ).toEqual( [ '▶ Play' ] );
 		w.unmount();
 		globalThis.__on = { _trackCid: 'QmHoss', title: 'Wheel Hoss' };
 		w = await typing( 'august' );
 		globalThis.__on = null;
-		expect( w.findAll( '.rh-search-act' ).map( ( b ) => b.text() ) ).toEqual( [ '▶ Play', 'Instead', 'Chase to here' ] );
+		expect( w.findAll( '.rh-search-act' ).map( ( b ) => b.text() ) ).toEqual( [ '▶ Now', 'Next', 'Chase' ] );
 		await w.findAll( '.rh-search-act' )[ 1 ].trigger( 'click' );
+		await flushPromises();
+		expect( queueTrack ).toHaveBeenLastCalledWith( 'QmAugust' );
+		expect( w.find( '.rh-search-said' ).text() ).toBe( 'plays next' );
+		await w.findAll( '.rh-search-act' )[ 2 ].trigger( 'click' );
+		await flushPromises();
+		expect( trailToTrack.mock.calls.at( -1 )[ 0 ] ).toBe( 'QmAugust' );
+		expect( w.find( '.rh-search-results' ).exists() ).toBe( true );
+		await w.findAll( '.rh-search-act' )[ 0 ].trigger( 'click' );
 		await flushPromises();
 		expect( playInstead ).toHaveBeenLastCalledWith( 'QmAugust' );
 		expect( w.find( '.rh-search-results' ).exists() ).toBe( false );

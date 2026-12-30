@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { reactive } from 'vue';
 
 const giveWay = vi.fn();
 vi.mock( '../../src/stores/picker.js', () => ( { usePickerStore: () => ( { giveWay } ) } ) );
@@ -27,13 +28,26 @@ const SHOW = { item: 'los2014', title: 'Leftover Salmon Live at Town Park on 201
 
 /** The player as the stores read it: a model whose state says what is on (null: nothing). */
 function on( song, status = 'PLAYING' ) {
-	usePlayerStore().model = { state: { song, status, time: 30, duration: 200, upNext: [] }, dropFromQueue: vi.fn(), togglePlay: vi.fn() };
+	const model = { state: reactive( { song, status, time: 30, duration: 200, upNext: [] } ), dropFromQueue: vi.fn(), togglePlay: vi.fn(), dropBehind: vi.fn(),
+		seekToTime: vi.fn(), play: vi.fn(), playNext: vi.fn( () => {
+			[ model.state.song, ...model.state.upNext ] = model.state.upNext;
+		} ) };
+	usePlayerStore().model = model;
 }
 
 function songs() {
 	const store = useSongStore();
 	store.playCid = vi.fn( async () => ( {} ) );
-	store.queueCid = vi.fn( async () => true );
+	// Webamp's playlist, as the model keeps it: `after` one waiting, or (null) the song on now; left out, the end
+	store.queueCid = vi.fn( async ( cid, { after, still } = {} ) => {
+		const { state } = usePlayerStore().model, rest = state.upNext.filter( ( s ) => s._trackCid !== cid );
+		if ( still ) {
+			still();
+		}
+		rest.splice( after === undefined ? rest.length : rest.findIndex( ( s ) => s._trackCid === after ) + 1, 0, { _trackCid: cid, title: cid } );
+		state.upNext = rest;
+		return true;
+	} );
 	return store;
 }
 
@@ -77,12 +91,12 @@ describe( 'a show\'s menu', () => {
 		w.unmount();
 	} );
 
-	it( 'with another song on: now, next, instead and chase on every row, and no rest of the show; the full show next lines it up', async () => {
+	it( 'with another song on: now, next and chase on every row, and no rest of the show; the full show next lines it up', async () => {
 		on( { _trackCid: 'QmAugust', title: 'August' } );
 		const store = songs();
 		const w = await opened();
 		const rows = rowsOf( w );
-		expect( rows.map( ( r ) => r[ 1 ] ) ).toEqual( Array( 5 ).fill( 'now next instead chase' ) );
+		expect( rows.map( ( r ) => r[ 1 ] ) ).toEqual( Array( 5 ).fill( 'now next chase' ) );
 		expect( rows.map( ( r ) => r[ 0 ] ).some( ( r ) => /rest of the show/.test( r ) ) ).toBe( false );
 		// chase is the rabbit in outline on a white button (Justin, #connectome, 18 Dec 2026, 23:39Z): the rabbit and
 		// no word, and still called what it does
@@ -102,25 +116,18 @@ describe( 'a show\'s menu', () => {
 
 	// Justin, #connectome, 30 Dec 2026, 05:03Z, of the fourth song of a show: next "will play immediately after instead
 	// of playing the fifth song"
-	it( 'with a show lined up, a song\'s next goes ahead of it, and after all of it where that is chosen', async () => {
+	// and 17:50Z, of a chase: "by default, it needs to go at the end of the rabbithole"
+	it( 'with a show lined up, a song\'s next goes ahead of it; a chase is offered, from the last of it, or from this song where that is chosen', async () => {
 		on( { _trackCid: T( 1 ), title: 'Oh Atlanta' } );
 		usePlayerStore().model.state.upNext = [ { _trackCid: T( 2 ) }, { _trackCid: T( 3 ) }, { _trackCid: T( 4 ) } ];
 		const store = songs();
-		const press = async ( w ) => {
-			await w.findAll( '.show-menu-rows li' )[ 5 ].findAll( 'button' )[ 1 ].trigger( 'click' );   // Zombie Jamboree: next
-			await flushPromises();
-		};
-		let w = await opened();
-		expect( w.findAll( '.where-next button' ).map( ( b ) => b.text() ) ).toEqual( [ 'after this song', 'after the 3 lined up' ] );
-		await press( w );
-		expect( store.queueCid.mock.calls ).toEqual( [ [ T( 4 ), { after: null } ] ] );
-		w.unmount();
-		store.queueCid.mockClear();
-		w = await opened( { ...SHOW, songs: SHOW.songs.concat( [ { cid: T( 5 ), title: 'Encore' } ] ) } );
-		await w.findAll( '.where-next button' )[ 1 ].trigger( 'click' );
-		await w.findAll( '.show-menu-rows li' )[ 6 ].findAll( 'button' )[ 1 ].trigger( 'click' );
+		const w = await opened( { ...SHOW, songs: SHOW.songs.concat( [ { cid: T( 5 ), title: 'Encore' } ] ) } );
+		expect( w.findAll( '.where-next button' ).map( ( b ) => [ b.text(), b.attributes( 'aria-pressed' ) ] ) )
+			.toEqual( [ [ 'after the 3 lined up', 'true' ], [ 'after this song', 'false' ] ] );
+		expect( rowsOf( w ).every( ( r ) => r[ 1 ] === 'now next chase' ) ).toBe( true );
+		await w.findAll( '.show-menu-rows li' )[ 6 ].findAll( 'button' )[ 1 ].trigger( 'click' );   // Encore: next
 		await flushPromises();
-		expect( store.queueCid.mock.calls ).toEqual( [ [ T( 5 ), {} ] ] );
+		expect( store.queueCid.mock.calls ).toEqual( [ [ T( 5 ), { after: null } ] ] );
 		w.unmount();
 	} );
 
@@ -129,9 +136,9 @@ describe( 'a show\'s menu', () => {
 		const store = songs();
 		const w = await opened();
 		const rows = rowsOf( w );
-		expect( rows ).toEqual( [ [ 'full show from the top, 4 songs', 'now next' ], [ 'rest of the show after this song, 2 songs', 'now next instead' ],
-			[ '1Oh Atlanta', 'now next instead' ], [ '2Bend in the River · on now', 'now next' ], [ '3Rivers Rising', 'now next instead' ],
-			[ '4Zombie Jamboree', 'now next instead' ] ] );
+		expect( rows ).toEqual( [ [ 'full show from the top, 4 songs', 'now next' ], [ 'rest of the show after this song, 2 songs', 'now next' ],
+			[ '1Oh Atlanta', 'now next' ], [ '2Bend in the River · on now', 'now next' ], [ '3Rivers Rising', 'now next' ],
+			[ '4Zombie Jamboree', 'now next' ] ] );
 		await w.findAll( '.show-menu-rows li' )[ 1 ].findAll( 'button' )[ 1 ].trigger( 'click' );   // rest of the show: next
 		await flushPromises();
 		expect( store.playCid ).not.toHaveBeenCalled();
@@ -147,9 +154,51 @@ describe( 'a show\'s menu', () => {
 		const w = await opened();
 		await w.findAll( '.show-menu-rows li' )[ 1 ].findAll( 'button' )[ 0 ].trigger( 'click' );
 		await flushPromises();
-		expect( store.playCid ).toHaveBeenCalledWith( T( 3 ), { play: true } );
-		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ T( 4 ) ] );
-		expect( useWalkStore().markOf( T( 3 ) ) ).toEqual( { why: 'show' } );   // on through the night, not a new rabbithole
+		expect( store.playCid ).not.toHaveBeenCalled();                    // the queue is not emptied
+		expect( usePlayerStore().song._trackCid ).toBe( T( 3 ) );
+		expect( store.queuedCids ).toEqual( [ T( 4 ) ] );
+		w.unmount();
+	} );
+
+	// Justin, #connectome, 30 Dec 2026, 17:50Z: "let's just make the "now" button perform the "instead" function"
+	it( 'now is in the place of the song on now, and what is lined up stays behind it', async () => {
+		on( { _trackCid: 'QmAugust', title: 'August' } );
+		usePlayerStore().model.state.upNext = [ { _trackCid: 'QmMine', title: 'Mine' } ];
+		const store = songs();
+		const w = await opened();
+		await w.findAll( '.show-menu-rows li' )[ 3 ].findAll( 'button' )[ 0 ].trigger( 'click' );   // Rivers Rising: now
+		await flushPromises();
+		expect( usePlayerStore().song._trackCid ).toBe( T( 3 ) );
+		expect( store.queuedCids ).toEqual( [ 'QmMine' ] );
+		expect( usePlayerStore().model.dropBehind ).toHaveBeenCalledWith( 'QmAugust' );
+		w.unmount();
+	} );
+
+	it( 'the full show now, from a song of it: the top, and the rest behind, the song left among it', async () => {
+		on( { _trackCid: T( 2 ), title: 'Bend in the River' } );
+		const store = songs();
+		const w = await opened();
+		await w.findAll( '.show-menu-rows li' )[ 0 ].findAll( 'button' )[ 0 ].trigger( 'click' );
+		await flushPromises();
+		expect( usePlayerStore().song._trackCid ).toBe( T( 1 ) );
+		expect( store.queuedCids ).toEqual( [ T( 2 ), T( 3 ), T( 4 ) ] );
+		w.unmount();
+	} );
+
+	it( 'the song on now, now: from its own top, nothing sent away; and the full show that begins with it, the rest behind it', async () => {
+		on( { _trackCid: T( 1 ), title: 'Oh Atlanta' } );
+		const store = songs(), { model } = usePlayerStore();
+		let w = await opened();
+		await w.findAll( '.show-menu-rows li' )[ 2 ].findAll( 'button' )[ 0 ].trigger( 'click' );   // Oh Atlanta, on now: now
+		await flushPromises();
+		expect( model.seekToTime ).toHaveBeenCalledWith( 0 );
+		expect( [ model.play.mock.calls.length, model.playNext.mock.calls.length, store.queueCid.mock.calls.length ] ).toEqual( [ 1, 0, 0 ] );
+		w.unmount();
+		w = await opened();
+		await w.findAll( '.show-menu-rows li' )[ 0 ].findAll( 'button' )[ 0 ].trigger( 'click' );   // full show: now
+		await flushPromises();
+		expect( usePlayerStore().song._trackCid ).toBe( T( 1 ) );
+		expect( store.queuedCids ).toEqual( [ T( 2 ), T( 3 ), T( 4 ) ] );
 		w.unmount();
 	} );
 
@@ -158,7 +207,7 @@ describe( 'a show\'s menu', () => {
 		songs();
 		const w = await opened();
 		const rows = rowsOf( w );
-		expect( rows[ 1 ] ).toEqual( [ 'rest of the show after this song, 1 song', 'now next instead' ] );
+		expect( rows[ 1 ] ).toEqual( [ 'rest of the show after this song, 1 song', 'now next' ] );
 		expect( rows.every( ( r ) => ! /chase/.test( r[ 1 ] ) ) ).toBe( true );
 		w.unmount();
 	} );
@@ -217,13 +266,13 @@ describe( 'a record\'s menu', () => {
 		return w;
 	}
 
-	it( 'is said of the record: the full record, then each track, now, next, instead and chase on every one', async () => {
+	it( 'is said of the record: the full record, then each track, now, next and chase on every one', async () => {
 		on( { _trackCid: 'QmElse', title: 'Silver 44' } );
 		const store = songs();
 		const w = await record();
 		expect( w.find( '.show-menu-title' ).text() ).toBe( 'Vowel Sounds' );
-		expect( rowsOf( w ) ).toEqual( [ [ 'full record from the top, 3 songs', 'now next instead chase' ], [ '1Barlow\'s Jig', 'now next instead chase' ],
-			[ '2August', 'now next instead chase' ], [ '3Hell', 'now next instead chase' ] ] );
+		expect( rowsOf( w ) ).toEqual( [ [ 'full record from the top, 3 songs', 'now next chase' ], [ '1Barlow\'s Jig', 'now next chase' ],
+			[ '2August', 'now next chase' ], [ '3Hell', 'now next chase' ] ] );
 		await w.findAll( '.show-menu-rows li' )[ 0 ].findAll( 'button' )[ 1 ].trigger( 'click' );
 		await flushPromises();
 		expect( store.playCid ).not.toHaveBeenCalled();
@@ -240,8 +289,8 @@ describe( 'a record\'s menu', () => {
 		expect( w.find( '.show-menu-chase' ).exists() ).toBe( false );
 		await w.findAll( '.show-menu-rows li' )[ 4 ].findAll( 'button' )[ 0 ].trigger( 'click' );
 		await flushPromises();
-		expect( store.playCid ).toHaveBeenCalledWith( 'QmThree', { play: true } );
-		expect( useWalkStore().markOf( 'QmThree' ) ).toEqual( { why: 'record' } );
+		expect( usePlayerStore().song._trackCid ).toBe( 'QmThree' );
+		expect( store.playCid ).not.toHaveBeenCalled();
 		w.unmount();
 	} );
 

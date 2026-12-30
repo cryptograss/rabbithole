@@ -37,6 +37,14 @@ const says = computed( () => {
 	if ( ! m ) {
 		return '';
 	}
+	if ( m.lined ) {
+		// A chase asked for, and where it went (queue.js tellLined): the box that asked is shut by now.
+		const names = m.lined.length > 1 ? m.lined.slice( 0, -1 ).join( ', ' ) + ', then ' + m.lined.at( -1 ) : m.lined[ 0 ];
+		return ( m.last ? 'On the end of your rabbithole: ' : 'Next: ' ) + names + '.' + ( m.warp ? ' Nothing playable joins them, so the rabbit warps there.' : '' );
+	}
+	if ( m.waits ) {
+		return `The rabbit goes after ${ m.to } once ${ m.waits === 1 ? 'the song' : 'the ' + m.waits + ' songs' } you lined up ${ m.waits === 1 ? 'has' : 'have' } played.`;
+	}
 	const passed = m.from ? passedSays( ( picker.passedOver || {} )[ m.from ] ) : '';
 	// The rabbithole's own pick is never said: the song just comes on (Justin,
 	// #connectome, 22 Nov 2026: not enough material yet for a sequence's end to

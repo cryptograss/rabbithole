@@ -34,6 +34,7 @@ vi.mock( '../../src/wiki/live.js', () => ( {
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
+	linedUp: () => globalThis.__lined || [],
 	// no longer way to anybody unless a test says so
 	towards: async ( name ) => ( globalThis.__towards || {} )[ name ] || null,
 	// queue.js's own rule: a track is on, and it is not this one
@@ -618,11 +619,25 @@ describe( 'a chase from a song its picker is not on', () => {
 		expect( picker.following ).toBe( MC );
 	} );
 
-	it( 'asked for by hand is next, ahead of what is lined up', async () => {
+	it( 'asked for by hand is next, ahead of the rabbithole\'s own pick', async () => {
 		const w = world( { plays: CLEVELANDS } );
 		const picker = usePickerStore();
 		await w.plays( AUGUST, [ 'Harry Clark' ] );
 		await picker.chase( 'Harry Clark' );
 		expect( globalThis.__songs.queueCid ).toHaveBeenLastCalledWith( PAINT, { after: null } );
+	} );
+
+	// Justin, #connectome, 30 Dec 2026, 17:50Z, of chase: "by default, it needs to go at the end of the rabbithole"
+	it( 'asked for by hand with songs lined up, waits for them, and says so', async () => {
+		const w = world( { plays: CLEVELANDS } );
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		globalThis.__songs.queueCid.mockClear();
+		globalThis.__lined = [ REUBEN, JIG ];
+		await picker.chase( 'Harry Clark' );
+		globalThis.__lined = [];
+		expect( globalThis.__songs.queueCid ).not.toHaveBeenCalled();
+		expect( [ picker.mode, picker.following, picker.next ] ).toEqual( [ 'chase', 'Harry Clark', null ] );
+		expect( picker.moved ).toEqual( { waits: 2, to: 'Harry Clark' } );
 	} );
 } );

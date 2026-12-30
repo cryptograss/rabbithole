@@ -1,5 +1,5 @@
 /**
- * What now, next, instead and chase each do, behind a question mark in the question and in a show's or a record's list
+ * What now, next and chase each do, behind a question mark in the question and in a show's or a record's list
  * (components/ChoiceHelp.vue, wiki/choices.js). Justin, #connectome, 30 Dec 2026, 17:33Z: "I think we need some kind of
  * tooltip / help for the 'now, next, instead, chase' menu - it's a lot."
  */
@@ -63,14 +63,16 @@ describe( 'what each answer does', () => {
 		w.unmount();
 	} );
 
-	it( 'follows the switch: behind everything lined up, next and chase say so', async () => {
+	it( 'follows the switch: chase says it goes on the end, or right after this song', async () => {
 		on( { _trackCid: 'QmAugust', title: 'August' }, [ { _trackCid: 'QmVictory' } ] );
 		const w = await question();
 		await w.find( '.choice-help-ask' ).trigger( 'click' );
-		expect( legend( w ).next ).toBe( 'Plays when August ends. Anything lined up comes after it.' );
+		expect( legend( w ) ).toEqual( choicesSay( 'August', true, 1 ) );
+		expect( legend( w ).chase ).toBe( 'Goes on the end of your rabbithole, after the one lined up, with songs in between, each sharing a picker with the one before.' );
 		await w.findAll( '.where-next button' )[ 1 ].trigger( 'click' );
-		expect( legend( w ) ).toEqual( choicesSay( 'August', true ) );
-		expect( legend( w ).next ).toBe( 'Plays after everything lined up.' );
+		expect( legend( w ) ).toEqual( choicesSay( 'August', false, 1 ) );
+		expect( legend( w ).chase ).toMatch( /^Goes right after August, / );
+		expect( legend( w ).next ).toBe( 'Plays when August ends. Anything you lined up comes after it.' );
 		w.unmount();
 	} );
 
@@ -87,7 +89,7 @@ describe( 'what each answer does', () => {
 		on( { _trackCid: T( 1 ), title: 'Oh Atlanta' } );
 		const w = await list();
 		await w.find( '.choice-help-ask' ).trigger( 'click' );
-		expect( Object.keys( legend( w ) ) ).toEqual( [ 'now', 'next', 'instead' ] );
+		expect( Object.keys( legend( w ) ) ).toEqual( [ 'now', 'next' ] );
 		w.unmount();
 	} );
 

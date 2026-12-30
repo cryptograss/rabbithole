@@ -90,4 +90,17 @@ describe( 'askOrPlay', () => {
 		expect( globalThis.__listen.ask ).not.toHaveBeenCalled();
 		expect( globalThis.__songs.playCid ).toHaveBeenCalledWith( AUGUST, { play: true } );
 	} );
+
+	it( 'with songs lined up behind it, plays it from the top and leaves them where they are; paused, another is asked about', async () => {
+		world( { playing: false, on: AUGUST } );
+		globalThis.__songs.queuedCids = [ SILVER ];
+		globalThis.__walk.markOf = () => ( { why: 'next' } );
+		globalThis.__player.model = { seekToTime: vi.fn(), play: vi.fn() };
+		await askOrPlay( AUGUST );
+		expect( globalThis.__player.model.seekToTime ).toHaveBeenCalledWith( 0 );
+		expect( globalThis.__player.model.play ).toHaveBeenCalled();
+		await askOrPlay( 'QmPaint' );
+		expect( globalThis.__listen.ask ).toHaveBeenCalledWith( 'QmPaint', null, null );
+		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
+	} );
 } );
