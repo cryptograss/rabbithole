@@ -37,6 +37,10 @@ class Stream:
         except Exception:
             pass
 
+    def shut(self):
+        """As a browser's tab is: no word, only the end of the line."""
+        self.r.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+
     def wait(self, n, t=5, of=None):
         of = self.posts if of is None else of
         end = time.time() + t
@@ -66,6 +70,12 @@ class TestTogether(unittest.TestCase):
             return urllib.request.urlopen(req, timeout=5).status
         except urllib.error.HTTPError as e:
             return e.code
+
+    def wait_for(self, is_so, t=5):
+        end = time.time() + t
+        while not is_so() and time.time() < end:
+            time.sleep(0.02)
+        self.assertTrue(is_so())
 
     def test_every_ear_hears_and_other_rooms_do_not(self):
         a, b, other = Stream(self.base, 'roomone1'), Stream(self.base, 'roomone1'), Stream(self.base, 'roomtwo2')
@@ -176,9 +186,80 @@ class TestTogether(unittest.TestCase):
                 open_from('10.9.9.9', 'streams9')
             self.assertEqual(no.exception.code, 503)
             held.append(open_from('10.9.9.8', 'streams9'))                # somebody else's are their own
-            self.assertEqual(together.STREAMS['10.9.9.9'], 2)
+            self.assertEqual(together.STREAMS[('10.9.9.9', 'ear')], 2)
         finally:
             together.MOST_FROM_ONE = most
+
+    # Justin, #connectome, 30 Dec 2026, 16:19Z: "I closed the tab like 10 minutes ago and it's still showing."
+    def test_a_page_shut_with_no_goodbye_is_gone_when_its_line_falls(self):
+        together.LISTENERS = h = together.Here(now=0)
+        fallen, together.FALLEN = together.FALLEN, 0.4
+        try:
+            self.here({'by': 'stays0001', 'cid': 'QmB'})
+            key = self.here({'by': 'leader001', 'cid': 'QmA', 'paused': True, 'stands': self.stands(playing=False)})['dig']
+            along = Stream(self.base, 'along/' + key)
+            first = Stream(self.base, 'here/leader001')
+            self.wait_for(lambda: h.lines == {'leader001': 1})
+            second = Stream(self.base, 'here/leader001')                  # one takes over from another: here still
+            self.wait_for(lambda: h.lines == {'leader001': 2})
+            first.shut()
+            self.wait_for(lambda: h.lines == {'leader001': 1})
+            self.assertEqual(h.fell, {})
+            second.shut()
+            t = time.time()
+            self.assertEqual(along.wait(2)[1], {'gone': True})            # and whoever was along is told, with nobody asking
+            self.assertLess(time.time() - t, 3)
+            told = self.here()
+            self.assertEqual([told['listening'], told['resting'], [d['cid'] for d in told['digs']]], [1, 0, ['QmB']])
+        finally:
+            together.FALLEN = fallen
+
+    def test_a_fallen_line_is_forgiven_whoever_says_something_or_opens_another(self):
+        h = together.Here(now=0)
+        for back in (lambda: h.opens('leader001'), lambda: h.hear('leader001', 'QmA', None, 'x', now=105)):
+            h.hear('leader001', 'QmA', None, 'x', now=100)
+            h.opens('leader001')
+            h.falls('leader001', now=101)
+            self.assertEqual(h.tell(now=101 + together.FALLEN)['listening'], 1)
+            back()
+            self.assertEqual(h.tell(now=103 + together.FALLEN)['listening'], 1)
+            h.lines.clear()
+        h.opens('leader001')
+        h.falls('leader001', now=106, was_held=False)                     # there was no room to hold it: no sign of anything
+        self.assertEqual(h.tell(now=108 + together.FALLEN)['listening'], 1)
+        h.opens('leader001')
+        h.falls('leader001', now=110)
+        self.assertEqual(h.tell(now=111 + together.FALLEN)['listening'], 0)
+        h.opens('nobody001')
+        h.falls('nobody001', now=130)                                     # one who said nothing leaves nothing behind
+        self.assertEqual([h.lines, h.fell], [{}, {}])
+
+    def test_a_line_there_is_no_room_for_counts_nobody_out(self):
+        together.LISTENERS = h = together.Here(now=0)
+        most, together.MOST_FROM_ONE = together.MOST_FROM_ONE, 1
+        fallen, together.FALLEN = together.FALLEN, 0.1
+        try:
+            self.here({'by': 'leader001', 'cid': 'QmA'})
+            held = Stream(self.base, 'here/leader000')
+            self.wait_for(lambda: 'leader000' in h.lines)
+            with self.assertRaises(urllib.error.HTTPError) as no:
+                Stream(self.base, 'here/leader001')
+            self.assertEqual(no.exception.code, 503)
+            ear = Stream(self.base, 'roomforit')                          # nor does it take a room's place
+            ear.wait(1, of=ear.counts)
+            time.sleep(0.3)
+            self.assertEqual([self.here()['listening'], h.fell], [1, {}])
+            held.shut()
+            ear.shut()
+        finally:
+            together.MOST_FROM_ONE, together.FALLEN = most, fallen
+
+    def test_a_room_knows_at_once_that_somebody_has_shut_their_page(self):
+        stays, goes = Stream(self.base, 'shutroom'), Stream(self.base, 'shutroom')
+        self.assertEqual(stays.wait(2, of=stays.counts), [1, 2])
+        goes.shut()
+        self.assertEqual(stays.wait(3, t=3, of=stays.counts), [1, 2, 1])
+        stays.shut()
 
     def test_refuses_what_is_no_listener(self):
         for said in (b'not json', b'[1]', {'by': 'NO', 'cid': 'QmA'}, {'by': 'listener1', 'cid': 7}, {'by': 'listener1', 'cid': 'a\nb'},
@@ -308,7 +389,7 @@ class TestTogether(unittest.TestCase):
         self.assertEqual([(d['n'], d['rest'], d['along']) for d in told['digs']],
                          [(1, 0, together.key_of('other0001')), (0, 2, together.key_of('leader001'))])      # paused ones last
         self.assertEqual([s['cid'] for s in told['now']], ['QmB'])       # and nobody is on its song, for the graphs
-        self.assertEqual(h.tell(now=40 + together.RESTS)['resting'], 1)   # as long as they say so, or ten minutes
+        self.assertEqual(h.tell(now=40 + together.RESTS)['resting'], 1)   # as long as they say so
         self.assertEqual(h.tell(now=43 + together.RESTS)['resting'], 0)
         h.hear('leader001', 'QmA', None, 'x', now=2000, stands=self.stands(playing=False), paused=True)
         h.hear('leader001', None, None, 'x', now=2001)                    # shut

@@ -22,8 +22,11 @@ rabbithole (#connectome, 30 Dec 2026, 02:39Z: "a playlist is a rabbithole, and a
 people / devices playing that rabbithole"): everybody in a room is one, and somebody with whoever listens along with
 them, and one listening alone. Two who happen on the same song by themselves are two. One nobody in it is playing is
 still a dig, and is told as paused (02:56Z the same night: "Why paused digs not listed? Why don't we just list them as
-paused?"). It is asked and answered, not a stream: a stream holds a thread, and every page open would have had one. A
-listener is a random name the answer never gives out.
+paused?"). It is asked and answered, not a stream. A listener is a random name the answer never gives out.
+
+Beside it whoever is counted holds a line open, /together/here/<name>/events, which says nothing: it is there to fall when
+their page is shut, however it is shut. The goodbye a page says as it goes is lost now and then, and one paused then stood
+listed for ten minutes (Justin, 30 Dec, 16:19Z: "I closed the tab like 10 minutes ago and it's still showing").
 
 And two things a listener may add to that (Justin, 01:46Z the same night: "let's definitely give people the option to
 show their names, and to listening along"). Their name: the one they are signed in to the wiki as, and only as the wiki
@@ -40,6 +43,7 @@ import hashlib
 import http.client
 import json
 import re
+import select
 import sys
 import threading
 import time
@@ -51,11 +55,14 @@ MOST_ROOMS = 2000
 MOST_EARS = 64                 # listeners in one room
 IDLE = 24 * 3600               # a room forgotten after a day of nothing
 BEAT = 20                      # a comment down every stream this often, so no proxy shuts a quiet one
+LOOKS = 1                      # and this often it is looked at whether anybody still holds the other end
 
 HERE = re.compile(r'^/together/here/?$')     # four letters: no room's name, which has six at least
 WHO = re.compile(r'^[a-z0-9]{6,40}$')
+LINE = re.compile(r'^/together/here/([a-z0-9]{6,40})/events/?$')   # a listener's own; no room's address: a third part
 STAYS = 75                     # a listener is here this long after saying so: three of the player's beats, and some
-RESTS = 600                    # and one paused, this long: they say so every four minutes, out of sight (here-line.js)
+RESTS = 150                    # and one paused, this long: they say so every minute, out of sight (here-line.js)
+FALLEN = 5                     # and one whose line has fallen, this long: a browser opens another in one (streaming)
 MOST_HERE = 5000
 MOST_FROM_ONE = 60             # listeners at one address: a house, or a room full of people on one wifi; and rabbitholes
                                # to be dug along with, played or paused, and streams held open
@@ -192,7 +199,31 @@ class Here:
         self.lock = threading.Lock()
         self.on = {}               # who -> {'cid', 'song', 'plays', 'from': address, 'since', 'seen': times, 'name', 'with', 'dig'}
         self.along = {}            # key -> {'from': address, 'last': stands, 'heard': time, 'until': time, 'ears': [Ear]}
+        self.lines = {}            # who -> how many lines they hold open: one, or two for a moment as one takes over
+        self.fell = {}             # who -> when the last of theirs fell, for those still down as here
         self.began = time.time() if now is None else now
+
+    def opens(self, who):
+        """A listener's line is open: here for as long as it is, if they say so."""
+        with self.lock:
+            self.lines[who] = self.lines.get(who, 0) + 1
+            self.fell.pop(who, None)
+
+    def falls(self, who, now=None, was_held=True):
+        """It has fallen. Their last: gone in a moment (FALLEN), unless they open another or say something first. One
+        there was no room to hold tells nothing."""
+        now = time.time() if now is None else now
+        with self.lock:
+            self.lines[who] -= 1
+            if not self.lines[who]:
+                del self.lines[who]
+                if was_held and (who in self.on or key_of(who) in self.along):
+                    self.fell[who] = now
+
+    def sweep(self, now=None):
+        """Whoever has gone, gone: whoever is along with them is told now, and not at the next thing anybody asks."""
+        with self.lock:
+            self.forget(time.time() if now is None else now)
 
     def hear(self, who, cid, song, address, now=None, name=None, stands=None, along=None, room=None, paused=False):
         """A listener says what is on, playing or paused; cid None: nothing, they have gone (or, a player from before 30
@@ -201,6 +232,7 @@ class Here:
         now = time.time() if now is None else now
         with self.lock:
             self.forget(now)
+            self.fell.pop(who, None)
             was = self.on.get(who)
             if cid is None:
                 self.on.pop(who, None)
@@ -240,8 +272,14 @@ class Here:
             ear.event.set()
 
     def forget(self, now):
+        for who in [w for w, fell in self.fell.items() if now - fell > FALLEN]:
+            del self.fell[who]
+            self.on.pop(who, None)
+            if key_of(who) in self.along:
+                self.gone(key_of(who))
         for who in [w for w, x in self.on.items() if now - x['seen'] > (STAYS if x['plays'] else RESTS)]:
             del self.on[who]
+            self.fell.pop(who, None)
         for key in [k for k, a in self.along.items() if now > a['until']]:
             self.gone(key)
 
@@ -418,7 +456,7 @@ class Ear(list):
 ROOMS = Rooms()
 LISTENERS = Here()
 THE_WIKI = Wiki()
-STREAMS = {}                   # address -> streams it holds open
+STREAMS = {}                   # (address, kind) -> streams it holds open
 STREAMS_LOCK = threading.Lock()
 
 
@@ -512,6 +550,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if HERE.match(self.path):
             return self.say_here()
+        m = LINE.match(self.path)
+        if m:
+            return self.hold(m.group(1))
         m = ALONG.match(self.path)
         if m:
             return self.along(m.group(1), look=bool(m.group(2)))
@@ -552,26 +593,49 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             LISTENERS.unfollow(key, ear)
 
-    def stream(self, ear, news, ends=False):
+    def hold(self, who):
+        """A listener's own line, with nothing on it, held for as long as their page is there."""
+        here = LISTENERS
+        here.opens(who)
+        held = True
+        try:
+            held = self.stream(Ear(), lambda: [], kind='line')
+        finally:
+            here.falls(who, was_held=held)
+        if held:
+            time.sleep(FALLEN + 0.1)
+            here.sweep()
+
+    def hung_up(self):
+        """Has the other end gone? It has said all it will (a stream is asked for once), so there is something to read
+        only when it has shut."""
+        waits = select.poll()
+        waits.register(self.connection, select.POLLIN | select.POLLHUP | select.POLLERR)
+        return bool(waits.poll(0))
+
+    def stream(self, ear, news, ends=False, kind='ear'):
         """Server-Sent Events: whatever news() has each time the ear is rung, and a beat where it hasn't, until the
         listener has gone; or, where it ends, the news is that there will be no more. Each is a thread held, so one
-        address has only so many; the browser asks again (together-link.js)."""
-        at = self.address()
+        address has only so many, and as many lines of listeners' own; the browser asks again (together-link.js). False
+        where it has no room for this one."""
+        at = (self.address(), kind)
         with STREAMS_LOCK:
             full = STREAMS.get(at, 0) >= MOST_FROM_ONE
             if not full:
                 STREAMS[at] = STREAMS.get(at, 0) + 1
         if full:
-            return self.plain(503, 'too many from here')
+            self.plain(503, 'too many from here')
+            return False
         try:
-            self.streaming(ear, news, ends)
+            self.streaming(ear, news, ends, kind)
         finally:
             with STREAMS_LOCK:
                 STREAMS[at] -= 1
                 if not STREAMS[at]:
                     del STREAMS[at]
+        return True
 
-    def streaming(self, ear, news, ends):
+    def streaming(self, ear, news, ends, kind):
         self.send_response(200)
         self.cors()
         self.send_header('Content-Type', 'text/event-stream')
@@ -579,12 +643,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Accel-Buffering', 'no')
         self.end_headers()
         try:
-            self.wfile.write(b': here\n\n')
+            self.wfile.write(b'retry: 1000\n\n' if kind == 'line' else b': here\n\n')
             self.wfile.flush()
+            quiet = 0
             while True:
-                if ear is not None:
-                    ear.event.wait(BEAT)
-                posts = news()
+                if ear is not None and not ear.event.wait(LOOKS):
+                    quiet += LOOKS                          # nothing to say: is anybody there to hear it?
+                    if self.hung_up():
+                        break
+                    if quiet < BEAT:
+                        continue
+                posts, quiet = news(), 0
                 if not posts:
                     self.wfile.write(b': beat\n\n')
                 for post in posts:

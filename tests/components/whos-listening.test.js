@@ -106,6 +106,17 @@ describe( 'who is listening', () => {
 		expect( together.leave ).toHaveBeenCalled();
 	} );
 
+	// Justin, #connectome, 30 Dec 2026, 16:19Z: "this new tab shows as a separate dig instead of another listener on the first one"
+	it( 'says, to one digging along, that digging together is a dig of their own', async () => {
+		together.along = { key: 'aone0000', name: 'Sky' };
+		useHereStore().start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		expect( w.find( '.rh-here-way.own' ).text() ).toContain( 'You’re in Sky’s dig, and they pick. Dig together starts one of your own' );
+		expect( w.findAll( '.rh-search-act.dig' ).map( ( b ) => b.text() ) ).toEqual( [ 'Start my own' ] );
+	} );
+
 	it( 'is a number in the bar, and pressed, what they are on: played by asking first, or its graph', async () => {
 		answer = { listening: 4, going: 3, now: [], digs: [ { id: 'atwo0000', cid: 'QmA', song: 'August', n: 2, next: [ { cid: 'QmV' } ] }, { id: 'aone0000', cid: 'QmV', song: 'Victory', n: 1 }, { id: 'ax000000', cid: 'QmX', song: 'BUY MY THING', n: 1 } ] };
 		useHereStore().start();

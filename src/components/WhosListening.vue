@@ -40,6 +40,12 @@
  * side by side since they are so alike (Justin, 29 Dec, 03:38Z): along, they
  * pick; together, a link, and any of you picks (stores/together.js). That one
  * was only in the drawer, over a walk begun, and on a phone nowhere.
+ *
+ * Digging along, "Dig together" is a dig of your own, off theirs, and says so.
+ * It said the same as ever, and whoever pressed it to be together with the one
+ * they were along with was listed apart from then on, as one more dig (Justin,
+ * 30 Dec, 16:19Z: "this new tab shows as a separate dig instead of another
+ * listener on the first one").
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { alongSays, digsOn, headline, named, people } from '../here.js';
@@ -188,7 +194,8 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			<p v-if="files && list.more" class="rh-search-note rh-search-more">{{ list.rows.length ? 'and ' + list.more + ' more' : people( list.more ) }}, on something the bacon graphs don’t know</p>
 			<div class="rh-here-ways">
 				<p v-if="! others && ! together.along" class="rh-here-way"><span><b>Dig along</b> with anybody: whatever digs are going show up here, and you hear what they pick, song after song.</span></p>
-				<p v-if="! together.room" class="rh-here-way"><span><b>Dig together</b> with a friend: send them a link, and any of you picks.</span><button type="button" class="rh-search-act dig" @click="dig">Dig together</button></p>
+				<p v-if="together.along" class="rh-here-way own"><span>You’re in {{ together.along.name ? together.along.name + '’s' : 'their' }} dig, and they pick. <b>Dig together</b> starts one of your own from this song: you send a link, and any of you picks.</span><button type="button" class="rh-search-act dig" @click="dig">Start my own</button></p>
+				<p v-else-if="! together.room" class="rh-here-way"><span><b>Dig together</b> with a friend: send them a link, and any of you picks.</span><button type="button" class="rh-search-act dig" @click="dig">Dig together</button></p>
 				<div v-else class="rh-here-way on">
 					<span role="status">👥 {{ digging }}<input readonly class="rh-here-link" aria-label="The link to this rabbithole" :value="together.link" @focus="$event.target.select()"></span>
 					<span class="rh-search-acts"><button type="button" class="rh-search-act dig" @click="dig">{{ copied ? 'Copied' : 'Copy link' }}</button><button type="button" class="rh-search-act leave" @click="leaveIt">Leave</button></span>
