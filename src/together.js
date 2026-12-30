@@ -1,5 +1,5 @@
 /**
- * A shared rabbithole: two listeners or more in one, its procession of songs the same for all of them (Justin,
+ * A shared rabbithole ("Dig together"): two listeners or more in one, its procession of songs the same for all (Justin,
  * #connectome, 17 Dec 2026, 01:23Z: "I want "Share this rabbithole", and then it will sync with another listener -
  * the procession of songs will stay consistent, and any change that any of them makes (chase to here, etc) will
  * reflect on everyone else's").

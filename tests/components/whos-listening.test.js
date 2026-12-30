@@ -15,6 +15,10 @@ const layout = { stopTraversing: vi.fn(), openDock: vi.fn() };
 const songs = { charted: [], chartedList: vi.fn() };
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
 const together = reactive( { along: null, alongIs: 'with', parted: null, heard: null, jumps: 0, follow: vi.fn(), part: vi.fn(),
+	room: null, many: 1, link: 'https://pickipedia.xyz/rabbithole/?together=abcdefghij', leave: vi.fn(), share: vi.fn( async () => {
+		together.room = 'abcdefghij';
+		return true;
+	} ),
 	standing: () => ( { now: { cid: player.song && player.song._trackCid, song: player.song && player.song.title, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ) } ) } );
 const account = reactive( { name: null, refresh: vi.fn() } );
 const signin = reactive( { asking: null, open: vi.fn( ( why ) => {
@@ -45,7 +49,7 @@ beforeEach( () => {
 	window.localStorage.clear();
 	setActivePinia( createPinia() );
 	Object.assign( player, { song: null, playing: false, coming: false, held: false } );
-	Object.assign( together, { along: null, alongIs: 'with', parted: null, heard: null } );
+	Object.assign( together, { along: null, alongIs: 'with', parted: null, heard: null, room: null, many: 1 } );
 	account.name = signin.asking = null;
 	vi.clearAllMocks();
 	sent = [];
@@ -62,15 +66,41 @@ afterEach( () => {
 } );
 
 describe( 'who is listening', () => {
-	it( 'is nowhere in the bar with nobody listening, or no relay to ask', async () => {
+	it( 'is in the bar with nobody listening, saying so and what there is to do, and nowhere with no relay to ask', async () => {
 		const here = useHereStore();
 		here.start();
+		expect( w.find( '.rh-here-btn' ).exists() ).toBe( false );                 // not asked yet
 		await settled();
-		expect( w.find( '.rh-here-btn' ).exists() ).toBe( false );
+		expect( w.find( '.rh-here-btn' ).text() ).toBe( '0listening' );
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		expect( w.find( '.rh-here-head' ).text() ).toBe( 'Nobody is listening just now' );
+		expect( w.findAll( '.rh-here-way b' ).map( ( b ) => b.text() ) ).toEqual( [ 'Dig along', 'Dig together' ] );
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
 		answer = null;
-		here.look();
-		await settled();
+		for ( let i = 0; i < 2; i++ ) {                                           // one missed may be the relay starting again
+			here.look();
+			await settled();
+		}
 		expect( w.find( '.rh-here-btn' ).exists() ).toBe( false );
+	} );
+
+	it( 'digs together from the list: the link made and copied, how many have come, and out again', async () => {
+		useHereStore().start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await w.find( '.rh-search-act.dig' ).trigger( 'click' );
+		await settled();
+		const on = () => w.find( '.rh-here-way.on' );
+		expect( on().text() ).toContain( 'nobody has opened the link yet' );
+		expect( on().find( 'input' ).element.value ).toBe( together.link );
+		expect( on().findAll( 'button' ).map( ( b ) => b.text() ) ).toEqual( [ 'Copied', 'Leave' ] );
+		together.many = 2;
+		await settled();
+		expect( on().text() ).toContain( 'Digging together, 2 of you' );
+		expect( w.find( '.rh-here-btn' ).classes() ).toContain( 'along' );
+		await on().find( '.leave' ).trigger( 'click' );
+		expect( together.leave ).toHaveBeenCalled();
 	} );
 
 	it( 'is a number in the bar, and pressed, what they are on: played by asking first, or its graph', async () => {

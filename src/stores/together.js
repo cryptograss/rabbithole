@@ -1,11 +1,11 @@
 /**
- * The shared rabbithole, done (together.js says what is done; this does it). Started by "Share this rabbithole" or
- * by coming to a link with ?together=<room>: from then, whatever this listener does to the music -- a song put on,
- * a chase, a skip, a pause, a seek, the queue -- is said to the room, and whatever anyone else in it says is done
- * here. The relay is /together on this site; a page can be pointed elsewhere for testing
+ * The shared rabbithole, done (together.js says what is done; this does it). Started by "Dig together" ("Share this
+ * rabbithole" until 30 Dec 2026) or by coming to a link with ?together=<room>: from then, whatever this listener does
+ * to the music -- a song put on, a chase, a skip, a pause, a seek, the queue -- is said to the room, and whatever
+ * anyone else in it says is done here. The relay is /together on this site; a page can be pointed elsewhere for testing
  * (localStorage "rabbithole-together-base").
  *
- * And listening along with somebody (along.js): the same, but only heard. A listener is in a shared rabbithole, or
+ * And digging along with somebody (along.js): the same, but only heard. A listener is in a shared rabbithole, or
  * along with somebody, or neither.
  */
 import { defineStore } from 'pinia';
@@ -53,7 +53,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 	const room = ref( null );
 	const host = ref( false );
 	const heard = shallowRef( null );    // the newest saying, anyone's: itself, as it is asked whether one is it (doing)
-	const others = ref( new Set() );     // who else has said anything
+	const many = ref( 1 );               // how many are in the room, this listener with them: the relay's count
 	const linked = ref( false );         // the stream is open
 	const along = ref( null );           // whoever is listened along with: { key, name }
 	const alongIs = ref( 'coming' );     // 'coming' | 'with' | 'held' (paused here) | 'lost' (on a song our files don't know)
@@ -99,6 +99,12 @@ export const useTogetherStore = defineStore( 'together', () => {
 		const s = mine();
 		if ( ! s.now ) {
 			return;
+		}
+		// Come by a link to a room with nothing on yet, the song this page itself begins with is on for want of any: said
+		// as seq 0, so that whatever anybody picks stands over it. It was said as a pick, and undid the one the other had
+		// just made (seen 30 Dec 2026).
+		if ( ! host.value && ! heard.value && s.now.cid === songs.booted ) {
+			s.seq = 0;
 		}
 		if ( ! force && heard.value && gist( s ) === gist( heard.value ) ) {
 			return;
@@ -208,7 +214,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 				if ( ! s.now.playing && player.model ) {
 					player.model.pause();                            // else one put on where another plays, plays (model.js loadSong)
 				}
-				if ( ! await songs.playCid( plan.play, { play: s.now.playing, still } ) ) {
+				if ( ! await songs.playCid( plan.play, { play: s.now.playing, still: () => still() && ( s.seq !== 0 || ! here().cid ) } ) ) {
 					return;
 				}
 				on = here().cid;
@@ -276,14 +282,15 @@ export const useTogetherStore = defineStore( 'together', () => {
 		} catch ( err ) {
 			return;
 		}
+		if ( s && Number.isInteger( s.here ) && s.here > 0 ) {
+			many.value = s.here;
+			return;
+		}
 		if ( ! s || typeof s.seq !== 'number' ) {
 			return;
 		}
 		seq = Math.max( seq, s.seq );
-		if ( s.by !== by ) {
-			others.value = new Set( [ ...others.value, s.by ] );
-		}
-		if ( ! newer( s, heard.value ) ) {
+		if ( ! newer( s, heard.value ) || ( s.seq === 0 && here().cid ) ) {           // (0: nobody's pick, for where nothing is on)
 			return;
 		}
 		heard.value = s;
@@ -394,7 +401,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		return true;
 	}
 
-	/** "Share this rabbithole": a room of this one's own, its link in the address and on the clipboard, and what is on now said there. */
+	/** "Dig together": a room of this one's own, its link in the address and on the clipboard, and what is on now said there. */
 	async function share() {
 		if ( ! room.value ) {
 			join( nameOf( 10 ), { hosting: true } );
@@ -424,7 +431,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 		room.value = null;
 		host.value = false;
-		others.value = new Set();
+		many.value = 1;
 		heard.value = null;
 		const url = new URL( window.location.href );
 		url.searchParams.delete( 'together' );
@@ -472,5 +479,5 @@ export const useTogetherStore = defineStore( 'together', () => {
 		join( asked, { hosting } );
 	}
 
-	return { room, host, link, linked, others, heard, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part };
+	return { room, host, link, linked, many, heard, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part };
 } );
