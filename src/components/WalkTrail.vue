@@ -61,11 +61,14 @@ async function shareIt() {
 /** The graph's own page, in its "your rabbithole" view, told it is Rabbithole's. */
 const SRC = '/bacon?walk=mini&host=rabbithole';
 
-const open = ref( false );
+const open = computed( { get: () => layout.rabbithole, set: ( is ) => {
+	layout.rabbithole = is;
+} } );
 const frame = ref( null );
 
-/** The songs queued after the one on now, with how each is reached: drawn ahead of where you are. */
-const ahead = computed( () => aheadOf( player.upNext, walk.markOf, picker.ours ) );
+/** The songs queued after the one on now, with how each is reached: drawn ahead of where you are. Along with somebody, all
+ *  that is ahead of them, of which only the next few are queued here (along.js AHEAD). */
+const ahead = computed( () => together.ahead || aheadOf( player.upNext, walk.markOf, picker.ours ) );
 /** The song's last seconds, counted by the second: said each second of them, so a seek in them is heard; -1 before. */
 const leadTick = computed( () => {
 	const left = leadLeft( player.time, player.duration );

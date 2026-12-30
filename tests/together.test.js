@@ -4,7 +4,7 @@
  * reflect on everyone else's").
  */
 import { describe, it, expect } from 'vitest';
-import { nameOf, roomOk, newer, saying, gist, standsAt, toStand } from '../src/together.js';
+import { BEHIND, nameOf, roomOk, newer, saying, gist, standsAt, toStand, walkOut } from '../src/together.js';
 
 const song = ( cid, title ) => ( { _trackCid: cid, title } );
 
@@ -79,5 +79,21 @@ describe( 'names', () => {
 		expect( roomOk( nameOf( 10 ) ) ).toBe( true );
 		expect( roomOk( 'NO' ) ).toBe( false );
 		expect( roomOk( '../x' ) ).toBe( false );
+	} );
+} );
+
+// Justin, #connectome, 30 Dec 2026, 02:56Z: "Why only see what's next? Isn't the whole point to share the rabbithole?"
+describe( 'the way a rabbithole came, as it is said', () => {
+	const hops = ( n ) => Array.from( { length: n }, ( _, i ) => ( { cid: 'Qm' + i, song: 'S' + i, via: i ? { name: 'Sky', instrument: 'bass' } : null, why: i ? 'chase' : null, at: 5 } ) );
+	it( 'is its songs, who was followed to each and why, where it stands, and who is chased', () => {
+		expect( walkOut( { hops: hops( 2 ), at: 0, chasing: 'Sky', mode: 'chase' } ) ).toEqual( { hops: [ { cid: 'Qm0', song: 'S0', mark: null }, { cid: 'Qm1', song: 'S1', mark: { name: 'Sky', instrument: 'bass', why: 'chase' } } ],
+			at: 0, chasing: 'Sky', mode: 'chase' } );
+		expect( walkOut( {} ) ).toBeNull();
+		expect( saying( { seq: 1, by: 'x', walk: walkOut( { hops: hops( 1 ) } ) } ).walk.at ).toBe( 0 );
+	} );
+	it( 'is the last of a long one, with where it stands always in it', () => {
+		const long = walkOut( { hops: hops( BEHIND + 50 ), at: BEHIND + 49 } ), back = walkOut( { hops: hops( BEHIND + 50 ), at: 3 } );
+		expect( [ long.hops.length, long.hops[ long.at ].cid ] ).toEqual( [ BEHIND, 'Qm' + ( BEHIND + 49 ) ] );
+		expect( [ back.hops.length, back.hops[ back.at ].cid ] ).toEqual( [ BEHIND, 'Qm3' ] );
 	} );
 } );

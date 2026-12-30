@@ -98,7 +98,7 @@ const dial = ( n ) => ( Number.isInteger( n ) && n >= 1 && n <= 5 ? n : 0 );
  * @param {Object} state
  * @return {Object} The message.
  */
-export function walkMessage( { hops = [], ahead = [], lead = null, chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false, rate = null } = {} ) {
+export function walkMessage( { hops = [], ahead = [], lead = null, chasing = null, chaseMode = null, now = null, nowSong = null, nowNight = null, playing = false, mode = 'full', night = false, at = -1, steering = false, rate = null, whose = null } = {} ) {
 	return {
 		rabbithole: 'walk',
 		// This shell signs a listener in over the graph (SignIn.vue): a way to the wiki's sign-in page in the graph
@@ -162,6 +162,9 @@ export function walkMessage( { hops = [], ahead = [], lead = null, chasing = nul
 		// instead of being dark inside a light page (Justin, 15 Nov 2026,
 		// item 35).
 		night: !! night,
+		// Somebody else's rabbithole, looked at (DigView.vue; Justin, #connectome, 30 Dec 2026, 02:56Z): what it is called,
+		// and who stands where "you are here" would be. Not said of the listener's own.
+		...( whose ? { whose: { title: String( whose.title ), here: String( whose.here ) } } : {} ),
 		// Whether the reader is steering the graph (traverse mode off) or the
 		// music is: steering, the graph shows its search bar and the way come
 		// (shell.js; the graph's own page under "one shell").

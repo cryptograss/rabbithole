@@ -9,6 +9,11 @@
  * the rest, and this browser keeps them (01:46Z: "let's definitely give people the option to show their names"):
  *
  *   counted   on until unticked. Off, nothing is said of this listener at all.
+ *
+ * What is said is the rabbithole whole: the way it came, where it stands, what is lined up; and paused, it is said still
+ * (Justin, 30 Dec 2026, 02:56Z: "Why paused digs not listed? Why don't we just list them as paused?" and "Isn't the whole
+ * point to share the rabbithole, including the experience of digging it?").
+ *
  *   shows     off until ticked: their PickiPedia name, beside the song. It is kept as the name that was ticked, so
  *             another person signed in at this browser isn't shown on the first one's say.
  */
@@ -19,7 +24,6 @@ import { useAccountStore } from './account.js';
 import { useSignInStore } from './signin.js';
 import { relayBase, useTogetherStore } from './together.js';
 import { nameOf, standsAt } from '../together.js';
-import { AHEAD } from '../along.js';
 import { hereSaid } from '../here.js';
 import { hereLine } from '../here-line.js';
 
@@ -65,6 +69,16 @@ export const useHereStore = defineStore( 'here', () => {
 		return counted.value && ( player.playing || player.coming ) && ! player.held && song && song._trackCid ?
 			{ cid: song._trackCid, song: song.title || null } : null;
 	} );
+	/** Has a song been heard here since the page was opened? One that only stands ready, as on arriving, is no dig. */
+	const began = ref( false );
+	watch( () => player.playing && ! player.held, ( now ) => {
+		began.value = began.value || !! now;
+	}, { immediate: true, flush: 'sync' } );
+	/** The song they have paused, or have come to the end of: still a dig, and listed so. */
+	const rested = computed( () => {
+		const song = player.song;
+		return counted.value && began.value && ! player.playing && ! player.coming && song && song._trackCid ? { cid: song._trackCid, song: song.title || null } : null;
+	} );
 	/** How many are listening; null where the relay has not said. */
 	const listening = computed( () => ( said.value ? said.value.listening : null ) );
 	/** How many are digging along with this listener. */
@@ -86,19 +100,20 @@ export const useHereStore = defineStore( 'here', () => {
 		if ( player.coming ) {
 			return word ? { stands: { ...word, now: { ...word.now, t: Math.round( standsAt( word ) * 10 ) / 10 } } } : {};
 		}
-		const { now, queue } = together.standing();
-		word = now ? { seq: ++seq, now, queue: queue.slice( 0, AHEAD ) } : null;
+		const { now, queue, walk } = together.standing();
+		word = now ? { seq: ++seq, now, queue, ...( walk ? { walk } : {} ) } : null;
 		return word ? { stands: word } : {};
 	}
 
 	/** What the relay is told: the song on, or while the next is on its way, the one their word still stands in. */
 	function saying() {
-		if ( ! mine.value ) {
+		const song = mine.value || rested.value;
+		if ( ! song ) {
 			return null;
 		}
 		const at = stands();
-		const on = at.stands ? { cid: at.stands.now.cid, song: at.stands.now.song } : mine.value;
-		return { by, ...on, ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : {} ), ...at };
+		const on = at.stands ? { cid: at.stands.now.cid, song: at.stands.now.song } : song;
+		return { by, ...on, ...( mine.value ? {} : { paused: true } ), ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : together.room ? { in: together.room } : {} ), ...at };
 	}
 
 	let line = null;
@@ -124,8 +139,8 @@ export const useHereStore = defineStore( 'here', () => {
 	}
 	// Whatever is said of this listener, said again when it changes: the song, their boxes, and while it plays whatever
 	// one digging along would have to do the same: a seek, a song that took a while to sound, what comes next.
-	watch( () => ( mine.value ? [ mine.value.cid, shows.value, together.along && together.along.key,
-		! together.along ? [ together.jumps, !! player.coming, ( player.upNext || [] ).slice( 0, AHEAD ).map( ( s ) => s._trackCid ) ] : null ] : null ),
+	watch( () => ( mine.value || rested.value ? [ ( mine.value || rested.value ).cid, !! mine.value, shows.value, together.along && together.along.key, together.room,
+		! together.along ? [ together.jumps, !! player.coming, ( player.upNext || [] ).map( ( s ) => s._trackCid ), together.where ] : null ] : null ),
 	( now, was ) => {
 		if ( JSON.stringify( now ) !== JSON.stringify( was ) ) {
 			look();

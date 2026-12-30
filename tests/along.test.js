@@ -16,10 +16,11 @@ const files = { graph: { people: [ [ 'Harry Clark' ] ], music: [ [ 'discogs:1', 
 const put = ( cid, play ) => Object.assign( player, { song: { _trackCid: cid }, status: play ? 'PLAYING' : 'PAUSED', playing: play, time: 0, duration: 200 } );
 const songs = { charted: [], chartedList: async () => [], playCid: vi.fn( async ( cid, { play } ) => put( cid, play ) ),
 	queueCid: vi.fn( async ( cid ) => player.upNext.push( { _trackCid: cid } ) ) };
-const walk = { mark: vi.fn(), markOf: () => null, hops: [] };
+const walk = reactive( { mark: vi.fn(), markOf: () => null, hops: [], at: -1, takeUp: vi.fn( ( hops, at ) => Object.assign( walk, { hops, at } ) ) } );
 vi.mock( '../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
 vi.mock( '../src/stores/song.js', () => ( { useSongStore: () => songs } ) );
 vi.mock( '../src/stores/walk.js', () => ( { useWalkStore: () => walk } ) );
+vi.mock( '../src/stores/picker.js', () => ( { usePickerStore: () => ( { following: null, mode: 'quest' } ) } ) );
 vi.mock( '../src/wiki/search.js', () => ( { searchFiles: async () => files } ) );
 vi.mock( '../src/together-link.js', () => ( { link: ( url, on ) => {
 	const l = { url, ...on, close: vi.fn() };
@@ -27,7 +28,7 @@ vi.mock( '../src/together-link.js', () => ( { link: ( url, on ) => {
 	return l;
 } } ) );
 
-import { alongDoes, ending, heardAlong } from '../src/along.js';
+import { alongDoes, ending, heardAlong, walkFrom } from '../src/along.js';
 import { useTogetherStore } from '../src/stores/together.js';
 
 describe( 'what the relay says of whoever is followed', () => {
@@ -38,6 +39,17 @@ describe( 'what the relay says of whoever is followed', () => {
 		expect( s.now ).toEqual( { cid: 'QmA', song: null, t: 60, playing: true, when: 98000, mark: { name: 'Harry Clark', instrument: null, why: 'chase' } } );
 		expect( s.queue ).toEqual( [ { cid: 'QmB', song: null, mark: null } ] );
 		expect( JSON.stringify( s ) ).not.toContain( 'BUY' );
+	} );
+	// Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole point to share the rabbithole, including the experience of digging it?"
+	it( 'has the whole rabbithole: the songs it came by, who was followed, whom they chase and all that is ahead, in our words', () => {
+		const walk = { hops: [ { cid: 'QmB', song: 'BUY', mark: { name: 'BUY', why: 'quest' } }, { cid: 'QmNobody', song: 'BUY' }, { cid: 'QmA', mark: { name: 'Harry Clark', why: 'chase' } }, { cid: 'QmC' } ], at: 2, chasing: 'Harry Clark', mode: 'chase' };
+		const r = heardAlong( { ...data, walk }, files ).rabbithole;
+		expect( r.hops.map( ( h ) => [ h.song, h.via && h.via.name, h.why ] ) ).toEqual( [ [ 'Bee', null, 'quest' ], [ 'a song the bacon graphs don’t know', null, null ], [ 'August', 'Harry Clark', 'chase' ], [ 'Sea', null, null ] ] );
+		expect( [ r.at, r.chasing, r.mode, r.ahead.map( ( a ) => a.song ) ] ).toEqual( [ 2, 'Harry Clark', 'chase', [ 'Bee', 'a song the bacon graphs don’t know' ] ] );
+		expect( JSON.stringify( r ) ).not.toContain( 'BUY' );
+		for ( const bad of [ null, 7, { hops: 7 }, { ...walk, at: 9 }, { ...walk, at: 1 }, { ...walk, hops: [ ...walk.hops, null ] } ] ) {
+			expect( walkFrom( { ...data, walk: bad }, files ), JSON.stringify( bad ) ).toBeNull();     // at 1: not the song they are on
+		}
 	} );
 	it( 'plays nothing our files don\'t know, and knows a goodbye and a muddle', () => {
 		expect( heardAlong( { ...data, now: { ...data.now, cid: 'QmNobody' } }, files ) ).toEqual( { lost: true } );
@@ -256,5 +268,60 @@ describe( 'listening along', () => {
 		expect( together.room ).toMatch( /^[a-z0-9]{10}$/ );
 		together.follow( { key: 'akey1234', name: null } );
 		expect( [ together.room, window.location.search ] ).toEqual( [ null, '' ] );
+	} );
+} );
+
+// Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole point to share the rabbithole, including the experience of digging it?"
+describe( 'whoever digs along is in the rabbithole they dig along in', () => {
+	const hop = ( cid, why = null ) => ( { cid, mark: why ? { name: 'Harry Clark', why } : null } );
+	const says = async ( seq, cid, hops, at, queue = [] ) => {
+		lines[ lines.length - 1 ].onSaying( JSON.stringify( { seq, by: 'akey1234', ago: 0, now: { cid, t: 10, playing: true, mark: { name: 'Harry Clark', why: 'chase' } }, queue, walk: { hops, at } } ) );
+		await flushPromises();
+	};
+	beforeEach( () => {
+		setActivePinia( createPinia() );
+		songs.playCid.mockImplementation( async ( cid, { play } ) => put( cid, play ) );
+		Object.assign( player, { song: { _trackCid: 'QmC' }, status: 'PLAYING', playing: true, coming: false, upNext: [], model: null } );
+		Object.assign( walk, { hops: [ { cid: 'QmC' } ], at: 0 } );
+		walk.mark.mockClear();
+		walk.takeUp.mockClear();
+	} );
+	it( 'from its start, come to by nobody of their own, and step for step after that', async () => {
+		const together = useTogetherStore();
+		together.follow( { key: 'akey1234', name: 'Sky' } );
+		await says( 1, 'QmB', [ hop( 'QmA' ), hop( 'QmB', 'chase' ) ], 1, [ hop( 'QmA', 'quest' ), hop( 'QmC' ), hop( 'QmA' ), hop( 'QmB' ) ] );
+		expect( walk.mark.mock.calls[ 0 ] ).toEqual( [ 'QmB', null ] );                              // no word of Harry: nobody led there from Sea
+		expect( walk.hops.map( ( h ) => h.cid ) ).toEqual( [ 'QmA', 'QmB' ] );
+		expect( together.ahead.map( ( h ) => h.song ) ).toEqual( [ 'August', 'Sea', 'August', 'Bee' ] );   // all of it drawn; three of them queued
+		walk.mark.mockClear();
+		await says( 2, 'QmA', [ hop( 'QmA' ), hop( 'QmB', 'chase' ) ], 0 );                             // they went back: a step, nothing cut
+		expect( walk.mark.mock.calls[ 0 ] ).toEqual( [ 'QmA', { step: 0 } ] );
+		expect( walk.at ).toBe( 0 );
+	} );
+	it( 'and stands in no walk of theirs whose song never came on', async () => {
+		songs.playCid.mockImplementation( async () => false );
+		useTogetherStore().follow( { key: 'akey1234', name: 'Sky' } );
+		await says( 1, 'QmB', [ hop( 'QmA' ), hop( 'QmB', 'chase' ) ], 1 );
+		expect( walk.takeUp ).not.toHaveBeenCalled();
+	} );
+	it( 'and a room\'s way is read before it is said again, and no less of it is taken than is had', async () => {
+		const post = vi.fn( async () => ( { ok: true } ) );
+		vi.stubGlobal( 'fetch', post );
+		const together = useTogetherStore();
+		together.join( 'abcdefghij' );
+		const said = ( s ) => lines[ lines.length - 1 ].onSaying( JSON.stringify( s ) );
+		const now = { cid: 'QmB', t: 1, playing: true, when: Date.now(), mark: null };
+		said( { seq: 5, by: 'other', now, queue: [], rabbithole: { hops: [ { cid: 'QmB', song: 'BUY MY THING' } ], at: 0, ahead: [] }, walk: { hops: [ hop( 'QmA' ), hop( 'QmB', 'chase' ) ], at: 1 } } );
+		await flushPromises();
+		expect( [ walk.hops.length, walk.at ] ).toEqual( [ 2, 1 ] );
+		expect( JSON.stringify( walk.hops ) ).not.toContain( 'BUY' );
+		lines[ lines.length - 1 ].onOpen();                                                           // the line back: said over, as it was said
+		expect( Object.keys( JSON.parse( post.mock.calls.pop()[ 1 ].body ) ) ).toEqual( [ 'seq', 'by', 'now', 'queue', 'walk' ] );
+		expect( together.standing().walk.hops ).toHaveLength( 2 );
+		said( { seq: 6, by: 'other', now, queue: [], walk: { hops: [ hop( 'QmB' ) ], at: 0 } } );
+		expect( together.standing().walk ).toBeUndefined();                                           // being read
+		await flushPromises();
+		expect( walk.hops ).toHaveLength( 2 );
+		vi.unstubAllGlobals();
 	} );
 } );

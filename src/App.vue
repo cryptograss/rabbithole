@@ -20,6 +20,7 @@ import { usePlayerStore } from './stores/player.js';
 import { usePickerStore } from './stores/picker.js';
 import { useTogetherStore } from './stores/together.js';
 import { useHereStore } from './stores/here.js';
+import { useLookStore } from './stores/look.js';
 import { useDeliveriesStore } from './stores/deliveries.js';
 import { SHELVES } from './deliveries/catalog.js';
 import * as wiki from './wiki/api.js';
@@ -40,6 +41,7 @@ import ReachSwitch from './components/ReachSwitch.vue';
 import WikiPane from './components/WikiPane.vue';
 import EditorPanel from './components/EditorPanel.vue';
 import ListenChoice from './components/ListenChoice.vue';
+import DigView from './components/DigView.vue';
 import ShowMenu from './components/ShowMenu.vue';
 import SignIn from './components/SignIn.vue';
 import VideoStage from './components/VideoStage.vue';
@@ -52,6 +54,8 @@ const songs = useSongStore();
 useTogetherStore();
 // Who else is listening, and to what; and this listener's song said to them (stores/here.js).
 useHereStore().start();
+// One of their rabbitholes, looked at (stores/look.js).
+const look = useLookStore();
 const pane = usePaneStore();
 const player = usePlayerStore();
 // The timeline is there only for a song in production: a chart not yet checked has no business beside the page
@@ -465,6 +469,7 @@ onBeforeUnmount( () => {
 		<TimelineView v-else-if="timelineHere" />
 
 		<!-- Asked for a track while another one is playing (item 15). -->
+		<DigView v-if="look.at" />
 		<ListenChoice />
 		<ShowMenu />
 		<!-- Signing in to the wiki, over the pane: nobody leaves the song to say who they are (Justin, 27 Dec 2026). -->

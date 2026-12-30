@@ -3,9 +3,10 @@
  * own files, and counted all the same where they don't know it.
  */
 import { describe, it, expect } from 'vitest';
-import { headline, heardSaid, hereSaid, named, onNow, whoIs, folkOn, alongSays } from '../src/here.js';
+import { cameBy, headline, heardSaid, hereSaid, lookSays, named, digsOn, whoIs, alongSays } from '../src/here.js';
 
 const graph = {
+	people: [ [ 'Jake Stargel' ] ],
 	music: [
 		[ 'lma:tm2024-01-12', 'show', 'The Travelin\' McCourys', '2024-01-12', 'The Travelin\' McCourys Live at The Grey Eagle on 2024-01-12', 2, '', '', '', [ '', 'The Grey Eagle', 'Asheville, NC' ] ],
 		[ 'discogs:1', 'record', 'Justin Holmes', '2024', 'Vowel Sounds', 3 ],
@@ -45,8 +46,8 @@ describe( 'a song somebody is on', () => {
 
 // Justin, #connectome, 29 Dec 2026, 03:59Z: whoever else is hearing what a bacon graph draws goes round it there
 describe( 'what the graphs are told of the others', () => {
-	const said = hereSaid( { listening: 7, you: 'k1234567', now: [
-		{ cid: 'QmAugust', song: 'BUY MY THING', n: 3, who: [ { name: 'Skyler Golden' }, { along: 'abcdefgh' } ] },
+	const said = hereSaid( { listening: 7, now: [
+		{ cid: 'QmAugust', song: 'BUY MY THING', n: 3, who: [ { name: 'Skyler Golden', on: 1 } ] },
 		{ cid: 'archive.org/tm2024-01-12/t01', song: 'King of the Hill', n: 1, who: [ { name: 'Fibonacci' } ] },
 		{ cid: 'archive.org/tm2024-01-12/t09', song: 'BUY MY THING', n: 1, who: [] },
 		{ cid: 'archive.org/solo2010/t02', song: 'Terrapin Station', n: 1 },
@@ -68,47 +69,81 @@ describe( 'what the graphs are told of the others', () => {
 } );
 
 describe( 'the list', () => {
-	const said = hereSaid( { listening: 7, now: [ { cid: 'QmAugust', song: 'August', n: 1 }, { cid: 'archive.org/tm2024-01-12/t02', song: 'Southbound', n: 3 },
-		{ cid: 'QmNobody', song: 'BUY MY THING', n: 2 }, { cid: 'QmVid', song: '', n: 1 } ] } );
+	const dig = ( id, cid, song, n, more = {} ) => ( { id, cid, song, n, who: [], along: id, by: null, together: false, next: [], ...more } );
+	const answer = { listening: 8, going: 5, now: [], dig: 'amine000', digs: [ dig( 'amine000', 'QmAugust', 'August', 1 ),
+		dig( 'dsharing', 'archive.org/tm2024-01-12/t02', 'Southbound', 4, { along: 'askyler0', by: 'Sky', together: true, who: [ { name: 'Sky', on: 1 }, { name: 'Harry', on: 2 } ],
+			next: [ { cid: 'archive.org/tm2024-01-12/t01', song: 'King of the Hill' }, { cid: 'archive.org/tm2024-01-12/t09', song: 'BUY MY THING' }, { cid: 'QmNobody', song: 'BUY MY THING' }, { cid: 'QmAugust' } ] } ),
+		dig( 'anobody0', 'QmNobody', 'BUY MY THING', 2 ), dig( 'avideo00', 'QmVid', '', 1 ) ] };
+	const said = hereSaid( answer );
 
-	it( 'has others\' songs first, then the one only you are on, and counts what it can\'t name', () => {
-		const { rows, more } = onNow( said, 'QmAugust', files );
-		expect( rows.map( ( r ) => [ r.title, r.who ] ) ).toEqual( [ [ 'Southbound', '3 people' ], [ 'Red Haired Boy - Gorlitzer Park 2024', '1 person' ], [ 'August', 'you' ] ] );
+	it( 'has others\' digs first, then yours where it is only you, and counts what it can\'t name', () => {
+		const { rows, more } = digsOn( said, files );
+		expect( rows.map( ( r ) => [ r.title, r.who, r.along ] ) ).toEqual( [ [ 'Southbound', '4 people', 'askyler0' ], [ 'Red Haired Boy - Gorlitzer Park 2024', '1 person', 'avideo00' ], [ 'August', 'you', null ] ] );
 		expect( more ).toBe( 2 );
 		expect( JSON.stringify( rows ) ).not.toContain( 'BUY MY THING' );
-		// A song you are on with others stays where the relay had it.
-		expect( onNow( said, 'archive.org/tm2024-01-12/t02', files ).rows.map( ( r ) => r.who ) ).toEqual( [ '1 person', 'you + 2', '1 person' ] );
+		// Two who are on one song by themselves are two digs.
+		expect( digsOn( hereSaid( { ...answer, digs: [ dig( 'aone0000', 'QmAugust', 'August', 1 ), dig( 'atwo0000', 'QmAugust', 'August', 1 ) ] } ), files ).rows ).toHaveLength( 2 );
+	} );
+
+	it( 'has who is in a dig, on how many devices, how many more, and the songs after this one our files know', () => {
+		const [ r ] = digsOn( said, files ).rows;
+		expect( [ r.folk, r.others, r.together, r.by ] ).toEqual( [ [ { name: 'Sky', on: 1 }, { name: 'Harry', on: 2 } ], 1, true, 'Sky' ] );
+		expect( r.next ).toEqual( [ '01. King of the Hill*', 'August' ] );
+	} );
+
+	it( 'keeps a dig you are in with others where the relay had it, and offers no digging along with that', () => {
+		const mine = digsOn( hereSaid( { ...answer, dig: 'dsharing' } ), files ).rows;
+		expect( mine.map( ( r ) => [ r.who, r.others, r.along ] ) ).toEqual( [ [ '1 person', 1, 'amine000' ], [ 'you + 3', 0, null ], [ '1 person', 1, 'avideo00' ] ] );
+		expect( digsOn( said, files, 'askyler0' ).rows[ 0 ].along ).toBeNull();          // along with it, and not counted
+	} );
+
+	// Justin, #connectome, 30 Dec 2026, 02:56Z: "Why paused digs not listed? Why don't we just list them as paused? Why only see what's next?"
+	it( 'lists a paused dig, last and saying so, with how many are in it whether they listen or not', () => {
+		const paused = { ...answer, resting: 2, digs: [ dig( 'apaused0', 'QmAugust', 'August', 0, { rest: 1 } ), dig( 'dsharing', 'QmAugust', 'August', 2, { rest: 1 } ), dig( 'amine000', 'QmVid', '', 0, { rest: 1 } ) ] };
+		const read = hereSaid( paused ), { rows, more } = digsOn( read, files );
+		expect( rows.map( ( r ) => [ r.id, r.who, r.paused, r.along ] ) ).toEqual( [ [ 'dsharing', '3 people', false, 'dsharing' ], [ 'apaused0', '1 person', true, 'apaused0' ], [ 'amine000', 'you', true, null ] ] );
+		expect( [ read.going, read.resting, more ] ).toEqual( [ 5, 2, 6 ] );                       // eight are listening: two of them in these
+	} );
+
+	it( 'says how a dig came to its song, by who was followed, and nothing our files don\'t know', () => {
+		const came = ( cid, mark = null, song = null ) => cameBy( { cid, song, mark }, files );
+		expect( [ came( 'QmAugust', { name: 'Jake Stargel', why: 'quest' } ), came( 'QmAugust', { name: 'Jake Stargel', why: 'warp' } ), came( 'QmAugust', { name: 'BUY MY THING', why: 'BUY' } ),
+			came( 'QmNobody', null, 'BUY MY THING' ), came( 'archive.org/tm2024-01-12/t09', null, 'BUY MY THING' ), cameBy( null, files ) ] ).toEqual( [
+			'from August by way of Jake Stargel', 'from August, warped to Jake Stargel', 'after August', '', '', '' ] );
+		const [ r ] = digsOn( hereSaid( { ...answer, digs: [ dig( 'aone0000', 'QmVid', '', 1, { songs: 7, came: { cid: 'QmAugust', song: 'x', mark: { name: 'Jake Stargel' } } } ) ] } ), files ).rows;
+		expect( [ r.came, r.songs, r.key ] ).toEqual( [ 'from August by way of Jake Stargel', 7, 'aone0000' ] );
+	} );
+
+	it( 'says whose a rabbithole is that is looked at, who stands in it, and whom they chase', () => {
+		const row = { by: 'Sky', who: '3 people', all: 3, together: true, paused: true };
+		expect( lookSays( row, null, 'Jake Stargel' ) ).toEqual( { title: 'Sky’s rabbithole', here: 'they are here', line: '3 people digging together · paused · chasing Jake Stargel' } );
+		expect( lookSays( { ...row, by: null, who: '1 person', all: 1, together: false, paused: false } ) ).toEqual( { title: 'Somebody’s rabbithole', here: 'somebody is here', line: '1 person' } );
+		expect( lookSays( null, 'Sky' ) ).toEqual( { title: 'Sky’s rabbithole', here: 'Sky is here', line: '' } );
 	} );
 
 	it( 'takes only an answer that is one', () => {
 		for ( const bad of [ null, 'x', {}, { listening: -1, now: [] }, { listening: 1 } ] ) {
 			expect( hereSaid( bad ) ).toBeNull();
 		}
-		expect( hereSaid( { listening: 2, now: [ null, { cid: 7, n: 1 }, { cid: 'a', n: 0 }, { cid: 'b', song: 4, n: 2, who: [ 7, { name: 5, along: 'NO/WAY' }, { name: 'Sky', along: 'askyler0' } ] } ], you: 'x', along: 'two' } ) )
-			.toEqual( { listening: 2, now: [ { cid: 'b', song: null, n: 2, who: [ { name: null, along: null }, { name: 'Sky', along: 'askyler0' } ] } ], you: null, along: 0 } );
-		expect( onNow( null, null, files ) ).toEqual( { rows: [], more: 0 } );
-	} );
-
-	it( 'offers each who can be listened along with once: named ones by name, then one of the rest', () => {
-		const a = 'aaaaaa', b = 'bbbbbb', c = 'cccccc', me = 'mmmmmm';
-		const who = [ { name: 'Harry', along: a }, { name: 'Sky', along: a }, { name: 'Rose', along: null }, { name: null, along: b }, { name: null, along: c }, { name: null, along: null } ];
-		expect( folkOn( who, me ) ).toEqual( [ { name: 'Harry', along: a, with: null }, { name: 'Sky', along: null, with: null }, { name: 'Rose', along: null, with: null }, { name: null, along: b, with: null } ] );
-		expect( folkOn( who, me, b ).map( ( p ) => p.along ) ).toEqual( [ a, null, null, c ] );          // along with b already
-		expect( folkOn( who, a ).slice( 0, 2 ) ).toEqual( [ { name: 'Harry', along: null, with: 'you' }, { name: 'Sky', along: null, with: 'you' } ] );
+		expect( hereSaid( { listening: 2, now: [ null, { cid: 7, n: 1 }, { cid: 'a', n: 0 }, { cid: 'b', song: 4, n: 2, who: [ 7, { name: 5 }, { name: 'Sky', on: 'x' } ] } ], dig: 'x', along: 'two', going: -1,
+			digs: [ null, { cid: 'a', n: 1 }, { id: 'NO/WAY', cid: 'a', n: 1 }, { id: 'aone0000', cid: 'a', n: 1, who: 7, along: 'NO/WAY', by: 4, together: 'yes', next: [ 7, { cid: 5 } ] } ] } ) )
+			.toEqual( { listening: 2, going: 1, resting: 0, now: [ { cid: 'b', song: null, n: 2, who: [ { name: 'Sky', on: 1 } ] } ], dig: null, along: 0,
+				digs: [ { id: 'aone0000', cid: 'a', song: null, n: 1, rest: 0, who: [], along: null, by: null, together: false, songs: 0, came: null, next: [] } ] } );
+		expect( digsOn( null, files ) ).toEqual( { rows: [], more: 0 } );
 	} );
 
 	it( 'says how it stands with whoever you are along with, named or not', () => {
 		const along = { name: 'Sky' }, someone = { name: null };
 		expect( [ { along, is: 'coming' }, { along, is: 'with' }, { along: someone, is: 'with' }, { along, is: 'with', paused: true }, { along: someone, is: 'held' }, { along, is: 'lost' },
 			{ parted: { name: 'Sky', how: 'gone' } }, { parted: { name: null, how: 'gone' } }, { parted: { name: 'Sky', how: 'left' } }, {} ].map( alongSays ) ).toEqual( [
-			'Catching up with Sky…', 'Digging along with Sky', 'Digging along', 'Sky has it paused', 'Paused. Press play and you catch up',
+			'Catching up with Sky…', 'Digging along with Sky', 'Digging along', 'Sky has it paused: it goes on here when they press play', 'Paused. Press play and you catch up',
 			'Sky is on something the bacon graphs don’t know: you’re with them again at the next song', 'Sky stopped listening: you’re on your own way again',
 			'They stopped listening: you’re on your own way again', 'You’re on your own way again', '' ] );
 	} );
 
 	it( 'says how many, and whether you are one', () => {
-		expect( [ headline( 0, false ), headline( 1, true ), headline( 1, false ), headline( 4, true ) ] ).toEqual( [ 'Nobody is listening just now',
-			'Just you listening, right now', '1 person listening right now', '4 people listening right now, you among them' ] );
+		expect( [ headline( 0, false ), headline( 1, true ), headline( 1, false, 1 ), headline( 4, true, 3 ), headline( 0, false, 0, 1 ), headline( 2, false, 2, 3 ) ] ).toEqual( [ 'Nobody is listening just now',
+			'Just you listening, right now', '1 dig going, 1 person listening', '3 digs going, 4 people listening, you among them', 'Nobody is listening just now; 1 dig paused', '2 digs going, 2 people listening; 3 digs paused' ] );
 		expect( [ whoIs( 1 ), whoIs( 2 ), whoIs( 1, true ), whoIs( 3, true ) ] ).toEqual( [ '1 person', '2 people', 'you', 'you + 2' ] );
 	} );
 } );

@@ -35,6 +35,24 @@ export function newer( a, b ) {
 	return String( a.by || '' ) > String( b.by || '' );
 }
 
+/** How many of the songs behind are said, the last of them; the relay takes no more (MOST_BEHIND). */
+export const BEHIND = 100;
+
+/**
+ * The way a rabbithole came, as it travels: the songs of the walk, oldest first, each with who was followed to it and
+ * why; which of them it stands on; and who is chased. Null for a walk not begun. (Justin, #connectome, 30 Dec 2026,
+ * 02:56Z: "Isn't the whole point to share the rabbithole, including the experience of digging it?") Pure.
+ */
+export function walkOut( { hops = [], at = -1, chasing = null, mode = null } = {} ) {
+	if ( ! hops.length ) {
+		return null;
+	}
+	const stand = at >= 0 && at < hops.length ? at : hops.length - 1;
+	const from = Math.max( 0, Math.min( hops.length - BEHIND, stand ) );
+	return { hops: hops.slice( from, from + BEHIND ).map( ( h ) => ( { cid: h.cid, song: h.song || null, mark: markOut( { ...h.via, why: h.why } ) } ) ),
+		at: stand - from, chasing: chasing || null, mode: mode || null };
+}
+
 /** A mark as it travels: who was followed and why, nothing else (a step of one listener's walk is theirs alone). */
 function markOut( m ) {
 	if ( ! m || typeof m.step === 'number' ) {
@@ -56,9 +74,9 @@ function markOut( m ) {
  * (quest, wander) are said by the host alone: every listener's rabbit picks the next song by itself, at random, and
  * two rabbits saying theirs in turn would never stop; the others hear the host's.
  *
- * @return {Object} { seq, by, now: { cid, song, t, playing, when, mark }, queue: [{ cid, song, mark }] }
+ * @return {Object} { seq, by, now: { cid, song, t, playing, when, mark }, queue: [{ cid, song, mark }], walk: walkOut's, if any }
  */
-export function saying( { seq, by, cid, song = null, t = 0, playing = false, when = Date.now(), mark = null, upNext = [], markOf = () => null, host = false } ) {
+export function saying( { seq, by, cid, song = null, t = 0, playing = false, when = Date.now(), mark = null, upNext = [], markOf = () => null, host = false, walk = null } ) {
 	const queue = [];
 	for ( const s of upNext || [] ) {
 		const c = s && s._trackCid;
@@ -75,7 +93,7 @@ export function saying( { seq, by, cid, song = null, t = 0, playing = false, whe
 		queue.push( { cid: c, song: s.title || null, mark: markOut( m ) } );
 	}
 	return { seq, by, now: cid ? { cid, song, t: Math.round( ( t || 0 ) * 10 ) / 10, playing: !! playing, when, mark: markOut( mark ) } : null,
-		queue: queue.slice( 0, 40 ) };
+		queue: queue.slice( 0, 40 ), ...( walk ? { walk } : {} ) };
 }
 
 /** What two sayings agree on, so a listener says nothing when nothing of theirs has changed: the song, playing or not, the queue. */
