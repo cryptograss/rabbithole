@@ -46,6 +46,16 @@ function me() {
 	}
 }
 
+/** The room this tab was in, where the page is loaded again or come back to, and not where it is come to anew. */
+function again() {
+	try {
+		const [ how ] = window.performance.getEntriesByType( 'navigation' );
+		return how && [ 'reload', 'back_forward' ].includes( how.type ) ? window.sessionStorage.getItem( 'rabbithole-together-room' ) : null;
+	} catch ( e ) {
+		return null;
+	}
+}
+
 export const useTogetherStore = defineStore( 'together', () => {
 	const player = usePlayerStore();
 	const songs = useSongStore();
@@ -451,6 +461,16 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 	}
 
+	/** The room this tab is in, and hosts, kept for when it is loaded again. */
+	function kept( hosts, is ) {
+		try {
+			window.sessionStorage.setItem( 'rabbithole-together-host', hosts );
+			window.sessionStorage.setItem( 'rabbithole-together-room', is );
+		} catch ( e ) {
+			/* no matter */
+		}
+	}
+
 	/** Into a room: this listener's changes said there from now, and everyone else's done here. */
 	function join( name, { hosting = false } = {} ) {
 		if ( ! roomOk( name ) ) {
@@ -460,11 +480,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		room.value = name;
 		host.value = hosting;
 		coming = ! hosting;
-		try {
-			window.sessionStorage.setItem( 'rabbithole-together-host', hosting ? name : '' );
-		} catch ( e ) {
-			/* no matter */
-		}
+		kept( hosting ? name : '', name );
 		listen();
 		return true;
 	}
@@ -498,6 +514,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 			return;
 		}
 		room.value = null;
+		kept( '', '' );
 		host.value = false;
 		many.value = 1;
 		heard.value = null;
@@ -542,8 +559,9 @@ export const useTogetherStore = defineStore( 'together', () => {
 		lastT = { t, at: now, length: player.duration };
 	} );
 
-	// Come by a shared rabbithole's link: into its room.
-	const asked = new URLSearchParams( window.location.search ).get( 'together' );
+	// Come by a shared rabbithole's link: into its room. Or loaded again in one: the address is the graph's own once that
+	// has moved, with no room in it, and whoever reloaded was out of theirs, and listed as a dig apart from it.
+	const asked = new URLSearchParams( window.location.search ).get( 'together' ) || again();
 	if ( asked ) {
 		let hosting = false;
 		try {

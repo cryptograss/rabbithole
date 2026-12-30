@@ -51,8 +51,11 @@ const shareSays = computed( () => {
 	if ( copied.value !== null ) {
 		return copied.value ? 'copied' : 'in the address';
 	}
-	return together.room ? '👥 ' + together.many : 'dig together';
+	return together.room ? '👥 ' + together.many : together.along ? 'start my own' : 'dig together';
 } );
+/** And what it does, over it. Digging along, it is off their dig and into one of this listener's own. */
+const shareDoes = computed( () => ( together.room ? 'Digging together: ' + together.link + ' (a click copies it again)' :
+	( together.along ? 'You’re digging along, and they pick. This starts a dig of your own from here' : 'Dig together' ) + ': a link that puts whoever opens it in this rabbithole with you, the same songs for all of you, and any of you picks' ) );
 
 async function shareIt() {
 	copied.value = await together.share();
@@ -193,7 +196,7 @@ onBeforeUnmount( () => {
 			<span>🐇 Your rabbithole</span>
 			<!-- "Share this rabbithole" (Justin, #connectome, 17 Dec 2026, 01:23Z), called Dig together since 30 Dec: a link that puts whoever opens it in this one, the same songs for all -->
 			<KeepRabbithole />
-			<button class="walk-share" :class="{ on: !! together.room }" @click="shareIt" @mouseleave="copied = null" @blur="copied = null" :aria-label="together.room ? 'Digging together, ' + together.many + ': copy the link again' : 'Dig together'" :title="together.room ? 'Digging together: ' + together.link + ' (a click copies it again)' : 'Dig together: a link that puts whoever opens it in this rabbithole with you, the same songs for all of you, and any of you picks'">{{ shareSays }}</button>
+			<button class="walk-share" :class="{ on: !! together.room }" @click="shareIt" @mouseleave="copied = null" @blur="copied = null" :aria-label="together.room ? 'Digging together, ' + together.many + ': copy the link again' : together.along ? 'Start a dig of your own, to dig together' : 'Dig together'" :title="shareDoes">{{ shareSays }}</button>
 			<button class="walk-more" @click="open = true" aria-label="The whole of your rabbithole" title="The whole of your rabbithole">open ▸</button>
 		</div>
 		<!-- The shade covers the page, never the player: Webamp's buttons work with the drawer open, and the drawer

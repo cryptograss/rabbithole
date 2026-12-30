@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { hereLine } from '../src/here-line.js';
 
-let win, clock, sent, heard, lost, mine, answers, beacons;
+let win, clock, sent, heard, lost, mine, answers, beacons, lines;
 
 function target( more ) {
 	const on = {};
@@ -21,6 +21,10 @@ const open = () => hereLine( '/together/here', { by: 'listener1', saying: () => 
 		sent.push( how.body ? JSON.parse( how.body ) : 'asked' );
 		const answer = answers.length > 1 ? answers.shift() : answers[ 0 ];
 		return answer === 200 ? { ok: true, status: 200, json: async () => ( { listening: 3, now: [] } ) } : { ok: false, status: answer };
+	}, hold: ( url, on ) => {
+		const line = { url, on, close: () => lines.splice( lines.indexOf( line ), 1 ) };
+		lines.push( line );
+		return line;
 	} } );
 /** The clock's alarm goes off. */
 async function ring() {
@@ -36,6 +40,7 @@ beforeEach( () => {
 	heard = [];
 	lost = [];
 	beacons = [];
+	lines = [];
 	mine = null;
 	answers = [ 200 ];
 	win = target( { document: target( { hidden: false } ), navigator: { sendBeacon: ( url, body ) => beacons.push( JSON.parse( body ) ) } } );
@@ -69,11 +74,51 @@ describe( 'the line about who is listening', () => {
 		expect( clock.at.ms ).toBe( 45000 );
 		win.document.hidden = true;
 		await ring();
-		expect( clock.at.ms ).toBe( 240000 );
+		expect( clock.at.ms ).toBe( 60000 );
 		await ring();
 		expect( sent ).toEqual( [ mine, mine, mine ] );
 		win.fire( 'pagehide' );
 		expect( beacons ).toEqual( [ { by: 'listener1', cid: null } ] );
+	} );
+
+	// Justin, #connectome, 30 Dec 2026, 16:19Z: "I closed the tab like 10 minutes ago and it's still showing."
+	it( 'holds a stream open from the first song said, to fall with the page, and lets go of it when there is nothing more to say', async () => {
+		const line = open();
+		await settle();
+		expect( lines ).toEqual( [] );                                       // only looking: nobody to be counted out
+		mine = song( 'QmA' );
+		line.tell();
+		await settle();
+		mine = { ...mine, paused: true };
+		line.tell();
+		await settle();
+		expect( lines.map( ( l ) => l.url ) ).toEqual( [ '/together/here/listener1/events' ] );
+		const { on } = lines[ 0 ], told = sent.length;
+		on.onOpen();
+		await settle();
+		expect( sent ).toHaveLength( told );
+		on.onDown();
+		on.onOpen();                                                         // the relay started again, and has forgotten everybody
+		await settle();
+		expect( sent.slice( told ) ).toEqual( [ mine ] );
+		mine = null;
+		line.tell();
+		await settle();
+		expect( lines ).toEqual( [] );
+	} );
+
+	it( 'says nothing more once the page is left, whatever the player does as it goes, until it is come back to', async () => {
+		mine = song( 'QmA' );
+		const line = open();
+		await settle();
+		win.fire( 'pagehide' );
+		mine = { ...mine, paused: true };
+		line.tell();
+		await settle();
+		expect( [ sent.length, beacons.length, lines.length ] ).toEqual( [ 1, 1, 0 ] );
+		win.fire( 'pageshow', { persisted: true } );
+		await settle();
+		expect( [ sent.length, lines.length ] ).toEqual( [ 2, 1 ] );
 	} );
 
 	it( 'goes on saying it while the page is out of sight, and asks nothing there while nothing plays, until it is looked at', async () => {
