@@ -42,7 +42,7 @@ const NAME = [ 'The', 'Oracle of', 'Bluegrass', 'Bacon' ];
 /** Nobody, a short name, and one longer than any bar has room for. */
 const READERS = [ null, 'JMyles', 'Skyler Golden Of Nashville' ];
 
-/** How many are listening: nobody, so nothing in the bar; and three digits' worth. */
+/** How many are listening: nobody, a 0; and three digits' worth. The number is in the bar either way. */
 const LISTENING = [ 0, 128 ];
 
 let failures = 0;
@@ -100,9 +100,7 @@ await Promise.all( READERS.flatMap( ( r ) => LISTENING.map( ( n ) => [ r, n ] ) 
 	// The far end is at its widest once the graph is in front and the wiki has said who this is.
 	await page.waitForSelector( reader ? '.rh-account-name' : '.rh-account.signed-out', { timeout: 30000 } );
 	await page.waitForSelector( '#rh-bar-faq', { timeout: 30000 } ).catch( () => {} );
-	if ( listening ) {
-		await page.waitForSelector( '.rh-here-btn', { timeout: 30000 } );
-	}
+	await page.waitForSelector( '.rh-here-btn', { timeout: 30000 } );
 	await page.evaluate( () => document.fonts.ready );
 
 	const who = ( reader || 'signed out' ) + ( listening ? `, ${ listening } listening` : '' );
@@ -135,10 +133,8 @@ await Promise.all( READERS.flatMap( ( r ) => LISTENING.map( ( n ) => [ r, n ] ) 
 			const words = want === 'whole' ? 'bacon graphs|off|pickipedia pages' : 'graphs|off|pages';
 			check( `the rocker's words: ${ at }`, m.words.join( '|' ) === words, m.words.join( ' / ' ) );
 		}
-		if ( listening ) {
-			const chip = await page.locator( '.rh-here-btn' ).boundingBox();
-			check( `how many are listening is there: ${ at }`, chip && chip.width > 20, JSON.stringify( chip ) );
-		}
+		const chip = await page.locator( '.rh-here-btn' ).boundingBox();
+		check( `how many are listening is there: ${ at }`, chip && chip.width > 20, JSON.stringify( chip ) );
 		row.push( `${ width }: ${ shown.join( ' ' ) || '(nothing)' }${ m.account && m.account.whole > m.account.width + 0.5 ? ' [their name cut]' : '' }` );
 	}
 	console.log( `  ${ who }\n    ${ row.join( '\n    ' ) }` );

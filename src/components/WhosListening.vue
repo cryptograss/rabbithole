@@ -20,12 +20,18 @@
  * says what it does. The boxes at the foot are what others get of you
  * (stores/here.js).
  *
- * With nobody listening, or no relay to ask, there is no button: it stands
- * only while there is something behind it, or while it is where you would go
- * to be counted again.
+ * It is there whenever the relay answers, a 0 on it with nobody listening. It
+ * stood only while somebody was, and so on a quiet night there was no sign in
+ * the bar that any of this existed (Justin, 30 Dec 2026, 02:09Z: "I'm still
+ * not seeing dig-together or a listener count or anything").
+ *
+ * And under the songs, the two ways to hear the same thing as somebody else,
+ * side by side since they are so alike (Justin, 29 Dec, 03:38Z): along, they
+ * pick; together, a link, and any of you picks (stores/together.js). That one
+ * was only in the drawer, over a walk begun, and on a phone nowhere.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { alongSays, headline, named, onNow, people } from '../here.js';
+import { alongSays, folkOn, headline, named, onNow, people } from '../here.js';
 import { searchFiles } from '../wiki/search.js';
 import { askOrPlay } from '../wiki/queue.js';
 import { useAccountStore } from '../stores/account.js';
@@ -46,13 +52,20 @@ const open = ref( false );
 const files = ref( null );
 const box = ref( null );
 
-const shown = computed( () => open.value || here.listening > 0 || ( here.listening !== null && ! here.counted ) );
+const shown = computed( () => open.value || here.listening !== null );
 const mine = computed( () => here.mine && here.mine.cid );
 const known = computed( () => ( { ...files.value, charted: songs.charted } ) );
 const list = computed( () => ( files.value ? onNow( here.said, mine.value, known.value, together.along && together.along.key ) : { rows: [], more: 0 } ) );
 const says = computed( () => headline( here.listening, !! mine.value ) );
+/** Is anybody but this listener on the list to dig along with? */
+const others = computed( () => !! here.said && here.said.now.some( ( r ) => folkOn( r.who, here.said.you ).some( ( p ) => p.along ) ) );
+const digging = computed( () => ( together.many > 1 ? 'Digging together, ' + together.many + ' of you' : 'Digging together: nobody has opened the link yet' ) );
+/** The link just copied, or not: this browser wouldn't, and it is there to copy by hand. */
+const copied = ref( null );
 const alongIs = computed( () => alongSays( { along: together.along, is: together.alongIs, parted: together.parted,
 	paused: !! ( together.heard && together.heard.now && ! together.heard.now.playing ) } ) );
+
+const doing = computed( () => ( together.along ? alongIs.value + '. ' : together.room ? digging.value + '. ' : '' ) );
 
 async function show() {
 	open.value = true;
@@ -65,6 +78,7 @@ async function show() {
 function close() {
 	open.value = false;
 	together.parted = null;                                                    // said, and seen
+	copied.value = null;
 }
 
 // A cut the graph has no line for is named by the wiki's own list, asked only where there is one.
@@ -83,6 +97,15 @@ function play( r ) {
 function follow( p ) {
 	layout.openDock();
 	together.follow( { key: p.along, name: p.name } );
+}
+
+/** One rabbithole for all of you: its link made and copied, or copied again. */
+async function dig() {
+	copied.value = await together.share();
+}
+function leaveIt() {
+	copied.value = null;
+	together.leave();
 }
 
 /** Whose name it is, in the pane: their page on the wiki. */
@@ -110,8 +133,8 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 
 <template>
 	<div v-if="shown" ref="box" class="rh-here" @keydown.esc="close">
-		<button type="button" class="rh-bar-btn rh-here-btn" :class="{ along: !! together.along }" :aria-expanded="open" :title="( together.along ? alongIs + '. ' : '' ) + says + ': what’s on'"
-			:aria-label="( together.along ? alongIs + '. ' : '' ) + says + ': what’s on'" @click="open ? close() : show()">
+		<button type="button" class="rh-bar-btn rh-here-btn" :class="{ along: !! together.along || !! together.room }" :aria-expanded="open" :title="doing + says + ': what’s on'"
+			:aria-label="doing + says + ': what’s on'" @click="open ? close() : show()">
 			<!-- The number, with headphones on. -->
 			<span class="rh-here-n"><svg viewBox="0 0 24 22" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2.6 12v-1.5a9.4 9 0 0 1 18.8 0V12" /><rect x="1" y="10.5" width="3.6" height="8" rx="1.5" /><rect x="19.4" y="10.5" width="3.6" height="8" rx="1.5" /></svg>{{ here.listening || 0 }}</span>
 			<span class="rh-here-word">listening</span>
@@ -126,7 +149,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 					<span class="rh-search-title">{{ r.title }}</span>
 					<span v-if="r.line" class="rh-search-line">{{ r.line }}</span>
 					<span v-if="r.folk.length" class="rh-here-folk">
-						<span v-for="( p, i ) in r.folk" :key="i" class="rh-here-one"><a v-if="p.name" :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-else-if="i">somebody else</i><i v-if="p.with">along with you</i><button v-if="p.along" type="button" class="rh-search-act along" :title="'Hear what ' + ( p.name || 'they' ) + ( p.name ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Dig along' + ( p.name ? ' with ' + p.name : '' )" @click="follow( p )">Dig along</button></span>
+						<span v-for="( p, i ) in r.folk" :key="i" class="rh-here-one"><a v-if="p.name" :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-else-if="i">somebody else</i><i v-if="p.with">along with you</i><button v-if="p.along && ! ( together.room && r.you )" type="button" class="rh-search-act along" :title="'Hear what ' + ( p.name || 'they' ) + ( p.name ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Dig along' + ( p.name ? ' with ' + p.name : '' )" @click="follow( p )">Dig along</button></span>
 					</span>
 				</span>
 				<span class="rh-search-acts">
@@ -135,6 +158,14 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 				</span>
 			</div>
 			<p v-if="files && list.more" class="rh-search-note rh-search-more">{{ list.rows.length ? 'and ' + list.more + ' more' : people( list.more ) }}, on something the bacon graphs don’t know</p>
+			<div class="rh-here-ways">
+				<p v-if="! others && ! together.along" class="rh-here-way"><span><b>Dig along</b> with anybody listening: they show up here, and you hear what they pick, song after song.</span></p>
+				<p v-if="! together.room" class="rh-here-way"><span><b>Dig together</b> with a friend: send them a link, and any of you picks.</span><button type="button" class="rh-search-act dig" @click="dig">Dig together</button></p>
+				<div v-else class="rh-here-way on">
+					<span role="status">👥 {{ digging }}<input readonly class="rh-here-link" aria-label="The link to this rabbithole" :value="together.link" @focus="$event.target.select()"></span>
+					<span class="rh-search-acts"><button type="button" class="rh-search-act dig" @click="dig">{{ copied ? 'Copied' : 'Copy link' }}</button><button type="button" class="rh-search-act leave" @click="leaveIt">Leave</button></span>
+				</div>
+			</div>
 			<div class="rh-here-mine">
 				<label class="rh-here-count"><input type="checkbox" :checked="here.counted" @change="here.count( $event.target.checked )"> Count me: others see the song I’m on, and can dig along</label>
 				<label v-if="account.name" class="rh-here-count name"><input type="checkbox" :checked="here.shows" :disabled="! here.counted" @change="here.showName( $event.target.checked )"> <span>Show my name with it, <b>{{ account.name }}</b></span></label>
@@ -161,7 +192,13 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 .rh-here-one { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; }
 .rh-here-one a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rh-here-one i { color: #6b4f3a; }
-.rh-search-act.along { border-color: #4a7c59; color: #3f6b4c; }
+.rh-search-act.along, .rh-search-act.dig { border-color: #4a7c59; color: #3f6b4c; }
+.rh-here-ways { border-top: 1px solid #efe6da; }
+.rh-here-way { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 7px 10px; font-size: 12.5px; line-height: 1.4; }
+.rh-here-way > span:first-child { min-width: 0; flex: 1; }
+.rh-here-way .rh-search-act { flex: none; }
+.rh-here-way.on { background: #eaf1ea; color: #2f5039; }
+.rh-here-link { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 2px 5px; border: 1px solid #c4d6c6; border-radius: 4px; background: #fff; color: inherit; font: inherit; font-size: 11.5px; text-overflow: ellipsis; }
 .rh-here-mine { padding: 5px 0; border-top: 1px solid #efe6da; }
 .rh-here-count { display: flex; align-items: flex-start; gap: 6px; padding: 4px 10px; color: #6b4f3a; font-size: 12px; line-height: 1.35; cursor: pointer; }
 .rh-here-count input { flex: none; margin: 1px 0 0; }
@@ -172,8 +209,10 @@ button.rh-here-count:disabled { opacity: .5; cursor: default; }
 .rh-night .rh-here-with { color: #9cc7a8; }
 .rh-night .rh-here-along { background: #1f2a22; color: #b5d6be; }
 .rh-night .rh-here-one i { color: #b9a58f; }
-.rh-night .rh-search-act.along { border-color: #5f9670; color: #9cc7a8; }
-.rh-night .rh-here-mine { border-top-color: #2e2721; }
+.rh-night .rh-search-act.along, .rh-night .rh-search-act.dig { border-color: #5f9670; color: #9cc7a8; }
+.rh-night .rh-here-mine, .rh-night .rh-here-ways { border-top-color: #2e2721; }
+.rh-night .rh-here-way.on { background: #1f2a22; color: #b5d6be; }
+.rh-night .rh-here-link { background: #161310; border-color: #3d5443; }
 .rh-night .rh-here-count { color: #b9a58f; }
 /* A bar short of room: the headphones and what they are on, with no chip round them. */
 @media ( max-width: 1100px ) {

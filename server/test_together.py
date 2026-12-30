@@ -21,10 +21,10 @@ def free_port():
 
 
 class Stream:
-    """An ear on a room: reads the SSE stream in a thread, keeps each post."""
+    """An ear on a room: reads the SSE stream in a thread, keeps each post, and each count of who is in it."""
 
     def __init__(self, base, room):
-        self.posts = []
+        self.posts, self.counts = [], []
         self.r = urllib.request.urlopen(base + '/together/' + room + '/events', timeout=10)
         threading.Thread(target=self.read, daemon=True).start()
 
@@ -32,15 +32,17 @@ class Stream:
         try:
             for line in self.r:
                 if line.startswith(b'data: '):
-                    self.posts.append(json.loads(line[6:]))
+                    said = json.loads(line[6:])
+                    self.counts.append(said['here']) if 'here' in said else self.posts.append(said)
         except Exception:
             pass
 
-    def wait(self, n, t=5):
+    def wait(self, n, t=5, of=None):
+        of = self.posts if of is None else of
         end = time.time() + t
-        while len(self.posts) < n and time.time() < end:
+        while len(of) < n and time.time() < end:
             time.sleep(0.02)
-        return self.posts
+        return of
 
 
 class TestTogether(unittest.TestCase):
@@ -80,6 +82,16 @@ class TestTogether(unittest.TestCase):
         self.post('roomnew3', {'seq': 2, 'by': 'a', 'now': {'cid': 'Qtie'}})  # a tie: the higher by stands
         late = Stream(self.base, 'roomnew3')
         self.assertEqual(late.wait(1)[0]['now']['cid'], 'Qb')
+
+    def test_all_in_a_room_are_told_how_many_they_are_as_it_changes(self):
+        a = Stream(self.base, 'roomfour4')
+        self.assertEqual(a.wait(1, of=a.counts), [1])
+        b = Stream(self.base, 'roomfour4')
+        self.assertEqual(a.wait(2, of=a.counts), [1, 2])
+        self.assertEqual(b.wait(1, of=b.counts), [2])
+        ear = together.ROOMS.room('roomfour4')['ears'][1]
+        together.ROOMS.leave(together.ROOMS.room('roomfour4'), ear)
+        self.assertEqual(a.wait(3, of=a.counts), [1, 2, 1])
 
     def test_refuses_what_is_not_a_post(self):
         self.assertEqual(self.post('roomrefu4', b'not json'), 400)

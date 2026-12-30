@@ -45,14 +45,13 @@ const together = useTogetherStore();
 /** Just pressed: the link went to the clipboard, or couldn't. */
 const copied = ref( null );
 
-/** What the share button says: share, or who is in it with you. */
+/** What the button says: Dig together, or how many of you are. It is in the bar's list too, where phones have it (WhosListening.vue). */
 const shareSays = computed( () => {
 	// short: the sidebar is 277px, and the row holds the rabbithole's name and the way to the whole of it as well
 	if ( copied.value !== null ) {
 		return copied.value ? 'copied' : 'in the address';
 	}
-	const n = together.others.size;
-	return together.room ? '👥 ' + ( n + 1 ) : '👥 share';
+	return together.room ? '👥 ' + together.many : 'dig together';
 } );
 
 async function shareIt() {
@@ -189,10 +188,10 @@ onBeforeUnmount( () => {
 		<KeepRabbithole v-if="layout.isBar" />
 		<div class="walk-label" v-else>
 			<span>🐇 Your rabbithole</span>
-			<!-- Share this rabbithole (Justin, #connectome, 17 Dec 2026, 01:23Z): a link that puts whoever opens it in this one, the same songs for all -->
+			<!-- "Share this rabbithole" (Justin, #connectome, 17 Dec 2026, 01:23Z), called Dig together since 30 Dec: a link that puts whoever opens it in this one, the same songs for all -->
 			<KeepRabbithole />
-			<button class="walk-share" :class="{ on: !! together.room }" @click="shareIt" @mouseleave="copied = null" @blur="copied = null" :aria-label="together.room ? 'Listening together, ' + ( together.others.size + 1 ) + ': copy the link again' : 'Share this rabbithole'" :title="together.room ? 'Listening together: ' + together.link + ' (a click copies it again)' : 'Share this rabbithole: a link that puts whoever opens it in this one with you, the same songs for all of you'">{{ shareSays }}</button>
-			<button class="walk-more" @click="open = true">the whole of it ▸</button>
+			<button class="walk-share" :class="{ on: !! together.room }" @click="shareIt" @mouseleave="copied = null" @blur="copied = null" :aria-label="together.room ? 'Digging together, ' + together.many + ': copy the link again' : 'Dig together'" :title="together.room ? 'Digging together: ' + together.link + ' (a click copies it again)' : 'Dig together: a link that puts whoever opens it in this rabbithole with you, the same songs for all of you, and any of you picks'">{{ shareSays }}</button>
+			<button class="walk-more" @click="open = true" aria-label="The whole of your rabbithole" title="The whole of your rabbithole">open ▸</button>
 		</div>
 		<!-- The shade covers the page, never the player: Webamp's buttons work with the drawer open, and the drawer
 		     follows them (Justin, #connectome, 17 Dec 2026, 04:09Z: "if you try to click something on webamp
@@ -211,7 +210,7 @@ onBeforeUnmount( () => {
 <style>
 /* In the dock: a label, and the last few steps. */
 .walk-trail { border-top: 1px solid #e3e2de; padding-top: .4em; margin-top: .4em; font-size: 12px; }
-.walk-label { display: flex; align-items: baseline; gap: .4em; font-weight: 600; }
+.walk-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em; font-weight: 600; }
 .walk-label > span, .walk-more { white-space: nowrap; }
 .walk-label .keep-rh { margin-left: auto; }
 .walk-share { flex: none; white-space: nowrap; background: none; border: 1px solid #c9c6bd; border-radius: 9px; font: inherit; font-size: 0.85em; color: #52514e; cursor: pointer; padding: 0 5px; }

@@ -9,8 +9,9 @@ The listeners agree; this only carries. A room is a name of letters and digits. 
 rabbithole stands (the song on now, how far in, whether it plays, what is queued after it) to /together/<room>,
 and hears every post to the room on /together/<room>/events (Server-Sent Events), the room's newest first. The
 newest is the one with the higher `seq`, a tie going to the higher `by`: every listener decides the same way, so
-they come to the same rabbithole whatever order the posts arrive in. Nothing is kept on disk; a room nobody has
-posted to or listened in for a day is forgotten.
+they come to the same rabbithole whatever order the posts arrive in. How many are in the room is told to all of them
+each time it changes ({"here": 2}, which has no seq and so is no post): whoever sent the link sees that somebody came.
+Nothing is kept on disk; a room nobody has posted to or listened in for a day is forgotten.
 
 And who is listening at all, shared rabbithole or not (Justin, #connectome, 29 Dec 2026, 01:12Z: "I'd like for
 rabbithole to be a little more multiplayer-by-default. For example, if others are listening, I'd like to see what
@@ -94,10 +95,31 @@ class Rooms:
         with self.lock:
             if newer(post, r['last']):
                 r['last'] = post
-            for ear in r['ears']:
-                ear.append(post)
-                ear.event.set()
+            self.tell(r, post)
         return True
+
+    def tell(self, r, what):
+        """To every ear in a room, the lock held."""
+        for ear in r['ears']:
+            ear.append(what)
+            ear.event.set()
+
+    def enter(self, r, ear):
+        """An ear in a room, which has the room as it stands in it first. False where the room is full."""
+        with self.lock:
+            if len(r['ears']) >= MOST_EARS:
+                return False
+            r['ears'].append(ear)
+            if r['last'] is not None:
+                ear.append(r['last'])
+                ear.event.set()
+            self.tell(r, {'here': len(r['ears'])})
+            return True
+
+    def leave(self, r, ear):
+        with self.lock:
+            r['ears'] = [e for e in r['ears'] if e is not ear]       # by itself: two empty ears are equal lists
+            self.tell(r, {'here': len(r['ears'])})
 
 
 def words(value, most):
@@ -419,13 +441,8 @@ class Handler(BaseHTTPRequestHandler):
         if r is None:
             return self.plain(503, 'too many rooms')
         ear = Ear()
-        with ROOMS.lock:
-            if len(r['ears']) >= MOST_EARS:
-                return self.plain(503, 'the room is full')
-            r['ears'].append(ear)
-            if r['last'] is not None:
-                ear.append(r['last'])               # the room as it stands, first
-                ear.event.set()
+        if not ROOMS.enter(r, ear):
+            return self.plain(503, 'the room is full')
 
         def posts():
             with ROOMS.lock:
@@ -435,8 +452,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.stream(ear, posts)
         finally:
-            with ROOMS.lock:
-                r['ears'] = [e for e in r['ears'] if e is not ear]   # by itself: two empty ears are equal lists
+            ROOMS.leave(r, ear)
 
     def along(self, key):
         """Somebody's rabbithole as it stands, for whoever listens along: heard, and never said to. One that has gone
