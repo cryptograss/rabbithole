@@ -20,14 +20,19 @@ which to /together/here, again every so often while it plays, and is answered wi
 on, by dig and by song (class Here). A dig is what Justin calls one or more people, or devices, playing the same
 rabbithole (#connectome, 30 Dec 2026, 02:39Z: "a playlist is a rabbithole, and a dig is the activity of one or more
 people / devices playing that rabbithole"): everybody in a room is one, and somebody with whoever listens along with
-them, and one listening alone. Two who happen on the same song by themselves are two. It is asked and answered, not a stream: a stream holds a thread, and every page open would
-have had one. A listener is a random name the answer never gives out.
+them, and one listening alone. Two who happen on the same song by themselves are two. One nobody in it is playing is
+still a dig, and is told as paused (02:56Z the same night: "Why paused digs not listed? Why don't we just list them as
+paused?"). It is asked and answered, not a stream: a stream holds a thread, and every page open would have had one. A
+listener is a random name the answer never gives out.
 
 And two things a listener may add to that (Justin, 01:46Z the same night: "let's definitely give people the option to
 show their names, and to listening along"). Their name: the one they are signed in to the wiki as, and only as the wiki
 itself says it (class Wiki), so nobody is shown as anybody else. And their rabbithole, to be listened along with: where
 it stands is said with the song, and heard by whoever follows on /together/along/<key>/events. The key is given out in
 the answer and is good for hearing alone: nothing is posted there, so whoever listens along moves nobody's music.
+What is heard is the whole rabbithole: the songs it came by, who was followed from each to the next and why, and all
+that is lined up (30 Dec, 02:56Z: "Why only see what's next? Isn't the whole point to share the rabbithole, including
+the experience of digging it?"). One who only looks at it hears the same, and is not counted as along (?look=1).
 
 Python's standard library only. python3 together.py [port] [host] [the wiki's host:port on this box]
 """
@@ -41,7 +46,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOM = re.compile(r'^/together/([a-z0-9]{6,40})(/events)?/?$')
-MOST_BODY = 64 * 1024          # a post: a song, a queue of at most a few dozen, a few words on each
+MOST_BODY = 128 * 1024         # a post: a song, the hundred before it and the few dozen after it, a few words on each
 MOST_ROOMS = 2000
 MOST_EARS = 64                 # listeners in one room
 IDLE = 24 * 3600               # a room forgotten after a day of nothing
@@ -50,17 +55,19 @@ BEAT = 20                      # a comment down every stream this often, so no p
 HERE = re.compile(r'^/together/here/?$')     # four letters: no room's name, which has six at least
 WHO = re.compile(r'^[a-z0-9]{6,40}$')
 STAYS = 75                     # a listener is here this long after saying so: three of the player's beats, and some
+RESTS = 600                    # and one paused, this long: they say so every four minutes, out of sight (here-line.js)
 MOST_HERE = 5000
 MOST_FROM_ONE = 60             # listeners at one address: a house, or a room full of people on one wifi; and rabbitholes
                                # to be dug along with, played or paused, and streams held open
 MOST_SAID = 40                 # digs in an answer, and songs; the counts are of everybody
-MOST_SAYING = 8 * 1024
+MOST_SAYING = 128 * 1024       # as a room's post: it says the same
 MOST_NAMED = 12                # names told in one dig, and on one song; the count is of everybody
 
-ALONG = re.compile(r'^/together/along/([a-z0-9]{6,40})/events/?$')     # no room's address: a room has no third part
-RESTS = 600                    # a rabbithole paused is still there to be listened along with for ten minutes
+ALONG = re.compile(r'^/together/along/([a-z0-9]{6,40})/events/?(\?look=1)?$')     # no room's address: a room has no third part
 STARTING = 60                  # a relay just started doesn't know yet who is on: nobody is called gone until then
-MOST_AHEAD = 3                 # songs said to be coming, to whoever listens along
+MOST_AHEAD = 40                # songs said to be coming, as many as a player says to a room (src/together.js)
+MOST_BEHIND = 100              # and songs it came by
+NEXT = 3                       # those named in the list of digs, which everybody is sent
 
 WIKI = '127.0.0.1:8080'        # the wiki, on the box this runs on (maybelle-config: pickipedia-vps, docker-wiki)
 VOUCHED = 600                  # the wiki's word on who somebody is, good for this long
@@ -151,17 +158,31 @@ def song_of(value):
     return {'cid': cid, 'song': words(value.get('song'), 300), 'mark': mark or None}
 
 
+def walk_of(value):
+    """The way a rabbithole came, out of what its listener said: {'hops': [songs, oldest first], 'at': which of them it
+    stands on, 'chasing': the picker chased or None, 'mode'}; None where it is no such thing. A hop no song is in is no
+    hop, and where one is dropped there is no telling which the others follow: the whole is none."""
+    hops = value.get('hops') if isinstance(value, dict) else None
+    if not isinstance(hops, list) or not 0 < len(hops) <= MOST_BEHIND:
+        return None
+    hops, at = [song_of(h) for h in hops], value.get('at')
+    if None in hops or type(at) is not int or not 0 <= at < len(hops):
+        return None
+    return {'hops': hops, 'at': at, 'chasing': words(value.get('chasing'), 200), 'mode': words(value.get('mode'), 20)}
+
+
 def stands_of(value):
     """Where a rabbithole stands, out of what its listener said, and nothing else they put in; None where it is no such
-    thing. {'seq', 'now': {'cid', 'song', 'mark', 't', 'playing'}, 'queue': [the next few]}"""
+    thing. {'seq', 'now': {'cid', 'song', 'mark', 't', 'playing'}, 'queue': [what comes next], 'walk': walk_of's, if any}"""
     now = song_of(value.get('now')) if isinstance(value, dict) else None
     t = value['now'].get('t') if now else None
     seq = value.get('seq') if now else None
     if not now or type(seq) is not int or type(t) not in (int, float) or not 0 <= t < 1e6:
         return None
     queue = value.get('queue') if isinstance(value.get('queue'), list) else []
+    walk = walk_of(value.get('walk'))
     return {'seq': seq, 'now': {**now, 't': t, 'playing': value['now'].get('playing') is True},
-            'queue': [q for q in map(song_of, queue[:MOST_AHEAD]) if q]}
+            'queue': [q for q in map(song_of, queue[:MOST_AHEAD]) if q], **({'walk': walk} if walk else {})}
 
 
 class Here:
@@ -169,13 +190,13 @@ class Here:
 
     def __init__(self, now=None):
         self.lock = threading.Lock()
-        self.on = {}               # who -> {'cid', 'song', 'from': address, 'since', 'seen': times, 'name', 'with', 'dig'}
+        self.on = {}               # who -> {'cid', 'song', 'plays', 'from': address, 'since', 'seen': times, 'name', 'with', 'dig'}
         self.along = {}            # key -> {'from': address, 'last': stands, 'heard': time, 'until': time, 'ears': [Ear]}
         self.began = time.time() if now is None else now
 
-    def hear(self, who, cid, song, address, now=None, name=None, stands=None, along=None, room=None):
-        """A listener says what is on; cid None: nothing, they have stopped, or paused where they say how they stand.
-        name: as the wiki has it. stands: theirs to be listened along with. along: the key of whoever they listen along
+    def hear(self, who, cid, song, address, now=None, name=None, stands=None, along=None, room=None, paused=False):
+        """A listener says what is on, playing or paused; cid None: nothing, they have gone (or, a player from before 30
+        Dec 2026, paused, where they say how they stand). name: as the wiki has it. stands: theirs to be listened along with. along: the key of whoever they listen along
         with themselves. room: the one they are in, if any. False where there is no room for them."""
         now = time.time() if now is None else now
         with self.lock:
@@ -189,10 +210,10 @@ class Here:
             if was is None and (len(self.on) >= MOST_HERE
                                 or sum(1 for x in self.on.values() if x['from'] == address) >= MOST_FROM_ONE):
                 return False
-            since = was['since'] if was and was['cid'] == cid else now
-            self.on[who] = {'cid': cid, 'song': song, 'from': address, 'since': since, 'seen': now, 'name': name, 'with': along,
-                            'dig': dig_of(room) if room else None}
-            self.stand(key_of(who), stands if stands and stands['now']['cid'] == cid else None, now, STAYS, address)
+            since = was['since'] if was and was['cid'] == cid and was['plays'] != paused else now
+            self.on[who] = {'cid': cid, 'song': song, 'plays': not paused, 'from': address, 'since': since, 'seen': now,
+                            'name': name, 'with': along, 'dig': dig_of(room) if room else None}
+            self.stand(key_of(who), stands if stands and stands['now']['cid'] == cid else None, now, RESTS if paused else STAYS, address)
             return True
 
     def stand(self, key, stands, now, stays, address=''):
@@ -219,14 +240,14 @@ class Here:
             ear.event.set()
 
     def forget(self, now):
-        for who in [w for w, x in self.on.items() if now - x['seen'] > STAYS]:
+        for who in [w for w, x in self.on.items() if now - x['seen'] > (STAYS if x['plays'] else RESTS)]:
             del self.on[who]
         for key in [k for k, a in self.along.items() if now > a['until']]:
             self.gone(key)
 
-    def follow(self, key, now=None):
-        """An ear on somebody's rabbithole, which has where it stands in it already. None: there is no such rabbithole;
-        False: not that is known yet, or no room."""
+    def follow(self, key, now=None, look=False):
+        """An ear on somebody's rabbithole, which has where it stands in it already; look: it is only looked at. None:
+        there is no such rabbithole; False: not that is known yet, or no room."""
         now = time.time() if now is None else now
         with self.lock:
             self.forget(now)
@@ -236,6 +257,7 @@ class Here:
             if len(a['ears']) >= MOST_EARS:
                 return False
             ear = Ear()
+            ear.looks = look
             ear.append('stands')
             ear.event.set()
             a['ears'].append(ear)
@@ -260,26 +282,29 @@ class Here:
             return {**a['last'], 'by': key, 'ago': round(now - a['heard'], 2)} if news else None
 
     def tell(self, now=None, who=None):
-        """How many are listening, the digs they are in (digs), and the songs that are on, with who shows their name on
-        each (songs), which is what the graphs draw. To a listener, too: which dig is theirs, and how many are along with
+        """How many are listening, the digs there are (digs), going and paused, and the songs that are on, with who shows
+        their name on each (songs), which is what the graphs draw. To a listener, too: which dig is theirs, and how many are along with
         them. Where there are more than an answer holds, every address has its first in before any has its second: forty
         made up at one address hid everybody else's (found 29 Dec 2026)."""
         now = time.time() if now is None else now
         with self.lock:
             self.forget(now)
             on = sorted(self.on.items(), key=lambda kv: kv[1]['since'])
-            digs = self.digs(on, who)
-            told = {'listening': len(on), 'going': len(digs), 'digs': some(digs), 'now': some(self.songs(on, who))}
+            digs, plays = self.digs(on, who), [(w, x) for w, x in on if x['plays']]
+            going = sum(1 for d in digs if d['n'])
+            told = {'listening': len(plays), 'going': going, 'resting': len(digs) - going, 'digs': some(digs),
+                    'now': some(self.songs(plays, who))}
             if who is not None:
                 told['dig'] = next((d['id'] for d in digs if who in d['in']), None)
-                told['along'] = len(self.along.get(key_of(who), {'ears': []})['ears'])
+                told['along'] = sum(1 for e in self.along.get(key_of(who), {'ears': []})['ears'] if not e.looks)
             for d in told['digs']:
                 del d['in']
             return told
 
     def digs(self, on, who):
-        """Each dig: how many are in it, who shows their name, but the asker; the song on, and those lined up after it,
-        by whoever picks (the last to have picked, in a room); the key to listen along by, and whose it is."""
+        """Each dig: how many in it are listening (n), and how many have it paused (rest); who shows their name, but the
+        asker; by whoever picks (the last to have picked, in a room), the song on, the one it came by and how (came), how
+        many songs in it is, and those lined up next; the key to listen along by, and whose it is."""
         def leads(x):
             return x['with'] not in self.along
         theirs = {key_of(w): x['dig'] or key_of(w) for w, x in on if leads(x)}
@@ -289,11 +314,16 @@ class Here:
             digs.setdefault(name, []).append((w, x))
         out = []
         for name, them in digs.items():
-            w, x = max(them, key=lambda m: (leads(m[1]), key_of(m[0]) in self.along, m[1]['since']))
+            w, x = max(them, key=lambda m: (leads(m[1]), key_of(m[0]) in self.along, m[1]['plays'], m[1]['since']))
             key = key_of(w) if leads(x) and key_of(w) in self.along else x['with'] if not leads(x) else None
-            out.append({'id': name, 'cid': x['cid'], 'song': x['song'], 'n': len(them), 'since': max(m['since'] for _, m in them),
+            stands, n = self.along[key]['last'] if key else {'queue': []}, sum(1 for _, m in them if m['plays'])
+            walk = stands.get('walk')
+            before = walk['hops'][walk['at'] - 1] if walk and walk['at'] else None
+            out.append({'id': name, 'cid': x['cid'], 'song': x['song'], 'n': n, 'rest': len(them) - n, 'since': max(m['since'] for _, m in them),
                         'together': any(m['dig'] for _, m in them), 'along': key, 'by': x['name'] if leads(x) else None,
-                        'next': [{'cid': q['cid'], 'song': q['song']} for q in (self.along[key]['last']['queue'] if key else [])],
+                        'songs': walk['at'] + 1 if walk else None,
+                        'came': {'cid': before['cid'], 'song': before['song'], 'mark': walk['hops'][walk['at']]['mark']} if before else None,
+                        'next': [{'cid': q['cid'], 'song': q['song']} for q in stands['queue'][:NEXT]],
                         'who': names([(w, x)] + [m for m in them if m[0] != w], who), 'in': [m for m, _ in them],
                         'from': [m['from'] for _, m in them]})
         return out
@@ -317,8 +347,8 @@ def names(them, who):
 
 
 def some(rows):
-    """As many as an answer holds, the most listened to first, then the one that came on last; and where there are more,
-    each address's first before any address's second."""
+    """As many as an answer holds, the most listened to first (so the paused last), then the one that came on last; and
+    where there are more, each address's first before any address's second."""
     firsts = {}
     for r in sorted(rows, key=lambda r: r['since']):
         r['turn'] = min(firsts.get(a, 0) for a in r['from'])
@@ -382,6 +412,7 @@ class Ear(list):
     def __init__(self):
         super().__init__()
         self.event = threading.Event()
+        self.looks = False         # only looking at a rabbithole, not along with it
 
 
 ROOMS = Rooms()
@@ -442,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
         room = said.get('in') if isinstance(said.get('in'), str) and WHO.match(said['in']) else None
         if not LISTENERS.hear(who, cid, words(said.get('song'), 300), self.address(), along=key, room=room,
                               name=self.signed_in() if cid is not None and said.get('named') is True else None,
-                              stands=stands_of(said.get('stands'))):
+                              stands=stands_of(said.get('stands')), paused=said.get('paused') is True):
             return self.plain(503, 'too many listeners')
         self.say_here(who)
 
@@ -483,7 +514,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.say_here()
         m = ALONG.match(self.path)
         if m:
-            return self.along(m.group(1))
+            return self.along(m.group(1), look=bool(m.group(2)))
         m = ROOM.match(self.path)
         if not m or not m.group(2):
             return self.plain(404, 'no such room')
@@ -504,10 +535,10 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             ROOMS.leave(r, ear)
 
-    def along(self, key):
-        """Somebody's rabbithole as it stands, for whoever listens along: heard, and never said to. One that has gone
-        says so and ends."""
-        ear = LISTENERS.follow(key)
+    def along(self, key, look=False):
+        """Somebody's rabbithole as it stands, for whoever listens along, or looks: heard, and never said to. One that has
+        gone says so and ends."""
+        ear = LISTENERS.follow(key, look=look)
         if ear is False:
             return self.plain(503, 'not now')                       # the browser asks again (together-link.js)
         if ear is None:

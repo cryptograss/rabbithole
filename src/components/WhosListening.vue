@@ -12,9 +12,16 @@
  * 2026, 02:39Z: "if I click the headphones can I see all the current "digs"?
  * I think that's the model: a playlist is a rabbithole, and a dig is the
  * activity of one or more people / devices playing that rabbithole"): others'
- * first, each with the song it is on, what comes after it, who is in it, a play
- * button and its bacon graph. Play is the play button there is everywhere
- * (queue.js askOrPlay): over a song of yours, it asks.
+ * first, each with the song it is on, how it came there and what comes after
+ * it, who is in it, a play button and its bacon graph. Play is the play button
+ * there is everywhere (queue.js askOrPlay): over a song of yours, it asks.
+ *
+ * Paused ones are listed too, after the rest and saying so, and each opens
+ * whole, "Rabbithole": where it has been, where it is, what is ahead, as they
+ * dig it (DigView.vue; your own opens in the player). Justin, 30 Dec, 02:56Z:
+ * "Why paused digs not listed? Why don't we just list them as paused? Why only
+ * see what's next? Isn't the whole point to share the rabbithole, including
+ * the experience of digging it?"
  *
  * And "Dig along", once on each dig but your own: from then you hear what they
  * hear, song after song, until you put on something of your own
@@ -41,6 +48,7 @@ import { askOrPlay } from '../wiki/queue.js';
 import { useAccountStore } from '../stores/account.js';
 import { useHereStore } from '../stores/here.js';
 import { useLayoutStore } from '../stores/layout.js';
+import { useLookStore } from '../stores/look.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useSongStore } from '../stores/song.js';
 import { useTogetherStore } from '../stores/together.js';
@@ -48,6 +56,7 @@ import { useTogetherStore } from '../stores/together.js';
 const account = useAccountStore();
 const here = useHereStore();
 const layout = useLayoutStore();
+const look = useLookStore();
 const pane = usePaneStore();
 const songs = useSongStore();
 const together = useTogetherStore();
@@ -59,7 +68,7 @@ const box = ref( null );
 const shown = computed( () => open.value || here.listening !== null );
 const known = computed( () => ( { ...files.value, charted: songs.charted } ) );
 const list = computed( () => ( files.value ? digsOn( here.said, known.value, together.along && together.along.key ) : { rows: [], more: 0 } ) );
-const says = computed( () => headline( here.listening, !! here.mine, here.said ? here.said.going : 0 ) );
+const says = computed( () => headline( here.listening, !! here.mine, here.said ? here.said.going : 0, here.said ? here.said.resting : 0 ) );
 /** Is there any dig but this listener's own to dig along with? */
 const others = computed( () => !! here.said && here.said.digs.some( ( d ) => d.along && d.id !== here.said.dig ) );
 const digging = computed( () => ( together.many > 1 ? 'Digging together, ' + together.many + ' of you' : 'Digging together: nobody has opened the link yet' ) );
@@ -100,6 +109,17 @@ function play( r ) {
 function follow( r ) {
 	layout.openDock();
 	together.follow( { key: r.along, name: r.by } );
+}
+
+/** The whole of its rabbithole: yours where you have it, in the player; another's over the page. */
+function whole( r ) {
+	if ( r.you ) {
+		layout.openDock();
+		layout.rabbithole = true;
+	} else {
+		look.open( r );
+	}
+	close();
 }
 
 /** One rabbithole for all of you: its link made and copied, or copied again. */
@@ -147,11 +167,11 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			<p v-if="alongIs" class="rh-here-along" role="status"><span>🎧 {{ alongIs }}</span><button v-if="together.along" type="button" class="rh-search-act" @click="together.part()">Stop</button></p>
 			<p v-if="! files && here.listening" class="rh-search-note">reading the songs…</p>
 			<div v-for="r in list.rows" :key="r.id" class="rh-search-row">
-				<span class="rh-search-kind">{{ r.who }}</span>
+				<span class="rh-search-kind">{{ r.who }}<i v-if="r.paused" class="rh-here-paused">paused</i></span>
 				<span class="rh-search-what">
 					<span class="rh-search-title">{{ r.title }}</span>
 					<span v-if="r.line" class="rh-search-line">{{ r.line }}</span>
-					<span v-if="r.next.length" class="rh-search-line rh-here-next">then {{ r.next.join( ', ' ) }}</span>
+					<span v-if="r.came || r.next.length" class="rh-search-line rh-here-way-of">{{ [ r.came, r.next.length ? 'then ' + r.next.join( ', ' ) : '' ].filter( Boolean ).join( '; ' ) }}</span>
 					<span v-if="r.folk.length || r.together" class="rh-here-folk">
 						<span v-for="p in r.folk" :key="p.name" class="rh-here-one"><a :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-if="p.on > 1">on {{ p.on }} devices</i></span>
 						<i v-if="r.folk.length && r.others">and {{ r.others }} more</i>
@@ -160,6 +180,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 				</span>
 				<span class="rh-search-acts">
 					<button v-if="r.along" type="button" class="rh-search-act along" :title="'Hear what ' + ( r.by || 'they' ) + ( r.by ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Dig along' + ( r.by ? ' with ' + r.by : '' )" @click="follow( r )">Dig along</button>
+					<button v-if="r.songs && ( r.you || r.key )" type="button" class="rh-search-act whole" :title="( r.you ? 'Your' : 'Their' ) + ' whole rabbithole, ' + r.songs + ( r.songs === 1 ? ' song' : ' songs' ) + ' in: the way it came, and what is ahead'" @click="whole( r )">Rabbithole</button>
 					<button v-if="! r.you" type="button" class="rh-search-act play" title="Play this song here, in a dig of your own" @click="play( r )">▶ Play</button>
 					<button v-if="r.graph" type="button" class="rh-search-act" title="Its bacon graph, in the pane" @click="go( r )">Graph</button>
 				</span>
@@ -174,7 +195,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 				</div>
 			</div>
 			<div class="rh-here-mine">
-				<label class="rh-here-count"><input type="checkbox" :checked="here.counted" @change="here.count( $event.target.checked )"> Count me: others see the song I’m on, and can dig along</label>
+				<label class="rh-here-count"><input type="checkbox" :checked="here.counted" @change="here.count( $event.target.checked )"> Count me: others see my rabbithole, and can dig along</label>
 				<label v-if="account.name" class="rh-here-count name"><input type="checkbox" :checked="here.shows" :disabled="! here.counted" @change="here.showName( $event.target.checked )"> <span>Show my name with it, <b>{{ account.name }}</b></span></label>
 				<button v-else-if="account.name === null" type="button" class="rh-here-count name" :disabled="! here.counted" @click="here.showName( true )">Sign in to show my name with it</button>
 			</div>
@@ -199,7 +220,8 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 .rh-here-one { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; }
 .rh-here-one a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rh-here-folk i { color: #6b4f3a; font-size: 12px; }
-.rh-here-next { font-style: italic; }
+.rh-here-way-of { font-style: italic; }
+.rh-here-paused { display: block; font-style: normal; font-weight: 600; }
 .rh-search-act.along, .rh-search-act.dig { border-color: #4a7c59; color: #3f6b4c; }
 .rh-here-ways { border-top: 1px solid #efe6da; }
 .rh-here-way { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 7px 10px; font-size: 12.5px; line-height: 1.4; }

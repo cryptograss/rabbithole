@@ -328,6 +328,9 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	 * let's have that activate traverse mode"). Stepping is listening, and
 	 * the pane is part of what you are listening to.
 	 */
+	/** Is the whole of your rabbithole open over the page (WalkTrail.vue)? The list of digs opens it too (WhosListening.vue). */
+	const rabbithole = ref( false );
+
 	function startTraversing() {
 		if ( traverse.value === 'off' ) {
 			traverse.value = resume.value || kind.value;
@@ -336,7 +339,7 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	}
 
 	return {
-		layout, isBar, narrow, phone, auto, pinned, saved,
+		layout, isBar, narrow, phone, auto, pinned, saved, rabbithole,
 		minimized, collapsed, editorOpen, traverse, resume, chosen, backToTrack, timelineView, showTimeline, timelineLabels, barAsk,
 		setLayout, toggleDock, openDock, foldDock, setTraverse, stopTraversing, steerToGraphs, resumeTraversing, startTraversing, toTheTrack, askBar,
 	};

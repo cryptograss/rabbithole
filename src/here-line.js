@@ -4,12 +4,15 @@
  *
  * It is asked again on a clock, since a listener is counted only for as long as they go on saying so: a browser that
  * was shut, or fell off its wifi, says nothing at all. Every BEAT while a song plays here; every LOOK while nothing
- * does and the page is looked at; and not at all while it is neither. A relay that isn't there is asked less and less
- * often. The clock is kept out of the stores, which wait for state (tests/shell/product.test.js).
+ * does and the page is looked at; every QUIET with one paused out of sight, which is still a dig (Justin, #connectome, 30
+ * Dec 2026, 02:56Z: "Why don't we just list them as paused?"); and not at all while it is none of these. A relay that
+ * isn't there is asked less and less often. The clock is kept out of the stores, which wait for state (tests/shell/product.test.js).
  */
 
 const BEAT = 25000;
 const LOOK = 45000;
+/** Two of them, and some, within the ten minutes a paused one is kept (server/together.py, RESTS). */
+const QUIET = 240000;
 const MOST = 300000;
 /** Answers missed in a row before the count is taken down: one may be the relay starting again. */
 const MISSED = 2;
@@ -17,7 +20,7 @@ const MISSED = 2;
 /**
  * @param {string} url
  * @param {Object} how
- * @param {Function} how.saying What this listener has on now, {by, cid, song}, or null: nothing, or not to be counted.
+ * @param {Function} how.saying What this listener has on now, {by, cid, song, paused}, or null: nothing, or not to be counted.
  * @param {string} how.by This listener's name, for saying they have gone.
  * @param {Function} [how.rest] What is said once when what was on is on no longer: that, and where it rests.
  * @param {Function} how.onHeard Given the relay's answer.
@@ -72,7 +75,7 @@ export function hereLine( url, { saying, by, rest: resting = () => ( { by, cid: 
 		if ( again && ! missed ) {
 			tell();
 		} else {
-			rest( Math.min( MOST, ( mine ? BEAT : LOOK ) * 2 ** Math.max( 0, missed - 1 ) ) );
+			rest( Math.min( MOST, ( ! mine || mine.paused ? ( mine && doc.hidden ? QUIET : LOOK ) : BEAT ) * 2 ** Math.max( 0, missed - 1 ) ) );
 		}
 	}
 

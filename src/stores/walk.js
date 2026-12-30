@@ -557,6 +557,35 @@ export const useWalkStore = defineStore( 'walk', () => {
 		pending.delete( cid );
 	}
 
+	/**
+	 * Another's rabbithole, taken up as it stands: whoever digs with somebody is in the one they are in, the songs before
+	 * they came and all (Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole point to share the rabbithole,
+	 * including the experience of digging it?"). It had been their own walk with the other's song on the end, joined to it
+	 * by whoever the other had followed there. A hop they had already stays as they had it, with its time; a walk of their
+	 * own that is no part of this one is kept, as one closed by a song played cold is.
+	 *
+	 * @param {Array} theirs The hops (along.js walkFrom). @param {number} stand Which of them it stands on.
+	 */
+	function takeUp( theirs, stand ) {
+		const was = state.value.current, list = hopsOf( theirs );
+		if ( ! list[ stand ] ) {
+			return;
+		}
+		const same = ( a, b ) => !! a && a.cid === b.cid && a.why === b.why && ( a.via && a.via.name ) === ( b.via && b.via.name );
+		const another = was.length > 0 && ! list.some( ( h ) => h.cid === was[ was.length - 1 ].cid );
+		if ( was.length !== list.length || ! list.every( ( h, i ) => same( was[ i ], h ) ) ) {
+			state.value = {
+				current: list.map( ( h, i ) => ( same( was[ i ], h ) ? was[ i ] : h ) ),
+				past: another ? state.value.past.concat( [ { hops: was, closedAt: Date.now() } ] ).slice( -PAST_CAP ) : state.value.past,
+			};
+			persist();
+		}
+		at.value = stand;
+		if ( another || ! was.length ) {
+			useLayoutStore().startTraversing();
+		}
+	}
+
 	/** What was said of a recording not yet on (mark): who is followed to it and why, or a step; null if nothing. */
 	function markOf( cid ) {
 		return pending.get( cid ) || null;
@@ -636,5 +665,5 @@ export const useWalkStore = defineStore( 'walk', () => {
 		at.value = state.value.current.length - 1;
 	}, { immediate: true } );
 
-	return { hops, past, cut, at, mark, forget, markOf, close, clear };
+	return { hops, past, cut, at, mark, forget, markOf, takeUp, close, clear };
 } );

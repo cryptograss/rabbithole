@@ -12,12 +12,13 @@
  * is only a pause: played again, it catches up. The rules here are pure.
  */
 import { named } from './here.js';
+import { BEHIND } from './together.js';
 
-/** How many of the songs to come are said to whoever listens along; the relay passes on no more (MOST_AHEAD). */
+/** How many of the songs to come whoever listens along lines up; all of them are drawn (heardAlong's `ahead`). */
 export const AHEAD = 3;
 
 /** Why a song comes next, as far as a stranger's word for it is taken: the walk's own words (stores/walk.js). */
-const WHYS = new Set( [ 'quest', 'wander', 'chase', 'warp', 'next', 'record', 'show', 'followed' ] );
+const WHYS = new Set( [ 'quest', 'wander', 'chase', 'warp', 'next', 'record', 'show', 'followed', 'trail', 'road' ] );
 
 /** A mark that came from a stranger: a picker the graph knows, a reason the walk knows, and nothing else it says. */
 function markFrom( mark, graph ) {
@@ -32,13 +33,43 @@ function markFrom( mark, graph ) {
 	return Object.keys( out ).length ? out : null;
 }
 
+/** What a song none of our files know is called, where it has a place between two others and can't be left out. */
+const UNKNOWN = 'a song the bacon graphs don’t know';
+
+/** A song somebody came by, or has lined up, as it is drawn: named by our own files, reached by whoever the graph knows. */
+function hopFrom( h, files ) {
+	const what = named( { cid: h.cid, song: h.song }, files ), mark = markFrom( h.mark, files && files.graph ) || {};
+	return { cid: h.cid, song: what ? what.title : UNKNOWN, via: mark.name ? { name: mark.name, instrument: null } : null, why: mark.why || null, at: null };
+}
+
+/**
+ * The rabbithole somebody else says is theirs, as it is drawn (Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole
+ * point to share the rabbithole, including the experience of digging it?"): the songs it came by, which of them it stands
+ * on, who is chased, and all that is ahead. Nothing in it is as they wrote it (hopFrom). Pure.
+ *
+ * @param {Object} said { now, queue, walk }, the relay's or a room's.
+ * @return {?{hops: Array, at: number, chasing: ?string, mode: ?string, ahead: Array}} null where they say none, or none
+ *   that stands on the song they are on (it is on its way still).
+ */
+export function walkFrom( said, files ) {
+	const walk = said && said.walk;
+	const songs = ( list, most ) => ( Array.isArray( list ) ? list : [] ).slice( 0, most ).filter( ( h ) => h && typeof h.cid === 'string' && h.cid );
+	const hops = songs( walk && walk.hops, BEHIND );
+	if ( ! hops.length || hops.length !== walk.hops.length || ! hops[ walk.at ] || ! said.now || hops[ walk.at ].cid !== said.now.cid ) {
+		return null;
+	}
+	const graph = files && files.graph;
+	return { hops: hops.map( ( h ) => hopFrom( h, files ) ), at: walk.at, mode: [ 'quest', 'chase', 'wander' ].includes( walk.mode ) ? walk.mode : null,
+		chasing: ( markFrom( { name: walk.chasing }, graph ) || {} ).name || null, ahead: songs( said.queue, 40 ).map( ( h ) => hopFrom( h, files ) ) };
+}
+
 /**
  * What the relay says of whoever is followed, as a saying of a shared rabbithole's (together.js), told by this
  * listener's own clock: the relay says how long ago it heard it.
  *
  * Only songs our own files know are played on a stranger's word (here.js, named): one they don't leaves `lost`.
  *
- * @return {?Object} null: no saying; { gone: true }; { lost: true }; or { seq, by, now, queue }.
+ * @return {?Object} null: no saying; { gone: true }; { lost: true }; or { seq, by, now, queue, rabbithole: walkFrom's }.
  */
 export function heardAlong( data, files, now = Date.now() ) {
 	if ( data && data.gone === true ) {
@@ -59,6 +90,7 @@ export function heardAlong( data, files, now = Date.now() ) {
 		now: { cid: on.cid, song: null, t: on.t, playing: on.playing === true, when: now - ago * 1000, mark: markFrom( on.mark, graph ) },
 		queue: ( Array.isArray( data.queue ) ? data.queue : [] ).slice( 0, AHEAD ).filter( known )
 			.map( ( q ) => ( { cid: q.cid, song: null, mark: markFrom( q.mark, graph ) } ) ),
+		rabbithole: walkFrom( data, files ),
 	};
 }
 

@@ -8,6 +8,10 @@
  * They are listed by dig (30 Dec, 02:39Z: "I think that's the model: a playlist is a rabbithole, and a dig is the
  * activity of one or more people / devices playing that rabbithole"): the relay says who is in one together.
  *
+ * And paused ones with them, saying so (02:56Z the same night: "Why paused digs not listed? Why don't we just list them
+ * as paused?"), each with the way it came: "Why only see what's next? Isn't the whole point to share the rabbithole,
+ * including the experience of digging it?" The whole of it is drawn when asked for (DigView.vue, along.js walkFrom).
+ *
  * The relay passes on what anybody says to it, so nothing it says is shown as it was said. A song is named here only
  * from our own files: a cut by the graph's songcast or the wiki's charted list, a song of a tape by the songs' index,
  * where the tape has a song by the name that was said; else by its show. What none of them know is counted and not
@@ -29,21 +33,25 @@ const songOf = ( r ) => ( { cid: r.cid, song: typeof r.song === 'string' ? r.son
 const isSong = ( r ) => !! r && typeof r.cid === 'string' && !! r.cid;
 
 /**
- * The relay's answer, or null where it isn't one: {listening, going, digs, now, dig, along}.
- * `digs`: [{id, cid, song, n, who, along, by, together, next}], the song it is on, how many are in it, those who show
- * their name but this listener ([{name, on: devices}]), the key to dig along with it by and whose name that is, whether
- * it is a shared rabbithole, and the songs lined up in it; `going`: how many digs there are, listed or not; `dig`: this
- * listener's own. `now`: the songs on, [{cid, song, n, who}]. `along`: how many are along with this listener.
+ * The relay's answer, or null where it isn't one: {listening, going, resting, digs, now, dig, along}.
+ * `digs`: [{id, cid, song, n, rest, who, along, by, together, songs, came, next}], the song it is on, how many in it are
+ * listening and how many have it paused, those who show their name but this listener ([{name, on: devices}]), the key to
+ * dig along with it by and whose name that is, whether it is a shared rabbithole, how many songs in it is, the one it
+ * came by ({cid, song, mark}: who was followed from there, and why), and those lined up in it; `going` and `resting`:
+ * how many digs there are, listed or not, that somebody is listening in, and that are paused; `dig`: this listener's own. `now`: the songs on, [{cid, song, n, who}]. `along`: how many are along with this listener.
  */
 export function hereSaid( answer ) {
 	const count = ( n ) => Number.isInteger( n ) && n >= 0;
 	if ( ! answer || ! count( answer.listening ) || ! Array.isArray( answer.now ) ) {
 		return null;
 	}
-	const fit = ( rows ) => ( Array.isArray( rows ) ? rows : [] ).filter( ( r ) => isSong( r ) && count( r.n ) && r.n > 0 ).slice( 0, ROWS );
-	const digs = fit( answer.digs ).filter( ( d ) => key( d.id ) ).map( ( d ) => ( { id: d.id, ...songOf( d ), n: d.n, who: names( d.who ), along: key( d.along ),
-		by: typeof d.by === 'string' && d.by ? d.by : null, together: d.together === true, next: ( Array.isArray( d.next ) ? d.next : [] ).filter( isSong ).map( songOf ) } ) );
-	return { listening: answer.listening, going: Math.max( digs.length, count( answer.going ) ? answer.going : 0 ), digs,
+	const rest = ( r ) => ( count( r.rest ) ? r.rest : 0 );
+	const fit = ( rows ) => ( Array.isArray( rows ) ? rows : [] ).filter( ( r ) => isSong( r ) && count( r.n ) && r.n + rest( r ) > 0 ).slice( 0, ROWS );
+	const digs = fit( answer.digs ).filter( ( d ) => key( d.id ) ).map( ( d ) => ( { id: d.id, ...songOf( d ), n: d.n, rest: rest( d ), who: names( d.who ), along: key( d.along ),
+		by: typeof d.by === 'string' && d.by ? d.by : null, together: d.together === true, songs: count( d.songs ) ? d.songs : 0,
+		came: isSong( d.came ) ? { ...songOf( d.came ), mark: d.came.mark || null } : null, next: ( Array.isArray( d.next ) ? d.next : [] ).filter( isSong ).map( songOf ) } ) );
+	const listed = ( are ) => digs.filter( are ).length, told = ( n ) => ( count( n ) ? n : 0 );
+	return { listening: answer.listening, going: Math.max( listed( ( d ) => d.n > 0 ), told( answer.going ) ), resting: Math.max( listed( ( d ) => ! d.n ), told( answer.resting ) ), digs,
 		now: fit( answer.now ).map( ( r ) => ( { ...songOf( r ), n: r.n, who: names( r.who ) } ) ), dig: key( answer.dig ), along: count( answer.along ) ? answer.along : 0 };
 }
 
@@ -104,14 +112,29 @@ export function named( { cid, song }, { graph = null, index = null, charted = []
 }
 
 /**
- * What the panel lists: the digs going, others' first and one that is only you last; and how many people are on songs
- * our files don't know. Pure.
+ * How a dig came to the song it is on, in words: "from Victory by way of Jake Stargel", "after Victory"; '' where it
+ * began there, or our files don't know the song. Pure.
+ */
+export function cameBy( came, files ) {
+	const what = came ? named( came, files ) : null;
+	if ( ! what || ( isArchiveTrack( came.cid ) && ! what.song ) ) {
+		return '';
+	}
+	const mark = came.mark || {}, people = ( files && files.graph && files.graph.people ) || [];
+	const name = typeof mark.name === 'string' && people.some( ( p ) => p && p[ 0 ] === mark.name ) ? mark.name : null;
+	return name ? 'from ' + what.title + ( mark.why === 'warp' ? ', warped to ' : ' by way of ' ) + name : 'after ' + what.title;
+}
+
+/**
+ * What the panel lists: the digs, others' first, one that is only you after them and paused ones last; and how many
+ * people are on songs our files don't know. Pure.
  *
  * @param {?Object} said hereSaid's.
  * @param {Object} files named's.
  * @param {?string} [with_] The key of whoever this listener is along with, who may not be counted themselves.
- * @return {{rows: Array<{id, cid, title, line, graph, next: string[], n: number, who: string, you: boolean, folk: Array, others: number, along: ?string, by: ?string, together: boolean}>, more: number}}
- *   `along`: the key, where there is any digging along with it to offer; `others`: how many in it show no name.
+ * @return {{rows: Array<{id, cid, title, line, graph, came: string, next: string[], songs: number, n: number, who: string, paused: boolean, you: boolean, folk: Array, others: number, along: ?string, key: ?string, by: ?string, together: boolean}>, more: number}}
+ *   `along`: the key, where there is any digging along with it to offer, and `key` whether there is or not, for looking at
+ *   it by; `others`: how many in it show no name; `who`: all in it, listening or paused; `paused`: nobody is listening.
  */
 export function digsOn( said, files, with_ = null ) {
 	if ( ! said ) {
@@ -120,13 +143,15 @@ export function digsOn( said, files, with_ = null ) {
 	const rows = said.digs.map( ( d ) => {
 		const what = named( d, files );
 		const you = d.id === said.dig;
-		return what && { ...what, id: d.id, cid: d.cid, n: d.n, you, who: whoIs( d.n, you ), folk: d.who, together: d.together, by: d.by,
-			others: Math.max( 0, d.n - ( you ? 1 : 0 ) - d.who.reduce( ( sum, p ) => sum + p.on, 0 ) ),
+		const all = d.n + d.rest;
+		return what && { ...what, id: d.id, cid: d.cid, n: d.n, you, who: whoIs( all, you ), all, paused: ! d.n, folk: d.who, together: d.together, by: d.by,
+			songs: d.songs, came: cameBy( d.came, files ), key: d.along,
+			others: Math.max( 0, all - ( you ? 1 : 0 ) - d.who.reduce( ( sum, p ) => sum + p.on, 0 ) ),
 			next: d.next.map( ( q ) => ( { ...named( q, files ), tape: isArchiveTrack( q.cid ) } ) ).filter( ( q ) => q.title && ( q.song || ! q.tape ) ).map( ( q ) => q.title ),
 			along: you || ( with_ && [ d.id, d.along ].includes( with_ ) ) ? null : d.along };
 	} ).filter( Boolean );
-	const alone = ( r ) => ( r.you && r.n === 1 ? 1 : 0 );
-	rows.sort( ( a, b ) => alone( a ) - alone( b ) );
+	const last = ( r ) => ( r.paused ? 2 : 0 ) + ( r.you && r.all === 1 ? 1 : 0 );
+	rows.sort( ( a, b ) => last( a ) - last( b ) );
 	return { rows, more: Math.max( 0, said.listening - rows.reduce( ( sum, r ) => sum + r.n, 0 ) ) };
 }
 
@@ -141,7 +166,7 @@ export function alongSays( { along, is, paused, parted } ) {
 		return is === 'coming' ? 'Catching up' + ( n ? ' with ' + n : '' ) + '…' :
 			is === 'held' ? 'Paused. Press play and you catch up' + ( n ? ' with ' + n : '' ) :
 				is === 'lost' ? ( n ? n + ' is' : 'They’re' ) + ' on something the bacon graphs don’t know: you’re with them again at the next song' :
-					paused ? ( n ? n + ' has' : 'They have' ) + ' it paused' :
+					paused ? ( n ? n + ' has' : 'They have' ) + ' it paused: it goes on here when they press play' :
 						'Digging along' + ( n ? ' with ' + n : '' );
 	}
 	if ( parted ) {
@@ -177,13 +202,31 @@ export function heardSaid( said, mine, files = {} ) {
 	} ).filter( ( r ) => r.n > 0 ) };
 }
 
-/** How many are listening, and in how many digs, in words, over the list. Pure. */
-export function headline( listening, counted, going = 0 ) {
+const digs = ( n ) => n + ( n === 1 ? ' dig' : ' digs' );
+
+/** How many are listening, and in how many digs, in words, over the list; and how many more are paused. Pure. */
+export function headline( listening, counted, going = 0, resting = 0 ) {
+	const also = resting ? '; ' + digs( resting ) + ' paused' : '';
 	if ( ! listening ) {
-		return 'Nobody is listening just now';
+		return 'Nobody is listening just now' + also;
 	}
 	if ( counted && listening === 1 ) {
-		return 'Just you listening, right now';
+		return 'Just you listening, right now' + also;
 	}
-	return ( going ? going + ( going === 1 ? ' dig' : ' digs' ) + ' going, ' : '' ) + people( listening ) + ' listening' + ( counted ? ', you among them' : '' );
+	return ( going ? digs( going ) + ' going, ' : '' ) + people( listening ) + ' listening' + ( counted ? ', you among them' : '' ) + also;
+}
+
+/**
+ * A dig looked at, in words (DigView.vue): what its rabbithole is called, who stands where "you are here" would be, and
+ * a line on who is in it and whom they chase. Pure.
+ *
+ * @param {?Object} row digsOn's, or null where it is no longer listed.
+ * @param {?string} name Whose it was when it was opened.
+ * @param {?string} chasing
+ * @param {boolean} [paused] As it was last heard, which is sooner than the list has it.
+ */
+export function lookSays( row, name = null, chasing = null, paused = !! row && row.paused ) {
+	const who = ( row && row.by ) || name, many = !! row && row.together && row.all > 1;
+	return { title: who ? who + '’s rabbithole' : 'Somebody’s rabbithole', here: many ? 'they are here' : ( who || 'somebody' ) + ' is here',
+		line: ! row ? '' : [ row.who + ( row.together && row.all > 1 ? ' digging together' : '' ), paused ? 'paused' : '', chasing ? 'chasing ' + chasing : '' ].filter( Boolean ).join( ' · ' ) };
 }

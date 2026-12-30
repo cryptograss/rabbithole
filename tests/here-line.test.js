@@ -61,6 +61,21 @@ describe( 'the line about who is listening', () => {
 		expect( clock.at.ms ).toBe( 45000 );
 	} );
 
+	// Justin, #connectome, 30 Dec 2026, 02:56Z: "Why paused digs not listed? Why don't we just list them as paused?"
+	it( 'goes on saying a song that is paused, and seldom while the page is out of sight', async () => {
+		mine = { ...song( 'QmA' ), paused: true };
+		open();
+		await settle();
+		expect( clock.at.ms ).toBe( 45000 );
+		win.document.hidden = true;
+		await ring();
+		expect( clock.at.ms ).toBe( 240000 );
+		await ring();
+		expect( sent ).toEqual( [ mine, mine, mine ] );
+		win.fire( 'pagehide' );
+		expect( beacons ).toEqual( [ { by: 'listener1', cid: null } ] );
+	} );
+
 	it( 'goes on saying it while the page is out of sight, and asks nothing there while nothing plays, until it is looked at', async () => {
 		win.document.hidden = true;
 		const line = open();

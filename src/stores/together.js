@@ -13,9 +13,10 @@ import { ref, shallowRef, computed, watch } from 'vue';
 import { usePlayerStore } from './player.js';
 import { useSongStore } from './song.js';
 import { useWalkStore } from './walk.js';
-import { nameOf, roomOk, newer, saying, gist, standsAt, toStand, SLACK } from '../together.js';
+import { usePickerStore } from './picker.js';
+import { nameOf, roomOk, newer, saying, gist, standsAt, toStand, walkOut, SLACK } from '../together.js';
 import { link as line } from '../together-link.js';
-import { alongDoes, ending, heardAlong } from '../along.js';
+import { alongDoes, ending, heardAlong, walkFrom } from '../along.js';
 import { searchFiles } from '../wiki/search.js';
 
 // What doing the room's saying changes here (the song, playing, the queue) is the room's, not this listener's, and is
@@ -62,6 +63,8 @@ export const useTogetherStore = defineStore( 'together', () => {
 	let seq = 0, stream = null, lastT = null, busy = false;  // stream: the line to the relay (together-link.js)
 	let paused = null;                  // the song this listener paused while listening along
 	let over = null;                    // the song that was at its end when it stopped or gave way: { cid, length }
+	let coming = false;                 // come to somebody's rabbithole, and not in it yet: nothing led there from this listener's own
+	let reading = null;                 // the saying whose way is being read (read)
 	let next = null;                    // a saying heard while another was being done: done after it, the newest only
 
 	const link = computed( () => ( room.value ? new URL( '/rabbithole/?together=' + room.value, window.location.origin ).toString() : '' ) );
@@ -79,12 +82,69 @@ export const useTogetherStore = defineStore( 'together', () => {
 			// how the song on now was come to: the word waiting for it to sound, else its hop once it has
 			mark: ( () => {
 				const waiting = s && walk.markOf( s._trackCid );
-				if ( waiting ) {
+				if ( waiting && typeof waiting.step !== 'number' ) {
 					return waiting;
 				}
-				const last = walk.hops[ walk.hops.length - 1 ];
+				const last = walk.hops[ waiting ? waiting.step : walk.hops.length - 1 ];
 				return last && s && last.cid === s._trackCid ? { name: last.via && last.via.name, instrument: last.via && last.via.instrument, why: last.why } : null;
-			} )() } );
+			} )(), walk: way() } );
+	}
+
+	/**
+	 * The way this rabbithole came, for whoever is in it or looks at it. The rabbit is the host's to say, whose it is that
+	 * picks. Come by a link, and the way of the room still being read, there is none to say: said as the one song on, it
+	 * took the rest from the host, who had it all (seen 30 Dec 2026).
+	 */
+	function way() {
+		if ( reading ) {
+			return null;
+		}
+		const picker = usePickerStore(), mine = ! room.value || host.value;
+		return walkOut( { hops: walk.hops, at: walk.at, chasing: mine ? picker.following : null, mode: mine ? picker.mode : null } );
+	}
+	/** Where in it this listener is, in a word: another word, and there is more to say (stores/here.js too). */
+	const where = computed( () => JSON.stringify( [ walk.at, walk.hops.length, usePickerStore().following ] ) );
+	/** All that is ahead of whoever this listener is along with, while both are on one song; null where they are not. */
+	const ahead = computed( () => {
+		const s = along.value && heard.value;
+		return s && s.rabbithole && player.song && s.now.cid === player.song._trackCid ? s.rabbithole.ahead : null;
+	} );
+
+	/** A room's way, read by our own files (along.js walkFrom; whoever is followed has theirs read already). The music
+	 *  doesn't wait for them. */
+	function read( s ) {
+		if ( s.rabbithole !== undefined || ! s.walk ) {
+			return;
+		}
+		s.rabbithole = null;
+		reading = s;
+		Promise.all( [ searchFiles(), songs.chartedList() ] ).then( ( [ files ] ) => {
+			s.rabbithole = walkFrom( s, { ...files, charted: songs.charted } );
+			if ( heard.value === s && room.value ) {
+				takeUp( s );
+			}
+		} ).catch( ( err ) => console.warn( 'Could not read the way the rabbithole came:', err ) ).finally( () => {
+			reading = reading === s ? null : reading;
+		} );
+	}
+
+	/**
+	 * The rabbithole a saying is of, taken up as this listener's own (stores/walk.js takeUp) once its song is on here, and
+	 * not before: let go while it loaded, this listener stood in the walk where they had never come (seen 30 Dec 2026).
+	 */
+	function takeUp( s ) {
+		const r = s.rabbithole, cid = here().cid, mine = walk.hops[ walk.at ];
+		if ( ! r || s.now.cid !== cid ) {
+			return;
+		}
+		// one in a room with less of the way than this listener has, on the same song, has nothing to tell them of it
+		if ( room.value && mine && mine.cid === cid && r.hops.length < walk.hops.length && r.hops.every( ( h ) => walk.hops.some( ( m ) => m.cid === h.cid ) ) ) {
+			return;
+		}
+		walk.takeUp( r.hops, r.at );
+		if ( ! player.playing || ( player.model && player.model.state && player.model.state.sounding === false ) ) {
+			walk.mark( cid, { step: r.at } );                                  // not heard yet: it is that step when it is, not one more
+		}
 	}
 
 	/** Where this listener's rabbithole stands, for whoever listens along with them (stores/here.js). */
@@ -111,12 +171,13 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 		seq = s.seq;
 		heard.value = s;
+		coming = coming && seq === 0;
 		post( s );
 	}
 
 	// Not heard by the relay (it's down, or restarting): the saying is still the newest here, and is said again when
 	// the line comes back (listen).
-	function post( s ) {
+	function post( { rabbithole, ...s } ) {                             // (what our own files made of it is for here alone)
 		fetch( relayBase() + '/' + room.value, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify( s ) } )
 			.then( ( r ) => {
 				if ( ! r.ok ) {
@@ -207,10 +268,12 @@ export const useTogetherStore = defineStore( 'together', () => {
 			return;
 		}
 		await doing( async ( still ) => {
-			const plan = toStand( here(), s );
+			const plan = toStand( here(), s ), at = s.rabbithole ? s.rabbithole.at : -1;
 			let on = here().cid;
+			read( s );
 			if ( plan.play ) {
-				walk.mark( plan.play, s.now.mark || null );
+				// a step of the walk, where it is one already; or a song more of it; or, come to somebody's, one come to cold
+				walk.mark( plan.play, walk.hops[ at ] && walk.hops[ at ].cid === plan.play ? { step: at } : ( ! coming && s.now.mark ) || null );
 				if ( ! s.now.playing && player.model ) {
 					player.model.pause();                            // else one put on where another plays, plays (model.js loadSong)
 				}
@@ -222,6 +285,8 @@ export const useTogetherStore = defineStore( 'together', () => {
 			} else if ( plan.seek !== null && player.model ) {
 				player.model.seekToTime( plan.seek );
 			}
+			coming = false;
+			takeUp( s );
 			if ( plan.playing !== null && player.model && ! plan.play ) {
 				if ( plan.playing ) {
 					player.model.play();
@@ -289,6 +354,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		if ( ! s || typeof s.seq !== 'number' ) {
 			return;
 		}
+		delete s.rabbithole;                                                  // read here, by our own files (read), or not at all
 		seq = Math.max( seq, s.seq );
 		if ( ! newer( s, heard.value ) || ( s.seq === 0 && here().cid ) ) {           // (0: nobody's pick, for where nothing is on)
 			return;
@@ -309,6 +375,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		heard.value = null;
 		alongIs.value = 'coming';
 		along.value = { key: who.key, name: who.name || null };
+		coming = true;
 		stream = line( relayBase() + '/along/' + who.key + '/events', {
 			onOpen: () => {
 				linked.value = true;
@@ -392,6 +459,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		part();
 		room.value = name;
 		host.value = hosting;
+		coming = ! hosting;
 		try {
 			window.sessionStorage.setItem( 'rabbithole-together-host', hosting ? name : '' );
 		} catch ( e ) {
@@ -452,6 +520,13 @@ export const useTogetherStore = defineStore( 'together', () => {
 	// Said after the rest of the page has caught up (flush: post), once a change has settled into the player's state.
 	watch( () => [ player.song && player.song._trackCid, player.playing, player.coming, ( player.upNext || [] ).map( ( x ) => x._trackCid ).join( ' ' ) ],
 		changed, { flush: 'post' } );
+	// And the walk, which has a song a moment after it is on: said over by whoever said it last, where they are in it now.
+	watch( where, () => {
+		const hop = walk.hops[ walk.at ];
+		if ( room.value && heard.value && heard.value.by === by && hop && hop.cid === here().cid ) {
+			say( true );
+		}
+	}, { flush: 'post' } );
 	// Whether the song on was at its end when it stopped, or gave way to another: known the moment it does, before the
 	// clock starts again on the next.
 	watch( () => [ player.song && player.song._trackCid, player.status ], ( now, [ cid ] ) => {
@@ -479,5 +554,5 @@ export const useTogetherStore = defineStore( 'together', () => {
 		join( asked, { hosting } );
 	}
 
-	return { room, host, link, linked, many, heard, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part };
+	return { room, host, link, linked, many, heard, where, ahead, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part };
 } );

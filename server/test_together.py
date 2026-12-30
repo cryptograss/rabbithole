@@ -23,9 +23,9 @@ def free_port():
 class Stream:
     """An ear on a room: reads the SSE stream in a thread, keeps each post, and each count of who is in it."""
 
-    def __init__(self, base, room):
+    def __init__(self, base, room, more=''):
         self.posts, self.counts = [], []
-        self.r = urllib.request.urlopen(base + '/together/' + room + '/events', timeout=10)
+        self.r = urllib.request.urlopen(base + '/together/' + room + '/events' + more, timeout=10)
         threading.Thread(target=self.read, daemon=True).start()
 
     def read(self):
@@ -97,7 +97,7 @@ class TestTogether(unittest.TestCase):
         self.assertEqual(self.post('roomrefu4', b'not json'), 400)
         self.assertEqual(self.post('roomrefu4', {'seq': 'one', 'by': 'x'}), 400)
         self.assertEqual(self.post('NO', {'seq': 1, 'by': 'x'}), 404)
-        self.assertEqual(self.post('roomrefu4', {'seq': 1, 'by': 'x', 'pad': 'x' * (70 * 1024)}), 413)
+        self.assertEqual(self.post('roomrefu4', {'seq': 1, 'by': 'x', 'pad': 'x' * (130 * 1024)}), 413)
 
     def test_newer(self):
         self.assertTrue(together.newer({'seq': 3, 'by': 'a'}, {'seq': 2, 'by': 'z'}))
@@ -115,14 +115,14 @@ class TestTogether(unittest.TestCase):
 
     def test_who_is_listening_is_counted_and_told_by_song_and_nobody_is_named(self):
         together.LISTENERS = together.Here()
-        self.assertEqual(self.here(), {'listening': 0, 'going': 0, 'digs': [], 'now': []})
+        self.assertEqual(self.here(), {'listening': 0, 'going': 0, 'resting': 0, 'digs': [], 'now': []})
         self.here({'by': 'listener1', 'cid': 'archive.org/tape/one', 'song': 'One'})
         self.here({'by': 'listener2', 'cid': 'QmTwo', 'song': 'Two'})
         told = self.here({'by': 'listener3', 'cid': 'archive.org/tape/one', 'song': 'One'})
         self.assertEqual([told.pop('going'), len(told.pop('digs'))], [3, 3])       # two on one song by themselves are two digs
         self.assertEqual(told, {'listening': 3, 'now': [{'cid': 'archive.org/tape/one', 'song': 'One', 'n': 2, 'who': []},
                                                         {'cid': 'QmTwo', 'song': 'Two', 'n': 1, 'who': []}],
-                                'dig': together.key_of('listener3'), 'along': 0})
+                                'resting': 0, 'dig': together.key_of('listener3'), 'along': 0})
         self.assertNotIn('listener', json.dumps(told))
         # saying it again is the same listener; another song is a move; nothing on is gone, at once
         self.here({'by': 'listener3', 'cid': 'archive.org/tape/one', 'song': 'One'})
@@ -184,7 +184,7 @@ class TestTogether(unittest.TestCase):
         for said in (b'not json', b'[1]', {'by': 'NO', 'cid': 'QmA'}, {'by': 'listener1', 'cid': 7}, {'by': 'listener1', 'cid': 'a\nb'},
                      {'by': 'listener1', 'cid': 'Q' * 401}):
             self.assertEqual(self.here(said, code=True), 400, said)
-        self.assertEqual(self.here({'by': 'listener1', 'cid': 'QmA', 'song': 'x' * 9000}, code=True), 413)
+        self.assertEqual(self.here({'by': 'listener1', 'cid': 'QmA', 'song': 'x' * 140000}, code=True), 413)
         together.LISTENERS = together.Here()
         self.assertIsNone(self.here({'by': 'listener1', 'cid': 'QmA', 'song': 'x' * 301})['now'][0]['song'])
 
@@ -240,10 +240,10 @@ class TestTogether(unittest.TestCase):
 
     def test_whoever_is_followed_is_heard_and_cannot_be_moved(self):
         together.LISTENERS = together.Here(now=0)                        # a relay long up
-        told = self.here({'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(rude='BUY', queue=[{'cid': 'QmB', 'song': 'B', 'mark': {'why': 'quest', 'x': 1}}] * 9)})
+        told = self.here({'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(rude='BUY', queue=[{'cid': 'QmB', 'song': 'B', 'mark': {'why': 'quest', 'x': 1}}] * 99)})
         key = told['dig']                                               # alone, a dig goes by the key it is dug along with by
-        self.assertEqual(self.here()['digs'], [{'id': key, 'cid': 'QmA', 'song': None, 'n': 1, 'together': False, 'along': key, 'by': None,
-                                                'next': [{'cid': 'QmB', 'song': 'B'}] * together.MOST_AHEAD, 'who': []}])
+        self.assertEqual(self.here()['digs'], [{'id': key, 'cid': 'QmA', 'song': None, 'n': 1, 'rest': 0, 'together': False, 'along': key, 'by': None,
+                                                'songs': None, 'came': None, 'next': [{'cid': 'QmB', 'song': 'B'}] * together.NEXT, 'who': []}])
         self.assertNotIn('leader001', json.dumps(told))
         ear = Stream(self.base, 'along/' + key)
         first = dict(ear.wait(1)[0])
@@ -278,7 +278,7 @@ class TestTogether(unittest.TestCase):
         told = h.tell(now=31, who='along0001')
         dig = together.dig_of('abcdefghij')
         self.assertEqual([told['going'], told['listening'], told['dig']], [2, 5, dig])
-        self.assertEqual(told['digs'][0], {'id': dig, 'cid': 'QmC', 'song': 'C', 'n': 4, 'together': True,              # the last to have picked
+        self.assertEqual(told['digs'][0], {'id': dig, 'cid': 'QmC', 'song': 'C', 'n': 4, 'rest': 0, 'songs': None, 'came': None, 'together': True,              # the last to have picked
                                            'along': together.key_of('roomer002'), 'by': 'Harry', 'next': [{'cid': 'QmB', 'song': 'B'}],
                                            'who': [{'name': 'Harry', 'on': 2}, {'name': 'Sky', 'on': 1}]})
         self.assertEqual([told['digs'][1]['n'], told['digs'][1]['together']], [1, False])
@@ -291,6 +291,46 @@ class TestTogether(unittest.TestCase):
         self.assertEqual([told['going'], told['digs'][0]['n'], told['dig']], [1, 2, dig])
         self.assertIsNone(told['digs'][0]['along'])                      # neither has said where they stand
         self.assertEqual(self.here({'by': 'roomer002', 'cid': 'QmA', 'in': 'NO/WAY'})['going'], 2)
+
+    # Justin, #connectome, 30 Dec 2026, 02:56Z: "Why paused digs not listed? Why don't we just list them as paused?"
+    def test_a_paused_dig_is_a_dig_still_and_nobody_in_it_is_listening(self):
+        h = together.Here(now=0)
+        for by, cid, at in (('leader001', 'QmA', 10), ('other0001', 'QmB', 20)):
+            h.hear(by, cid, None, 'x', now=at, stands=self.stands(cid))
+        h.hear('along0001', 'QmA', None, 'x', now=30, along=together.key_of('leader001'))
+        h.hear('leader001', 'QmA', None, 'x', now=40, stands=self.stands(playing=False), paused=True)
+        told = h.tell(now=41, who='leader001')                            # one of two paused: going still
+        self.assertEqual([told[k] for k in ('listening', 'going', 'resting')], [2, 2, 0])
+        self.assertEqual([(d['n'], d['rest']) for d in told['digs']], [(1, 1), (1, 0)])
+        h.hear('along0001', 'QmA', None, 'x', now=42, along=together.key_of('leader001'), paused=True)
+        told = h.tell(now=43, who='leader001')
+        self.assertEqual([told[k] for k in ('listening', 'going', 'resting', 'dig')], [1, 1, 1, together.key_of('leader001')])
+        self.assertEqual([(d['n'], d['rest'], d['along']) for d in told['digs']],
+                         [(1, 0, together.key_of('other0001')), (0, 2, together.key_of('leader001'))])      # paused ones last
+        self.assertEqual([s['cid'] for s in told['now']], ['QmB'])       # and nobody is on its song, for the graphs
+        self.assertEqual(h.tell(now=40 + together.RESTS)['resting'], 1)   # as long as they say so, or ten minutes
+        self.assertEqual(h.tell(now=43 + together.RESTS)['resting'], 0)
+        h.hear('leader001', 'QmA', None, 'x', now=2000, stands=self.stands(playing=False), paused=True)
+        h.hear('leader001', None, None, 'x', now=2001)                    # shut
+        self.assertEqual(h.tell(now=2002)['digs'], [])
+
+    # The same minute: "Why only see what's next? Isn't the whole point to share the rabbithole?"
+    def test_a_rabbithole_is_told_whole_to_whoever_is_along_or_looks_and_looking_is_not_along(self):
+        together.LISTENERS = together.Here(now=0)
+        hops = [{'cid': 'QmZ', 'song': 'Z', 'mark': None, 'rude': 'BUY'}, {'cid': 'QmA', 'song': None, 'mark': {'name': 'Sky', 'why': 'quest', 'x': 1}}]
+        walk = {'hops': hops, 'at': 1, 'chasing': 'Sky', 'mode': 'quest', 'rude': 'BUY'}
+        key = self.here({'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(walk=walk)})['dig']
+        d = self.here()['digs'][0]
+        self.assertEqual([d['songs'], d['came']], [2, {'cid': 'QmZ', 'song': 'Z', 'mark': {'name': 'Sky', 'why': 'quest'}}])
+        looks = Stream(self.base, 'along/' + key, '?look=1')
+        said = looks.wait(1)[0]['walk']
+        self.assertEqual(said, {'hops': [{'cid': 'QmZ', 'song': 'Z', 'mark': None}, {'cid': 'QmA', 'song': None, 'mark': {'name': 'Sky', 'why': 'quest'}}],
+                                'at': 1, 'chasing': 'Sky', 'mode': 'quest'})
+        self.assertEqual(self.here({'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(seq=2)})['along'], 0)
+        self.assertEqual(looks.wait(2)[1]['seq'], 2)
+        self.assertNotIn('walk', looks.posts[1])
+        for bad in (7, {}, {**walk, 'at': 2}, {**walk, 'at': True}, {**walk, 'hops': []}, {**walk, 'hops': [*hops, 7]}, {**walk, 'hops': hops * together.MOST_BEHIND}):
+            self.assertNotIn('walk', together.stands_of(self.stands(walk=bad)), bad)
 
     def test_a_followed_listener_who_falls_silent_is_gone_and_a_new_relay_calls_nobody_gone(self):
         h = together.Here(now=1000)

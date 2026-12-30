@@ -11,7 +11,8 @@ import { nextTick, reactive } from 'vue';
 
 const player = reactive( { song: null, playing: false, held: false } );
 const pane = { openGraph: vi.fn(), open: vi.fn() };
-const layout = { stopTraversing: vi.fn(), openDock: vi.fn() };
+const layout = { stopTraversing: vi.fn(), openDock: vi.fn(), rabbithole: false };
+const look = { open: vi.fn() };
 const songs = { charted: [], chartedList: vi.fn() };
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
 const together = reactive( { along: null, alongIs: 'with', parted: null, heard: null, jumps: 0, follow: vi.fn(), part: vi.fn(),
@@ -19,7 +20,7 @@ const together = reactive( { along: null, alongIs: 'with', parted: null, heard: 
 		together.room = 'abcdefghij';
 		return true;
 	} ),
-	standing: () => ( { now: { cid: player.song && player.song._trackCid, song: player.song && player.song.title, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ) } ) } );
+	standing: () => ( { now: { cid: player.song && player.song._trackCid, song: player.song && player.song.title, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ), walk: { hops: [ { cid: 'QmA' } ], at: 0 } } ) } );
 const account = reactive( { name: null, refresh: vi.fn() } );
 const signin = reactive( { asking: null, open: vi.fn( ( why ) => {
 	signin.asking = { why };
@@ -29,6 +30,7 @@ vi.mock( '../../src/stores/account.js', () => ( { useAccountStore: () => account
 vi.mock( '../../src/stores/signin.js', () => ( { useSignInStore: () => signin } ) );
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => pane } ) );
 vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => layout } ) );
+vi.mock( '../../src/stores/look.js', () => ( { useLookStore: () => look } ) );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => songs } ) );
 vi.mock( '../../src/wiki/queue.js', () => ( { askOrPlay: vi.fn( async () => {} ) } ) );
 vi.mock( '../../src/wiki/search.js', () => ( { searchFiles: async () => ( {
@@ -114,7 +116,7 @@ describe( 'who is listening', () => {
 		expect( w.find( '.rh-here-head' ).text() ).toBe( '3 digs going, 4 people listening' );
 		expect( w.findAll( '.rh-search-row' ).map( ( r ) => r.find( '.rh-search-kind' ).text() + ' ' + r.find( '.rh-search-title' ).text() ) )
 			.toEqual( [ '2 people August', '1 person Victory' ] );
-		expect( w.findAll( '.rh-here-next' ).map( ( n ) => n.text() ) ).toEqual( [ 'then Victory' ] );
+		expect( w.findAll( '.rh-here-way-of' ).map( ( n ) => n.text() ) ).toEqual( [ 'then Victory' ] );
 		expect( w.find( '.rh-search-more' ).text() ).toContain( 'and 1 more' );
 		expect( w.text() ).not.toContain( 'BUY MY THING' );
 		expect( songs.chartedList ).toHaveBeenCalledTimes( 1 );                   // the wiki may know the one the graph doesn't
@@ -138,14 +140,43 @@ describe( 'who is listening', () => {
 		const { by, stands, ...rest } = sent[ 1 ];
 		expect( by ).toMatch( /^[a-z0-9]{16}$/ );
 		expect( rest ).toEqual( { cid: 'QmA', song: 'August' } );                   // no word of a name
-		expect( stands ).toMatchObject( { seq: 1, now: { cid: 'QmA', playing: true }, queue: [ {}, {}, {} ] } );
+		expect( stands ).toMatchObject( { seq: 1, now: { cid: 'QmA', playing: true }, queue: [ {}, {}, {}, {} ], walk: { at: 0 } } );                 // all of it, and how it came
 		together.room = 'abcdefghij';                                             // digging together: said at once, that they are one dig
 		await settled();
 		expect( sent[ 2 ].in ).toBe( 'abcdefghij' );
 		player.playing = false;
 		await settled();
-		// paused: not counted, and there still for whoever listens along
-		expect( sent[ 3 ] ).toMatchObject( { by, cid: null, stands: { seq: 3, now: { cid: 'QmA', playing: false } } } );
+		// paused: said so, and a dig still
+		expect( sent[ 3 ] ).toMatchObject( { by, cid: 'QmA', paused: true, stands: { seq: 3, now: { cid: 'QmA', playing: false } } } );
+		expect( useHereStore().mine ).toBeNull();
+	} );
+
+	it( 'says nothing of a song that only stands ready, none of it heard', async () => {
+		useHereStore().start();
+		player.song = { title: 'August', _trackCid: 'QmA' };
+		await settled();
+		expect( sent ).toEqual( [ null ] );
+	} );
+
+	// Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole point to share the rabbithole, including the experience of digging it?"
+	it( 'lists a paused dig as paused, and opens any dig\'s rabbithole whole: another\'s over the page, your own in the player', async () => {
+		const dig = ( id, more ) => ( { id, cid: 'QmA', song: 'August', n: 1, along: id, songs: 2, came: { cid: 'QmV', mark: null }, next: [ { cid: 'QmV' } ], ...more } );
+		answer = { listening: 1, going: 1, resting: 1, now: [], dig: 'amine000', digs: [ dig( 'amine000', {} ), dig( 'apaused0', { n: 0, rest: 1, by: 'Sky' } ), dig( 'aold0000', { songs: null, came: null } ) ] };
+		useHereStore().start();
+		await settled();
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		expect( w.find( '.rh-here-head' ).text() ).toContain( '; 1 dig paused' );
+		expect( w.findAll( '.rh-search-row' ).map( ( r ) => [ r.find( '.rh-search-kind' ).text(), r.findAll( '.whole' ).length ] ) ).toEqual( [ [ '1 person', 0 ], [ 'you', 1 ], [ '1 personpaused', 1 ] ] );
+		expect( w.find( '.rh-here-way-of' ).text() ).toBe( 'then Victory' );
+		expect( w.findAll( '.rh-here-way-of' )[ 1 ].text() ).toBe( 'after Victory; then Victory' );
+		await w.findAll( '.whole' )[ 1 ].trigger( 'click' );
+		expect( look.open.mock.calls[ 0 ][ 0 ] ).toMatchObject( { id: 'apaused0', key: 'apaused0', by: 'Sky' } );
+		expect( w.find( '.rh-here-list' ).exists() ).toBe( false );
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		await settled();
+		await w.findAll( '.whole' )[ 0 ].trigger( 'click' );
+		expect( [ look.open.mock.calls.length, layout.rabbithole ] ).toEqual( [ 1, true ] );
 	} );
 
 	it( 'says over where they stood while the next song is on its way, still counted, and the new one once it sounds', async () => {
