@@ -2334,7 +2334,7 @@ body:not(.bottom-bar) #webamp div:has(> #main-window) {
 }
 
 .listen-choice-buttons button {
-    flex: 1 1 auto;
+    flex: 1 1 40%;                                                            /* four of them: two and two */
     padding: 7px 10px;
     border: 1px solid #4a7c59;
     border-radius: 5px;
@@ -2345,8 +2345,8 @@ body:not(.bottom-bar) #webamp div:has(> #main-window) {
     cursor: pointer;
 }
 
-/* Play next and Chase to here leave the music alone, so they read as the
-   quieter pair; Play now is the one that interrupts. */
+/* Play now is the filled one: the first answer, and the one that starts a
+   rabbithole of its own. The other three go on with the one there is. */
 .listen-choice-buttons button:nth-child(n+2) {
     background: #fff;
     color: #2d5016;

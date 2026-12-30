@@ -20,7 +20,6 @@ import { ref, shallowRef, watch, watchEffect, onMounted, onBeforeUnmount, comput
 import { usePaneStore } from '../stores/pane.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { usePickerStore } from '../stores/picker.js';
-import { useListenStore } from '../stores/listen.js';
 import { usePlayerStore } from '../stores/player.js';
 import { useWalkStore, drawerDoes, aheadOf, leadLeft } from '../stores/walk.js';
 import { useSongStore } from '../stores/song.js';
@@ -35,7 +34,7 @@ import { signInAsked } from '../wiki/signin.js';
 import { answerGraph, searchFiles, seekAsked } from '../wiki/search.js';
 import { adoptPaneStyles } from '../wiki/pane-styles.js';
 import { night } from '../night.js';
-import { askOrPlay, interrupts, listenRequest, openTrack, playTrackInDock, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
+import { askOrPlay, listenRequest, openTrack, playWay, queueTrack, trailToHere } from '../wiki/queue.js';
 import { linkIn, titleFromHref, leavesTheApp } from '../wiki/pane-links.js';
 import { markChased } from '../wiki/pane-ensemble.js';
 import { graphSrcFor, isGraphFrame, walkMessage, fxMessage } from '../wiki/graph-frame.js';
@@ -56,7 +55,6 @@ import { keepTypingIn } from '../typing.js';
 const pane = usePaneStore();
 const layout = useLayoutStore();
 const picker = usePickerStore();
-const listen = useListenStore();
 const player = usePlayerStore();
 const walk = useWalkStore();
 const songs = useSongStore();
@@ -94,7 +92,7 @@ const article = computed( () => (
  * A track that is already playing is nothing to ask about; nor is one
  * clicked while the dock is quiet, which simply plays. Asked for while
  * another song is on, it is a question with three answers, and the
- * dialogue asks it (Justin's item 15, 15 Nov 2026).
+ * dialogue asks it (Justin's item 15, 15 Nov 2026; queue.js askOrPlay).
  */
 async function asked( request, el ) {
 	const { cid, action } = request;
@@ -104,10 +102,8 @@ async function asked( request, el ) {
 		await queueTrack( cid, el );
 	} else if ( action === 'open' ) {
 		await openTrack( cid );
-	} else if ( interrupts( cid ) ) {
-		await listen.ask( cid );
 	} else {
-		await playTrackInDock( cid );
+		await askOrPlay( cid, null, request.song );                  // a show's own Listen opens its list there
 	}
 }
 
@@ -280,7 +276,7 @@ function onGraphMessage( e ) {
 		// without a question or a menu, and only as the first thing this visit plays.
 		if ( ! songs.current && ! arrived ) {
 			arrived = true;
-			( does.way ? playWay( does.way, { why: does.why || null, menu: false } ) : askOrPlay( does.play, null, does.song ) )
+			( does.way ? playWay( does.way, { why: does.why || null, menu: false } ) : askOrPlay( does.play, null, does.song, { menu: false } ) )
 				.catch( ( err ) => console.warn( 'Could not start what the link names:', err ) );
 		}
 		return;

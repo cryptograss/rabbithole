@@ -11,6 +11,10 @@
  * track you clicked, through the people who played on both, each song on
  * the way queued. It can take a moment and it can come back empty-handed,
  * so the dialogue stays up and says what happened.
+ *
+ * And a fourth: in the place of the song that is playing, which the
+ * rabbithole then never came to (Justin, #connectome, 30 Dec 2026, 16:24Z:
+ * "I want to be able to "instead" a different song"; queue.js playInstead).
  */
 import { computed, ref, watch } from 'vue';
 
@@ -19,7 +23,7 @@ import { usePickerStore } from '../stores/picker.js';
 import { useSongStore } from '../stores/song.js';
 import { useWalkStore } from '../stores/walk.js';
 import WhereNext from './WhereNext.vue';
-import { playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
+import { playInstead, playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
 
 const listen = useListenStore();
 const songs = useSongStore();
@@ -71,6 +75,12 @@ async function playNext() {
 	listen.close();
 }
 
+async function instead() {
+	const { cid, rest, restWhy, rabbit } = listen.asking;
+	listen.close();
+	await playInstead( cid, { rest, restWhy, rabbit } );
+}
+
 async function chaseHere() {
 	const { cid, rest, restWhy } = listen.asking;
 	busy.value = 'chase';
@@ -97,6 +107,8 @@ async function chaseHere() {
 			<div class="listen-choice-buttons">
 				<button type="button" :disabled="!!busy" @click="playNow()">Play now</button>
 				<button type="button" :disabled="!!busy" @click="playNext()">Play next</button>
+				<button type="button" :disabled="!!busy" :title="'Now, in the place of ' + playing + ', which this rabbithole leaves out and won\'t pick again'"
+					@click="instead()">Play instead</button>
 				<button type="button" :disabled="!!busy"
 					title="Find a rabbithole from here to there, through the people who played on both, and queue every song on the way"
 					@click="chaseHere()">Chase to here</button>

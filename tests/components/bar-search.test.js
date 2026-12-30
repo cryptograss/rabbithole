@@ -13,9 +13,9 @@ import { mount, flushPromises } from '@vue/test-utils';
 
 vi.mock( '../../src/stores/layout.js', () => ( { useLayoutStore: () => ( { stopTraversing: vi.fn() } ) } ) );
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => ( { openGraph: vi.fn() } ) } ) );
-vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => ( { current: null } ) } ) );
+vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => ( { current: globalThis.__on || null } ) } ) );
 vi.mock( '../../src/wiki/archive.js', () => ( { settleArchive: async ( n ) => n } ) );
-vi.mock( '../../src/wiki/queue.js', () => ( { playWay: vi.fn( async () => ( { menu: 'x', queued: 0 } ) ), queueTrail: vi.fn(), trailToTrack: vi.fn() } ) );
+vi.mock( '../../src/wiki/queue.js', () => ( { playWay: vi.fn( async () => ( { menu: 'x', queued: 0 } ) ), queueTrail: vi.fn(), trailToTrack: vi.fn(), playInstead: vi.fn( async () => true ) } ) );
 vi.mock( '../../src/wiki/search.js', () => ( {
 	searchFiles: async () => ( { graph: {}, index: {} } ),
 	seek: ( typed ) => {
@@ -26,6 +26,7 @@ vi.mock( '../../src/wiki/search.js', () => ( {
 			place: 'Smilefest', key: null, tape: 'archive.org/GLemon2006-06-02', cast: [ 'Sam Bush' ], with: [ 'Sam Bush' ] };
 		const none = { rows: [], total: 0, closest: false, read: [] };
 		return {
+			august: { ...none, rows: [ { kind: 'song', title: 'August', play: 'QmAugust' } ], total: 1 },
 			samson: { ...none, rows: [ picker ], total: 1 },
 			'telluride 2019': { ...none, rows: [ tape, loose ], total: 2 },
 			'telluride 2031': { ...none, rows: [ { ...tape, miss: [ '2031' ] }, { ...loose, miss: [ '2031' ] } ], total: 2, closest: true },
@@ -37,7 +38,7 @@ vi.mock( '../../src/wiki/search.js', () => ( {
 } ) );
 
 import BarSearch from '../../src/components/BarSearch.vue';
-import { playWay } from '../../src/wiki/queue.js';
+import { playInstead, playWay } from '../../src/wiki/queue.js';
 
 const WORDS = '❗search is early-alpha; expect breakage';
 
@@ -95,6 +96,22 @@ describe( 'what the box says of how it read the words', () => {
 		await rows[ 1 ].find( '.rh-search-act.play' ).trigger( 'click' );
 		await flushPromises();
 		expect( playWay ).toHaveBeenLastCalledWith( [ { play: 'archive.org/GLemon2006-06-02', whole: true } ], { why: 'show' } );
+		expect( w.find( '.rh-search-results' ).exists() ).toBe( false );
+		w.unmount();
+	} );
+
+	// Justin, #connectome, 30 Dec 2026, 16:24Z: "I want to be able to "instead" a different song"
+	it( 'offers a song in the place of the one on, where one is on', async () => {
+		let w = await typing( 'august' );
+		expect( w.findAll( '.rh-search-act' ).map( ( b ) => b.text() ) ).toEqual( [ '▶ Play' ] );
+		w.unmount();
+		globalThis.__on = { _trackCid: 'QmHoss', title: 'Wheel Hoss' };
+		w = await typing( 'august' );
+		globalThis.__on = null;
+		expect( w.findAll( '.rh-search-act' ).map( ( b ) => b.text() ) ).toEqual( [ '▶ Play', 'Instead', 'Chase to here' ] );
+		await w.findAll( '.rh-search-act' )[ 1 ].trigger( 'click' );
+		await flushPromises();
+		expect( playInstead ).toHaveBeenLastCalledWith( 'QmAugust' );
 		expect( w.find( '.rh-search-results' ).exists() ).toBe( false );
 		w.unmount();
 	} );

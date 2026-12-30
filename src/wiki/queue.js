@@ -135,14 +135,24 @@ export async function playSomething( choose = useRatingsStore().choose ) {
  * rabbithole' buttons, on a page or in a bacon graph"). A graph used to
  * play its pick over whatever was on without asking.
  *
- * A tape on archive.org named whole is settled on one song of it first
- * (wiki/archive.js): the one `song` names where the tape has it.
+ * A tape on archive.org named whole, with a song of it, is settled on that
+ * song first (wiki/archive.js). With no song said it is the show that was
+ * asked for, and its list opens, on or not on (Justin, #connectome, 30 Dec
+ * 2026, 16:24Z: "if I come across a show on a graph, and I click the play
+ * button, I'd rather have it bring up the show list and let me 'now, next,
+ * chase' it instead of just assuming I want the first track").
  *
  * @param {string} cid The recording asked for.
  * @param {?Object} via Who was followed to it, where that is known.
  * @param {?string} song The song asked for, where the name is a whole tape's.
+ * @param {Object} [how]
+ * @param {boolean} [how.menu] False: a show plays without its list (a visit by its link, WikiPane.vue).
  */
-export async function askOrPlay( cid, via = null, song = null ) {
+export async function askOrPlay( cid, via = null, song = null, { menu = true } = {} ) {
+	if ( menu && ! song && isArchiveTrack( cid ) && ! archiveParts( cid ).file ) {
+		await useShowMenuStore().open( cid, { via } );
+		return;
+	}
 	cid = await settled( cid, song );
 	const listen = useListenStore();
 	if ( interrupts( cid ) ) {
@@ -211,6 +221,71 @@ export async function queueBehind( cids, why = 'record', { after } = {} ) {
 			walk.forget( cid );
 			console.warn( 'Skipping a song that will not load:', cid, err );
 		}
+	}
+}
+
+/**
+ * This song now, in the place of the one on: the rabbithole comes here from the song before that one, and that one is
+ * out of it, not to be handed out again (Justin, #connectome, 30 Dec 2026, 16:24Z: "There are times when I just don't
+ * like (and don't want the rabbithole dug to) a song that gets chosen. I want to be able to "instead" a different song,
+ * and not only have it play now, but also direct the rabbithole to this song instead, and not include the one that had
+ * been selected at all"). "Play now" starts a rabbithole of its own, and empties the queue; this does neither.
+ *
+ * On the walk it is as a song asked for next while the one before was on, which says how the two join by who is on
+ * them, not by the song sent away. What a person lined up stays, behind it. The rabbithole's own pick, reached from
+ * the song sent away, stands aside, and another is chosen from this one as it comes on (stores/picker.js).
+ *
+ * @param {string} cid The recording.
+ * @param {Object} [how]
+ * @param {function(?Object): string} [how.why] What joins it to the hop before it (stores/walk.js before): next, or the
+ *   show or the record both are of.
+ * @param {string[]} [how.rest] What follows it, a show or a record asked for whole. @param {string} [how.restWhy] What joins them.
+ * @param {?Object} [how.rabbit] The picker whose play button asked, { name, pick }: the chase of them, from this song.
+ * @return {Promise<boolean>} Whether it plays; where it won't load, the song on now stays, and stays in the walk.
+ */
+export async function playInstead( cid, { why = () => 'next', rest = [], restWhy = 'record', rabbit = null } = {} ) {
+	const player = usePlayerStore(), songs = useSongStore(), walk = useWalkStore(), picker = usePickerStore();
+	const on = player.song;
+	let lined = true;
+	useLayoutStore().openDock();
+	songs.asking++;
+	try {
+		if ( rabbit ) {
+			await picker.chase( rabbit.name, null, { pick: rabbit.pick } );
+		} else {
+			// (asked once the song is read: until then nothing has changed, and where it won't load nothing does)
+			lined = await songs.queueCid( cid, { after: null, still: () => {
+				picker.giveWay();
+				return true;
+			} } );
+		}
+	} catch ( err ) {
+		console.warn( 'Could not play', cid, 'instead', err );
+		return false;
+	} finally {
+		songs.asking--;
+	}
+	// (by the name the player has it by: what was asked for may be another name for it)
+	const [ next, then ] = songs.queuedCids;
+	if ( ! lined || ! next ) {
+		return false;
+	}
+	const before = walk.before( on._trackCid );
+	walk.mark( next, ! before ? null : rabbit ? { ...walk.markOf( next ), why: 'chase' } : { why: why( before ) } );
+	fromHere( then );
+	walk.drop( on._trackCid, on.title );
+	player.model.playNext();
+	player.model.dropBehind( on._trackCid );
+	await queueBehind( rest, restWhy, { after: next } );
+	return true;
+}
+
+/** A song of a trail that another has come in front of: whoever its trail named was on the song before it then, and may
+ *  not be on this one. It is said as somebody followed, which a graph holds against who is on the two (K.stepJoins). */
+function fromHere( cid ) {
+	const walk = useWalkStore(), said = cid ? walk.markOf( cid ) : null;
+	if ( said && said.why === 'trail' ) {
+		walk.mark( cid, { ...said, why: 'followed' } );
 	}
 }
 
@@ -500,6 +575,9 @@ export async function queueTrack( cid, button, { last = false } = {} ) {
 		useWalkStore().forget( cid );
 		flashButton( button, 'could not load that track' );
 		return false;
+	}
+	if ( ! last ) {
+		fromHere( songs.queuedCids[ 1 ] );
 	}
 	const waiting = songs.queuedCids.length;
 	flashButton( button, ! last || waiting === 1 ? 'queued — plays next' : 'queued — ' + waiting + ' waiting' );

@@ -77,12 +77,12 @@ describe( 'a show\'s menu', () => {
 		w.unmount();
 	} );
 
-	it( 'with another song on: now, next and chase on every row, and no rest of the show; the full show next lines it up', async () => {
+	it( 'with another song on: now, next, instead and chase on every row, and no rest of the show; the full show next lines it up', async () => {
 		on( { _trackCid: 'QmAugust', title: 'August' } );
 		const store = songs();
 		const w = await opened();
 		const rows = rowsOf( w );
-		expect( rows.map( ( r ) => r[ 1 ] ) ).toEqual( Array( 5 ).fill( 'now next chase' ) );
+		expect( rows.map( ( r ) => r[ 1 ] ) ).toEqual( Array( 5 ).fill( 'now next instead chase' ) );
 		expect( rows.map( ( r ) => r[ 0 ] ).some( ( r ) => /rest of the show/.test( r ) ) ).toBe( false );
 		// chase is the rabbit in outline on a white button (Justin, #connectome, 18 Dec 2026, 23:39Z): the rabbit and
 		// no word, and still called what it does
@@ -129,9 +129,9 @@ describe( 'a show\'s menu', () => {
 		const store = songs();
 		const w = await opened();
 		const rows = rowsOf( w );
-		expect( rows ).toEqual( [ [ 'full show from the top, 4 songs', 'now next' ], [ 'rest of the show after this song, 2 songs', 'now next' ],
-			[ '1Oh Atlanta', 'now next' ], [ '2Bend in the River · on now', 'now next' ], [ '3Rivers Rising', 'now next' ],
-			[ '4Zombie Jamboree', 'now next' ] ] );
+		expect( rows ).toEqual( [ [ 'full show from the top, 4 songs', 'now next' ], [ 'rest of the show after this song, 2 songs', 'now next instead' ],
+			[ '1Oh Atlanta', 'now next instead' ], [ '2Bend in the River · on now', 'now next' ], [ '3Rivers Rising', 'now next instead' ],
+			[ '4Zombie Jamboree', 'now next instead' ] ] );
 		await w.findAll( '.show-menu-rows li' )[ 1 ].findAll( 'button' )[ 1 ].trigger( 'click' );   // rest of the show: next
 		await flushPromises();
 		expect( store.playCid ).not.toHaveBeenCalled();
@@ -158,7 +158,7 @@ describe( 'a show\'s menu', () => {
 		songs();
 		const w = await opened();
 		const rows = rowsOf( w );
-		expect( rows[ 1 ] ).toEqual( [ 'rest of the show after this song, 1 song', 'now next' ] );
+		expect( rows[ 1 ] ).toEqual( [ 'rest of the show after this song, 1 song', 'now next instead' ] );
 		expect( rows.every( ( r ) => ! /chase/.test( r[ 1 ] ) ) ).toBe( true );
 		w.unmount();
 	} );
@@ -217,13 +217,13 @@ describe( 'a record\'s menu', () => {
 		return w;
 	}
 
-	it( 'is said of the record: the full record, then each track, now, next and chase on every one', async () => {
+	it( 'is said of the record: the full record, then each track, now, next, instead and chase on every one', async () => {
 		on( { _trackCid: 'QmElse', title: 'Silver 44' } );
 		const store = songs();
 		const w = await record();
 		expect( w.find( '.show-menu-title' ).text() ).toBe( 'Vowel Sounds' );
-		expect( rowsOf( w ) ).toEqual( [ [ 'full record from the top, 3 songs', 'now next chase' ], [ '1Barlow\'s Jig', 'now next chase' ],
-			[ '2August', 'now next chase' ], [ '3Hell', 'now next chase' ] ] );
+		expect( rowsOf( w ) ).toEqual( [ [ 'full record from the top, 3 songs', 'now next instead chase' ], [ '1Barlow\'s Jig', 'now next instead chase' ],
+			[ '2August', 'now next instead chase' ], [ '3Hell', 'now next instead chase' ] ] );
 		await w.findAll( '.show-menu-rows li' )[ 0 ].findAll( 'button' )[ 1 ].trigger( 'click' );
 		await flushPromises();
 		expect( store.playCid ).not.toHaveBeenCalled();
