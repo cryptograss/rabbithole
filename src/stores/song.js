@@ -409,13 +409,14 @@ export const useSongStore = defineStore( 'song', () => {
 		return song;
 	}
 
-	/** Line this track up after what is playing. False if it was already there. */
-	async function queueCid( cid, { still = null } = {} ) {
+	/** Line this track up behind everything waiting; or, with `after`, straight after that recording (null: the song on
+	 *  now), wherever it stood before (player/model.js enqueue). False if it was already there. */
+	async function queueCid( cid, { still = null, after } = {} ) {
 		const song = await fetchTrack( cid );
 		if ( still && ! still() ) {
 			return false;
 		}
-		return player.model ? player.model.enqueue( song ) : false;
+		return player.model ? player.model.enqueue( song, { after } ) : false;
 	}
 
 	/** The CIDs lined up after the current track. */

@@ -17,6 +17,7 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
+import WhereNext from './WhereNext.vue';
 import { useShowMenuStore } from '../stores/showmenu.js';
 import { usePlayerStore } from '../stores/player.js';
 import { usePickerStore } from '../stores/picker.js';
@@ -28,6 +29,8 @@ const shows = useShowMenuStore();
 const player = usePlayerStore();
 
 const busy = ref( '' );
+/** Next and chase go after everything lined up, not after this song (WhereNext.vue). Asked anew as the menu opens. */
+const last = ref( false );
 
 /** Something on (playing or paused): next and chase have a song to go after. */
 const on = computed( () => !! ( player.song && player.song._trackCid ) );
@@ -85,7 +88,7 @@ async function playNow( row ) {
 		useWalkStore().mark( first, { why } );
 	}
 	await playTrackInDock( first );
-	await queueBehind( after, why );
+	await queueBehind( after, why, { after: first } );
 	busy.value = '';
 }
 
@@ -95,10 +98,10 @@ async function playNext( row ) {
 	if ( row.rest ) {
 		// The rest of the show, after this song: each the next that night, the rabbit's own pick standing aside.
 		usePickerStore().giveWay();
-		await queueBehind( row.list, why );
+		await queueBehind( row.list, why, last.value ? {} : { after: null } );
 	} else {
-		await queueTrack( first );
-		await queueBehind( after, why );
+		await queueTrack( first, null, { last: last.value } );
+		await queueBehind( after, why, last.value ? {} : { after: first } );
 	}
 	busy.value = '';
 	shows.close();
@@ -109,9 +112,9 @@ async function chaseHere( row ) {
 	busy.value = 'chase';
 	const found = await trailToTrack( first, ( message ) => {
 		shows.said = message;
-	} );
+	}, { last: last.value } );
 	if ( found ) {
-		await queueBehind( after, why );
+		await queueBehind( after, why, last.value ? {} : { after: found.end } );
 	}
 	busy.value = '';
 	if ( found ) {
@@ -126,6 +129,7 @@ function onKey( e ) {
 }
 watch( () => !! shows.menu, ( open ) => {
 	if ( open ) {
+		last.value = false;
 		window.addEventListener( 'keydown', onKey );
 	} else {
 		window.removeEventListener( 'keydown', onKey );
@@ -139,6 +143,7 @@ onBeforeUnmount( () => window.removeEventListener( 'keydown', onKey ) );
 		<div class="listen-choice show-menu" role="dialog" aria-modal="true" :aria-label="'This ' + kind + ': ' + ( shows.menu.title || 'a ' + kind )">
 			<p class="listen-choice-says" v-if="on"><strong>{{ player.song.title }}</strong> is {{ player.playing ? 'playing' : 'paused' }}.</p>
 			<p class="listen-choice-asks show-menu-title">{{ shows.menu.title || 'This ' + kind }}</p>
+			<WhereNext v-if="on && ! shows.menu.loading && rows.length" v-model="last" />
 			<p v-if="shows.menu.loading" class="listen-choice-said">Listing the show…</p>
 			<p v-else-if="shows.menu.failed || ! rows.length" class="listen-choice-said">archive.org won't list this show's songs.</p>
 			<ol v-else class="show-menu-rows">

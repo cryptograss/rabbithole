@@ -56,6 +56,9 @@ function fakeWebamp() {
 					state.playlist.trackOrder = state.playlist.trackOrder.filter( ( id ) => ! gone.has( id ) );
 					gone.forEach( ( id ) => delete state.tracks[ id ] );
 					notify();
+				} else if ( action && action.type === 'SET_TRACK_ORDER' ) {
+					state.playlist.trackOrder = action.trackOrder;
+					notify();
 				}
 			},
 		},
@@ -98,6 +101,29 @@ describe( 'the queue is the playlist', () => {
 		expect( model.state.upNext.map( ( s ) => s.title ) ).toEqual( [ 'Victory', 'Cicada Song' ] );
 		webamp.advance();
 		expect( model.state.upNext.map( ( s ) => s.title ) ).toEqual( [ 'Cicada Song' ] );
+	} );
+
+	// Justin, #connectome, 30 Dec 2026, 05:03Z: "if I'm listening to a show and I'm on the fourth song ... pick something
+	// else for "next", it will play immediately after instead of playing the fifth song"
+	it( 'puts a song straight after the one on now, or after another, and moves one that was waiting already', () => {
+		const { model, webamp } = wired();
+		const JIG = { ...CICADA, title: 'Jig', audioFile: 'jig.ogg', _trackCid: 'QmJig' };
+		const titles = () => model.state.upNext.map( ( s ) => s.title );
+		model.enqueue( VICTORY );
+		expect( model.enqueue( CICADA, { after: null } ) ).toBe( true );
+		expect( titles() ).toEqual( [ 'Cicada Song', 'Victory' ] );
+		model.enqueue( JIG, { after: 'QmCicada' } );
+		expect( titles() ).toEqual( [ 'Cicada Song', 'Jig', 'Victory' ] );
+		expect( model.enqueue( VICTORY, { after: null } ) ).toBe( true );
+		expect( titles() ).toEqual( [ 'Victory', 'Cicada Song', 'Jig' ] );
+		expect( webamp.appended ).toHaveLength( 4 );                 // moved, not lined up twice
+		// after the song on now by its name, or one that has been and gone: straight after the song on now
+		model.enqueue( JIG, { after: 'QmSwords' } );
+		expect( titles() ).toEqual( [ 'Jig', 'Victory', 'Cicada Song' ] );
+		webamp.advance();
+		model.enqueue( CICADA, { after: 'QmSwords' } );
+		expect( titles() ).toEqual( [ 'Cicada Song', 'Victory' ] );
+		expect( model.state.song.title ).toBe( 'Jig' );
 	} );
 
 	it( 'shows the next song when Webamp moves on', () => {

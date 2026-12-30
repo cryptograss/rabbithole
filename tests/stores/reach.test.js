@@ -36,6 +36,8 @@ vi.mock( '../../src/wiki/talks.js', () => ( {
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
+	// no longer way to anybody unless a test says so
+	towards: async ( name ) => ( globalThis.__towards || {} )[ name ] || null,
 	// queue.js's own rule: a track is on, and it is not this one
 	interrupts: ( cid ) => !! globalThis.__player.playing && cid !== ( globalThis.__player.song && globalThis.__player.song._trackCid ),
 } ) );

@@ -107,7 +107,7 @@ describe( 'a tile in the deliveries', () => {
 		await w.findAll( '.dk-act' )[ 1 ].trigger( 'click' );
 		await flushPromises();
 		expect( useListenStore().asking ).toBeNull();                      // next interrupts nothing
-		expect( store.queueCid ).toHaveBeenCalledWith( VIDEO.cid );
+		expect( store.queueCid ).toHaveBeenCalledWith( VIDEO.cid, { after: null } );
 		expect( useWalkStore().markOf( VIDEO.cid ) ).toEqual( { why: 'next' } );
 		expect( giveWay ).toHaveBeenCalled();                              // next means next: the rabbithole's own pick stands aside
 	} );

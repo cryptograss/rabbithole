@@ -54,6 +54,45 @@ describe( 'a night asked about by its first song', () => {
 		w.unmount();
 	} );
 
+	// Justin, #connectome, 30 Dec 2026, 05:03Z: next is the very next song; and there is "after the currently rabithole
+	// is done, play this song"
+	it( 'with songs lined up, next goes ahead of them; or, chosen so, behind them all', async () => {
+		usePlayerStore().model.state.upNext = [ { _trackCid: 'QmVictory' }, { _trackCid: 'QmCicada' } ];
+		const store = songs(), listen = useListenStore(), first = 'archive.org/lsm2009/01.flac';
+		const w = mount( ListenChoice, { attachTo: document.body } );
+		const placed = () => store.queueCid.mock.calls.map( ( c ) => c[ 1 ].after );
+		await listen.ask( first, 'Bend in the River', null, NIGHT, 'show' );
+		await flushPromises();
+		expect( w.findAll( '.where-next button' ).map( ( b ) => [ b.text(), b.attributes( 'aria-pressed' ) ] ) )
+			.toEqual( [ [ 'after this song', 'true' ], [ 'after the 2 lined up', 'false' ] ] );
+		await w.findAll( '.listen-choice-buttons button' )[ 1 ].trigger( 'click' );
+		await flushPromises();
+		expect( placed() ).toEqual( [ null, first, NIGHT[ 0 ] ] );
+		store.queueCid.mockClear();
+		await listen.ask( first, 'Bend in the River', null, NIGHT, 'show' );
+		await flushPromises();
+		await w.findAll( '.where-next button' )[ 1 ].trigger( 'click' );
+		await w.findAll( '.listen-choice-buttons button' )[ 1 ].trigger( 'click' );
+		await flushPromises();
+		expect( placed() ).toEqual( [ undefined, undefined, undefined ] );
+		expect( useWalkStore().markOf( first ) ).toEqual( { why: 'after' } );
+		// asked anew each time
+		await listen.ask( first, 'Bend in the River' );
+		await flushPromises();
+		expect( w.find( '.where-next button' ).attributes( 'aria-pressed' ) ).toBe( 'true' );
+		w.unmount();
+	} );
+
+	it( 'with nothing lined up there is one place for next to go, and nothing to choose', async () => {
+		songs();
+		const w = mount( ListenChoice, { attachTo: document.body } );
+		await useListenStore().ask( 'QmVictory', 'Victory' );
+		await flushPromises();
+		expect( w.find( '.listen-choice' ).exists() ).toBe( true );
+		expect( w.find( '.where-next' ).exists() ).toBe( false );
+		w.unmount();
+	} );
+
 	it( '"Play now" plays its first song and the night follows it', async () => {
 		const store = songs();
 		const listen = useListenStore();

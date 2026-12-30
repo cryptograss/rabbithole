@@ -53,7 +53,7 @@ import { cardOf } from '../wiki/infobox.js';
 import { mixOf, reachOrder, reachesRecords, reachesShows, reachesTalks, readReach, sameMix, writeReach } from '../reach.js';
 import { hasGreen, liveAny, liveFor } from '../wiki/live.js';
 import { hasTalk, talkAny, talkFor } from '../wiki/talks.js';
-import { interrupts, performerGraph, songCid } from '../wiki/queue.js';
+import { interrupts, performerGraph, songCid, towards } from '../wiki/queue.js';
 import { useLayoutStore } from './layout.js';
 import { useListenStore } from './listen.js';
 import { usePlayerStore } from './player.js';
@@ -293,7 +293,8 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * And where the reader sent the rabbit to a picker who is not on the song
 	 * on now (`chosen`): { chosen, to, song, cid, warp, with }. `with` is
 	 * the one of this band the next song has on it too; `warp`, that it has
-	 * none of them, and nothing connects the two.
+	 * none of them, and nothing connects the two. `hops`: how many songs away
+	 * they are, where the next one is only on the way to them.
 	 */
 	const moved = ref( null );
 	/**
@@ -438,9 +439,15 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * Queue a recording on the rabbithole's own account. Everything the
 	 * app lines up goes through here, so there is one place that knows
 	 * what is ours and one place that records it.
+	 *
+	 * `next`: straight after the song on now, ahead of anything lined up: a
+	 * person has just asked for this picker (chase). Else it is for when
+	 * nothing is lined up at all, and where a person's own songs came while it
+	 * was being read, it is withdrawn: a show played from its menu had the
+	 * rabbithole's pick land between its first song and its second.
 	 */
-	async function queueOurs( cid, stillWanted = () => true ) {
-		if ( ! await songs.queueCid( cid ) ) {
+	async function queueOurs( cid, stillWanted = () => true, { next: first = false } = {} ) {
+		if ( ! await songs.queueCid( cid, first ? { after: null } : {} ) ) {
 			return false;
 		}
 		// Loading a track is a fetch, and where you are standing can move
@@ -448,7 +455,8 @@ export const usePickerStore = defineStore( 'picker', () => {
 		// after a step back had asked for the walk's own next song instead,
 		// and sat in front of it (seen on the preview, 16 Nov 2026). What
 		// the state no longer wants is withdrawn rather than left there.
-		if ( ! stillWanted() ) {
+		const behind = ! first && songs.queuedCids.some( ( c ) => c !== cid && c !== ours.value );
+		if ( behind || ! stillWanted() ) {
 			if ( player.model ) {
 				player.model.dropFromQueue( cid );
 			}
@@ -461,19 +469,40 @@ export const usePickerStore = defineStore( 'picker', () => {
 		return true;
 	}
 
-	/** Line up the followed picker's next song, and remember it. */
+	/**
+	 * Line up the followed picker's next song, and remember it. They need not
+	 * be on the song on now: a song asked for next, or the end of a show, can
+	 * come between a chase and its picker. Then the next song is one that
+	 * connects this one to them, as it is when a chase begins (reachFor), and
+	 * the walk says whom it came by. It took any song of theirs and said they
+	 * had been followed to it (Justin, #connectome, 30 Dec 2026, 05:13Z, of
+	 * August and then 16 Grapes on the Vine, chasing Michael Cleveland: "It
+	 * didn't chase - it just skipped. Nobody from August is on Grapes o[n] the
+	 * Vine, although there are many 1-hops it could've chosen").
+	 *
+	 * @return {Promise<boolean>} False where another picker or another song is on by the time it is worked out: then
+	 *   this is no longer the question.
+	 */
 	async function queueNext() {
-		const name = following.value;
-		next.value = await nextFor( name );
+		const name = following.value, from = currentCid();
+		const graph = await performerGraph();
+		const { here, found } = await reachFor( name, graph );
+		if ( following.value !== name || currentCid() !== from ) {
+			return false;
+		}
+		next.value = found;
 		if ( next.value ) {
 			// Marked before it is queued, so however soon it starts, the
 			// walk knows it came by following this picker.
-			walk.mark( next.value.cid, viaPicker( await performerGraph(), next.value.song, name, mode.value ) );
-			await queueOurs( next.value.cid );
+			walk.mark( next.value.cid, sentVia( graph, name, next.value, here ) );
+			if ( ! await queueOurs( next.value.cid ) ) {
+				next.value = null;
+			}
 		}
 		if ( offer.value && offer.value.name === following.value ) {
 			offer.value = { name: following.value, next: next.value };
 		}
+		return true;
 	}
 
 	/**
@@ -589,7 +618,15 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 */
 	async function chaseOn() {
 		const from = following.value;
-		await queueNext();
+		if ( songs.queuedCids.some( ( cid ) => cid !== ours.value ) ) {
+			// Songs a person lined up play first, and the chase goes on from the last of them: worked out from here,
+			// its next song would be reached from a song that is long over by the time it plays.
+			next.value = null;
+			return;
+		}
+		if ( ! await queueNext() ) {
+			return;
+		}
 		if ( next.value || mode.value !== 'chase' || following.value !== from ) {
 			return;
 		}
@@ -916,7 +953,8 @@ export const usePickerStore = defineStore( 'picker', () => {
 	/**
 	 * The song of a picker's that a chase reaches for first, from the song on now. Are they on it? Then their
 	 * next song connects through them. If not, a song of theirs one of this band is on too is the connection;
-	 * and with none, any song of theirs, to which the rabbit warps. `pick`: the song already found (the one a
+	 * with none, the first song of the shortest way there (queue.js towards), and the chase asks again from it;
+	 * and with no way at all, any song of theirs, to which the rabbit warps. `pick`: the song already found (the one a
 	 * question was put about, play()), which is not looked for again: of a picker's tapes it is one at random.
 	 * `free`: the rabbithole's own pick, which a chase takes out of the queue before it looks (giveWay), and a
 	 * question, which changes nothing yet, looks past.
@@ -928,7 +966,10 @@ export const usePickerStore = defineStore( 'picker', () => {
 		const cardFor = currentCid() ? await bandByPage( graph ) : new Map();
 		const band = [ ...cardFor.keys() ];
 		const here = ! currentCid() || band.includes( name );
-		const found = pick || ( here ? await nextFor( name, { free } ) : ( await nextFor( name, { featuring: band, free } ) ) || await nextFor( name, { free } ) );
+		const found = pick || ( here ? await nextFor( name, { free } ) :
+			( await nextFor( name, { featuring: band, free } ) ) ||
+			( await towards( name, { records: reachesRecords( reach.value ), shows: reachesShows( reach.value ) } ).catch( () => null ) ) ||
+			await nextFor( name, { free } ) );
 		return { cardFor, here, found };
 	}
 
@@ -964,10 +1005,11 @@ export const usePickerStore = defineStore( 'picker', () => {
 				// one after lines up as it starts.
 				await songs.playCid( found.cid, { play: true } );
 			} else {
-				await queueOurs( found.cid );
+				await queueOurs( found.cid, undefined, { next: true } );
 			}
 			if ( ! here ) {
-				moved.value = { chosen: true, from: null, to: name, song: found.song, cid: found.cid, warp: ! found.with, with: found.with || null };
+				moved.value = { chosen: true, from: null, to: name, song: found.song, cid: found.cid, warp: ! found.with, with: found.with || null,
+					...( found.hops ? { hops: found.hops } : {} ) };
 			}
 		}
 		if ( offer.value && offer.value.name === name ) {
@@ -1016,7 +1058,7 @@ export const usePickerStore = defineStore( 'picker', () => {
 		}
 		// (a studio song is known by its page, "Song:August"; a tape's by what the taper called it)
 		const song = found.song ? String( found.song ).replace( /^Song:/, '' ) : null;
-		await useListenStore().ask( found.cid, song, null, [], 'record', 'with ' + name + ' on it', { name, pick: found } );
+		await useListenStore().ask( found.cid, song, null, [], 'record', ( found.hops > 1 ? 'on the way to ' + name : 'with ' + name + ' on it' ), { name, pick: found } );
 		return { asked: found.cid };
 	}
 
@@ -1122,8 +1164,9 @@ export const usePickerStore = defineStore( 'picker', () => {
 			// One song ahead and no more: the chase lines up another when
 			// the one it queued starts, or when it has none -- which is
 			// where a Play next left it, having asked the chase to stand
-			// aside.
-			if ( following.value && ( ! next.value || cid === next.value.cid ) ) {
+			// aside; or a Play now, which took the whole queue with it and
+			// left the chase waiting on a song no longer in it.
+			if ( following.value && ( ! next.value || cid === next.value.cid || ! songs.queuedCids.includes( next.value.cid ) ) ) {
 				await chaseOn();
 			}
 		} else {

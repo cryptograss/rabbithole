@@ -44,7 +44,7 @@ vi.mock( '../../src/wiki/archive.js', async ( original ) => ( {
 	] } ),
 } ) );
 
-import { queueTrail, trailStart, trailToTrack, bandOf } from '../../src/wiki/queue.js';
+import { linedUp, queueBehind, queueTrack, queueTrail, towards, trailStart, trailToTrack, bandOf } from '../../src/wiki/queue.js';
 
 const ROCKYGRASS = 'archive.org/sgp2025/sgp2025-02';
 
@@ -65,7 +65,7 @@ describe( 'chase to a track with no Song page', () => {
 	it( 'goes there through the people on it, by a green tape, and queues each song on the way', async () => {
 		const said = [];
 		const found = await trailToTrack( ROCKYGRASS, ( m ) => said.push( m ) );
-		expect( found ).toEqual( { hops: 3, queued: 3 } );
+		expect( found ).toEqual( { hops: 3, queued: 3, end: ROCKYGRASS } );
 		// August -> Paint Exchange (Justin) -> a song of Harry's night (Harry), not its tuning -> the RockyGrass song (Sharon)
 		expect( globalThis.__songs.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ 'QmPaint', 'archive.org/harrys-night/harrys-night-02', ROCKYGRASS ] );
 		expect( globalThis.__walk.mark.mock.calls.map( ( c ) => [ c[ 1 ].name, c[ 1 ].why ] ) ).toEqual( [
@@ -85,8 +85,80 @@ describe( 'chase to a track with no Song page', () => {
 	it( 'starts from a song of a tape playing now, as a place of its own', async () => {
 		globalThis.__songs.current = { title: 'Pig in a Pen', _trackCid: ROCKYGRASS, ensemble: { 'Sharon Gilchrist': [], 'Samson Grisman': [] } };
 		const found = await queueTrail( 'Song:Paint Exchange' );
-		expect( found ).toEqual( { hops: 2, queued: 2 } );
+		expect( found ).toEqual( { hops: 2, queued: 2, end: 'QmPaint' } );
 		expect( globalThis.__songs.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ 'archive.org/harrys-night/harrys-night-02', 'QmPaint' ] );
+	} );
+} );
+
+// Justin, #connectome, 30 Dec 2026, 05:03Z: "next" is the very next song, not after the rest of the show; a chase is
+// "the shortest path from this song to the one I've select[ed]", after this song; and either, instead, after all of it.
+describe( 'next, and the chase, where something is lined up already', () => {
+	const REST = [ 'archive.org/tonight/05', 'archive.org/tonight/06' ];
+	const placed = () => globalThis.__songs.queueCid.mock.calls.map( ( c ) => [ c[ 0 ], ( c[ 1 ] || {} ).after ] );
+	beforeEach( () => {
+		globalThis.__songs.queuedCids = REST.slice();
+		globalThis.__walk.markOf = () => ( { why: 'show' } );
+		globalThis.__player.upNext = [ { _trackCid: REST[ 0 ] }, { _trackCid: REST[ 1 ], title: 'Shady Grove', ensemble: { 'Sharon Gilchrist': [] } } ];
+	} );
+
+	it( 'puts a song asked for next straight after the song on now, one already lined up too', async () => {
+		await queueTrack( 'QmPaint' );
+		await queueTrack( REST[ 1 ] );
+		expect( placed() ).toEqual( [ [ 'QmPaint', null ], [ REST[ 1 ], null ] ] );
+		expect( globalThis.__walk.mark.mock.calls ).toEqual( [ [ 'QmPaint', { why: 'next' } ], [ REST[ 1 ], { why: 'next' } ] ] );
+	} );
+
+	it( 'asked for after all of it, puts it behind, says so, and leaves one that is there already where it is', async () => {
+		await queueTrack( 'QmPaint', null, { last: true } );
+		await queueTrack( REST[ 1 ], null, { last: true } );
+		expect( placed() ).toEqual( [ [ 'QmPaint', undefined ] ] );
+		expect( globalThis.__walk.mark ).toHaveBeenCalledWith( 'QmPaint', { why: 'after' } );
+	} );
+
+	it( 'keeps what follows a song straight behind it, in order, past one that will not load', async () => {
+		globalThis.__walk.forget = vi.fn();
+		globalThis.__songs.queueCid = vi.fn( async ( cid ) => {
+			if ( cid === 'QmGone' ) {
+				throw new Error( 'gone' );
+			}
+			return true;
+		} );
+		await queueBehind( [ 'QmA', 'QmGone', 'QmB' ], 'show', { after: 'QmFirst' } );
+		expect( placed() ).toEqual( [ [ 'QmA', 'QmFirst' ], [ 'QmGone', 'QmA' ], [ 'QmB', 'QmA' ] ] );
+	} );
+
+	it( 'chases from the song on now, each song of the way straight after the one before it', async () => {
+		await trailToTrack( ROCKYGRASS );
+		const on = 'archive.org/harrys-night/harrys-night-02';
+		expect( placed() ).toEqual( [ [ 'QmPaint', null ], [ on, 'QmPaint' ], [ ROCKYGRASS, on ] ] );
+	} );
+
+	it( 'or from the last song lined up, and behind it', async () => {
+		const found = await trailToTrack( 'QmPaint', () => {}, { last: true } );
+		// Sharon, on Shady Grove, to Harry's night, to Paint Exchange: not from August, which Justin is on with Paint Exchange
+		expect( placed() ).toEqual( [ [ 'archive.org/harrys-night/harrys-night-02', undefined ], [ 'QmPaint', undefined ] ] );
+		expect( found.hops ).toBe( 2 );
+	} );
+
+	it( 'counts as lined up neither the rabbithole\'s own pick nor a step back along the walk', () => {
+		globalThis.__picker.ours = REST[ 0 ];
+		expect( linedUp() ).toEqual( [ REST[ 1 ] ] );
+		globalThis.__walk.markOf = () => ( { step: 3 } );
+		expect( linedUp() ).toEqual( [] );
+	} );
+} );
+
+describe( 'the way towards a picker nobody on now shares a song with', () => {
+	it( 'is the first song of the shortest one, and whom it goes by', async () => {
+		// August (Justin) -> Paint Exchange (Harry) -> Harry's night, where Sharon is; Samson is one night on from her
+		expect( await towards( 'Sharon Gilchrist' ) ).toEqual( { song: 'Song:Paint Exchange', cid: 'QmPaint', with: 'Justin Myles Holmes', hops: 2 } );
+		expect( ( await towards( 'Samson Grisman' ) ).hops ).toBe( 3 );
+	} );
+	it( 'is none where they are on this song, where there is no way, or where the mix leaves the way out', async () => {
+		expect( await towards( 'Justin Myles Holmes' ) ).toBe( null );
+		expect( await towards( 'Nobody Known' ) ).toBe( null );
+		expect( await towards( 'Sharon Gilchrist', { shows: false } ) ).toBe( null );
+		expect( await towards( 'Sharon Gilchrist', { records: false } ) ).toBe( null );
 	} );
 } );
 

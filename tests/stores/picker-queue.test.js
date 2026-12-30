@@ -30,6 +30,8 @@ vi.mock( '../../src/wiki/live.js', () => ( {
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
+	// no longer way to anybody unless a test says so
+	towards: async ( name ) => ( globalThis.__towards || {} )[ name ] || null,
 } ) );
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => globalThis.__player } ) );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => globalThis.__songs } ) );

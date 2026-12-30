@@ -579,18 +579,60 @@ export class WebampPlayer {
 	 * Put a song at the end of Webamp's playlist. It plays when whatever is
 	 * before it has finished, because that is what a playlist does. A song
 	 * already ahead stays where it is; this says so by returning false.
+	 *
+	 * `after`: not at the end but straight after this recording, where it is
+	 * the song on now or one waiting behind it; null, or one that has been and
+	 * gone, is the song on now. A song already ahead is moved there, so a song
+	 * asked for next is next (Justin, #connectome, 30 Dec 2026, 05:03Z: "if I'm
+	 * listening to a show and I'm on the fourth song, then I [wander] the graph
+	 * and pick something else for "next", it will play immediately after instead
+	 * of playing the fifth song"). Webamp only appends, so the order is set after,
+	 * by its own SET_TRACK_ORDER, the way its playlist's sort does it.
+	 *
+	 * @param {Object} song The track.
+	 * @param {Object} [where]
+	 * @param {?string} [where.after] The recording it goes behind; left out, the end.
+	 * @return {boolean} Whether it is where it was asked for.
 	 */
-	enqueue( song ) {
+	enqueue( song, { after } = {} ) {
 		const raw = toRaw( song );
 		this.songsByUrl.set( raw.audioFile, raw );
 		if ( ! this.webamp ) {
 			return false;
 		}
-		if ( this.upNext().some( ( s ) => sameRecording( s, raw ) ) ) {
+		const waiting = this.upNext().some( ( s ) => sameRecording( s, raw ) );
+		if ( waiting && after === undefined ) {
 			return false;
 		}
-		this.webamp.appendTracks( [ this._webampTrack( raw ) ] );
+		if ( ! waiting ) {
+			this.webamp.appendTracks( [ this._webampTrack( raw ) ] );
+		}
+		if ( after !== undefined ) {
+			this._placeAfter( raw, after );
+		}
 		return true;
+	}
+
+	/** Move a song waiting in the playlist to straight after another recording (enqueue). */
+	_placeAfter( raw, after ) {
+		const wa = this.webamp.store.getState();
+		const order = ( wa.playlist && wa.playlist.trackOrder ) || [];
+		const now = order.indexOf( wa.playlist && wa.playlist.currentTrack );
+		const ahead = order.slice( now + 1 );
+		const at = ( test ) => ahead.find( ( id ) => {
+			const song = this._songForTrack( wa, id );
+			return song && test( song );
+		} );
+		const mine = at( ( song ) => sameRecording( song, raw ) );
+		if ( mine === undefined ) {
+			return;
+		}
+		const rest = ahead.filter( ( id ) => id !== mine );
+		const behind = after ? at( ( song ) => song._trackCid === after ) : undefined;
+		rest.splice( behind === undefined ? 0 : rest.indexOf( behind ) + 1, 0, mine );
+		if ( rest.some( ( id, i ) => id !== ahead[ i ] ) ) {
+			this.webamp.store.dispatch( { type: 'SET_TRACK_ORDER', trackOrder: order.slice( 0, now + 1 ).concat( rest ) } );
+		}
 	}
 
 	/**

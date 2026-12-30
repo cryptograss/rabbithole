@@ -34,6 +34,8 @@ vi.mock( '../../src/wiki/live.js', () => ( {
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	performerGraph: async () => globalThis.__graph,
 	songCid: async ( song ) => globalThis.__cids[ song ] || null,
+	// no longer way to anybody unless a test says so
+	towards: async ( name ) => ( globalThis.__towards || {} )[ name ] || null,
 	// queue.js's own rule: a track is on, and it is not this one
 	interrupts: ( cid ) => !! globalThis.__player.playing && cid !== ( globalThis.__player.song && globalThis.__player.song._trackCid ),
 } ) );
@@ -544,5 +546,83 @@ describe( 'the rabbit, automatic and specified', () => {
 		expect( globalThis.__songs.playCid ).not.toHaveBeenCalled();
 		expect( useListenStore().asking ).toBe( null );
 		expect( picker.following ).toBe( 'Nobody Recorded' );
+	} );
+} );
+
+/*
+ * Justin, #connectome, 30 Dec 2026, 05:13Z: chasing Michael Cleveland, he asked for August next, and 16 Grapes on the
+ * Vine followed it: "It didn't chase - it just skipped. Nobody from August is on Grapes o[n] the Vine, although there are
+ * many 1-hops it could've chosen."
+ */
+describe( 'a chase from a song its picker is not on', () => {
+	beforeEach( () => {
+		setActivePinia( createPinia() );
+		globalThis.__live = {};
+		globalThis.__towards = {};
+	} );
+	const MC = 'Michael Cleveland';
+	const CLEVELANDS = { 'Harry Clark': [ 'Song:August', 'Song:Paint Exchange' ], 'Cory Walker': [ 'Song:August' ], [ MC ]: [ "Song:Barlow's Jig" ] };
+
+	async function toAugust( w, picker ) {
+		await w.plays( JIG, [ MC ] );
+		await picker.chase( MC );
+		await settle();
+		globalThis.__walk.mark.mockClear();
+		await w.plays( AUGUST, [ 'Harry Clark', 'Cory Walker' ] );
+	}
+
+	it( 'goes by a song one of this band is on with them, and says whom it came by', async () => {
+		globalThis.__live = { [ MC ]: { song: 'Big Mon', cid: 'archive.org/night/1', with: 'Harry Clark' } };
+		const w = world( { plays: CLEVELANDS } );
+		const picker = usePickerStore();
+		await toAugust( w, picker );
+		expect( w.queue ).toEqual( [ 'archive.org/night/1' ] );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( 'archive.org/night/1', { name: 'Harry Clark', instrument: null, why: 'chase' } );
+		expect( picker.mode ).toBe( 'chase' );
+		expect( picker.following ).toBe( MC );
+	} );
+
+	it( 'with no such song, by the first of the shortest way to them; with no way, it warps and says so', async () => {
+		globalThis.__live = { [ MC ]: { song: 'Big Mon', cid: 'archive.org/night/1' } };        // with nobody of August's
+		globalThis.__towards = { [ MC ]: { song: 'Song:Paint Exchange', cid: PAINT, with: 'Harry Clark', hops: 2 } };
+		let w = world( { plays: CLEVELANDS } );
+		await toAugust( w, usePickerStore() );
+		expect( w.queue ).toEqual( [ PAINT ] );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( PAINT, { name: 'Harry Clark', instrument: null, why: 'chase' } );
+
+		setActivePinia( createPinia() );
+		globalThis.__towards = {};
+		w = world( { plays: CLEVELANDS } );
+		await toAugust( w, usePickerStore() );
+		expect( w.queue ).toEqual( [ 'archive.org/night/1' ] );
+		expect( globalThis.__walk.mark ).toHaveBeenLastCalledWith( 'archive.org/night/1', { name: MC, instrument: null, why: 'warp' } );
+	} );
+
+	it( 'waits for songs a person lined up, and goes on from the last of them', async () => {
+		globalThis.__live = { [ MC ]: { song: 'Big Mon', cid: 'archive.org/night/1', with: 'Harry Clark' } };
+		const w = world( { plays: CLEVELANDS } );
+		const picker = usePickerStore();
+		await w.plays( JIG, [ MC ] );
+		await picker.chase( MC );
+		await settle();
+		// August comes on with Reuben's Train lined up behind it: nothing of the chase's goes between or behind
+		const plays = w.plays;
+		globalThis.__songs.queueCid.mockClear();
+		globalThis.__player.model.dropFromQueue( PAINT );
+		const later = plays( AUGUST, [ 'Harry Clark' ] );
+		w.queue.push( REUBEN );
+		await later;
+		expect( w.queue ).toEqual( [ REUBEN ] );
+		expect( globalThis.__songs.queueCid ).not.toHaveBeenCalled();   // not put in and taken out again
+		expect( picker.next ).toBe( null );
+		expect( picker.following ).toBe( MC );
+	} );
+
+	it( 'asked for by hand is next, ahead of what is lined up', async () => {
+		const w = world( { plays: CLEVELANDS } );
+		const picker = usePickerStore();
+		await w.plays( AUGUST, [ 'Harry Clark' ] );
+		await picker.chase( 'Harry Clark' );
+		expect( globalThis.__songs.queueCid ).toHaveBeenLastCalledWith( PAINT, { after: null } );
 	} );
 } );

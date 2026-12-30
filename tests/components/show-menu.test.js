@@ -100,6 +100,30 @@ describe( 'a show\'s menu', () => {
 		w.unmount();
 	} );
 
+	// Justin, #connectome, 30 Dec 2026, 05:03Z, of the fourth song of a show: next "will play immediately after instead
+	// of playing the fifth song"
+	it( 'with a show lined up, a song\'s next goes ahead of it, and after all of it where that is chosen', async () => {
+		on( { _trackCid: T( 1 ), title: 'Oh Atlanta' } );
+		usePlayerStore().model.state.upNext = [ { _trackCid: T( 2 ) }, { _trackCid: T( 3 ) }, { _trackCid: T( 4 ) } ];
+		const store = songs();
+		const press = async ( w ) => {
+			await w.findAll( '.show-menu-rows li' )[ 5 ].findAll( 'button' )[ 1 ].trigger( 'click' );   // Zombie Jamboree: next
+			await flushPromises();
+		};
+		let w = await opened();
+		expect( w.findAll( '.where-next button' ).map( ( b ) => b.text() ) ).toEqual( [ 'after this song', 'after the 3 lined up' ] );
+		await press( w );
+		expect( store.queueCid.mock.calls ).toEqual( [ [ T( 4 ), { after: null } ] ] );
+		w.unmount();
+		store.queueCid.mockClear();
+		w = await opened( { ...SHOW, songs: SHOW.songs.concat( [ { cid: T( 5 ), title: 'Encore' } ] ) } );
+		await w.findAll( '.where-next button' )[ 1 ].trigger( 'click' );
+		await w.findAll( '.show-menu-rows li' )[ 6 ].findAll( 'button' )[ 1 ].trigger( 'click' );
+		await flushPromises();
+		expect( store.queueCid.mock.calls ).toEqual( [ [ T( 5 ), {} ] ] );
+		w.unmount();
+	} );
+
 	it( 'on the show: no chase, the song on now marked, and the rest of the show; its next keeps the show playing to the end', async () => {
 		on( { _trackCid: T( 2 ), title: 'Bend in the River' } );
 		const store = songs();
