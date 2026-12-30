@@ -20,6 +20,7 @@ import { usePlayerStore } from './stores/player.js';
 import { usePickerStore } from './stores/picker.js';
 import { useTogetherStore } from './stores/together.js';
 import { useHereStore } from './stores/here.js';
+import { useFreshStore } from './stores/fresh.js';
 import { useLookStore } from './stores/look.js';
 import { useDeliveriesStore } from './stores/deliveries.js';
 import { SHELVES } from './deliveries/catalog.js';
@@ -54,6 +55,8 @@ const songs = useSongStore();
 useTogetherStore();
 // Who else is listening, and to what; and this listener's song said to them (stores/here.js).
 useHereStore().start();
+// Whether this page is the newest Rabbithole, or one the browser had kept (stores/fresh.js).
+useFreshStore().start();
 // One of their rabbitholes, looked at (stores/look.js).
 const look = useLookStore();
 const pane = usePaneStore();
