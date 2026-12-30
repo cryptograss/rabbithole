@@ -60,6 +60,7 @@ beforeEach( () => {
 		sent.push( how.body ? JSON.parse( how.body ) : null );
 		return answer ? { ok: true, status: 200, json: async () => answer } : { ok: false, status: 404 };
 	} );
+	navigator.sendBeacon = vi.fn( () => true );                                   // happy-dom's own asks localhost for it, and fails after the tests
 	w = mount( WhosListening, { attachTo: document.body } );
 } );
 afterEach( () => {
