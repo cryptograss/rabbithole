@@ -5,6 +5,9 @@
  * example, if others are listening, I'd like to see what they're listening to. And I'd like to show how many total
  * people are listening."
  *
+ * They are listed by dig (30 Dec, 02:39Z: "I think that's the model: a playlist is a rabbithole, and a dig is the
+ * activity of one or more people / devices playing that rabbithole"): the relay says who is in one together.
+ *
  * The relay passes on what anybody says to it, so nothing it says is shown as it was said. A song is named here only
  * from our own files: a cut by the graph's songcast or the wiki's charted list, a song of a tape by the songs' index,
  * where the tape has a song by the name that was said; else by its show. What none of them know is counted and not
@@ -20,21 +23,28 @@ const ROWS = 40;
 
 const key = ( k ) => ( typeof k === 'string' && /^[a-z0-9]{6,40}$/.test( k ) ? k : null );
 
+const names = ( who ) => ( Array.isArray( who ) ? who : [] ).filter( ( p ) => p && typeof p.name === 'string' && p.name )
+	.map( ( p ) => ( { name: p.name, on: Number.isInteger( p.on ) && p.on > 1 ? p.on : 1 } ) );
+const songOf = ( r ) => ( { cid: r.cid, song: typeof r.song === 'string' ? r.song : null } );
+const isSong = ( r ) => !! r && typeof r.cid === 'string' && !! r.cid;
+
 /**
- * The relay's answer, or null where it isn't one: {listening, now: [{cid, song, n, who: [{name, along}]}], you, along}.
- * `who`: those on it who show their name or can be listened along with (`along`, the key to do it by), but this one;
- * `you`: this listener's own key; `along`: how many are along with them.
+ * The relay's answer, or null where it isn't one: {listening, going, digs, now, dig, along}.
+ * `digs`: [{id, cid, song, n, who, along, by, together, next}], the song it is on, how many are in it, those who show
+ * their name but this listener ([{name, on: devices}]), the key to dig along with it by and whose name that is, whether
+ * it is a shared rabbithole, and the songs lined up in it; `going`: how many digs there are, listed or not; `dig`: this
+ * listener's own. `now`: the songs on, [{cid, song, n, who}]. `along`: how many are along with this listener.
  */
 export function hereSaid( answer ) {
 	const count = ( n ) => Number.isInteger( n ) && n >= 0;
 	if ( ! answer || ! count( answer.listening ) || ! Array.isArray( answer.now ) ) {
 		return null;
 	}
-	const now = answer.now.filter( ( r ) => r && typeof r.cid === 'string' && r.cid && count( r.n ) && r.n > 0 )
-		.map( ( r ) => ( { cid: r.cid, song: typeof r.song === 'string' ? r.song : null, n: r.n,
-			who: ( Array.isArray( r.who ) ? r.who : [] ).filter( ( p ) => p && typeof p === 'object' )
-				.map( ( p ) => ( { name: typeof p.name === 'string' && p.name ? p.name : null, along: key( p.along ) } ) ) } ) );
-	return { listening: answer.listening, now: now.slice( 0, ROWS ), you: key( answer.you ), along: count( answer.along ) ? answer.along : 0 };
+	const fit = ( rows ) => ( Array.isArray( rows ) ? rows : [] ).filter( ( r ) => isSong( r ) && count( r.n ) && r.n > 0 ).slice( 0, ROWS );
+	const digs = fit( answer.digs ).filter( ( d ) => key( d.id ) ).map( ( d ) => ( { id: d.id, ...songOf( d ), n: d.n, who: names( d.who ), along: key( d.along ),
+		by: typeof d.by === 'string' && d.by ? d.by : null, together: d.together === true, next: ( Array.isArray( d.next ) ? d.next : [] ).filter( isSong ).map( songOf ) } ) );
+	return { listening: answer.listening, going: Math.max( digs.length, count( answer.going ) ? answer.going : 0 ), digs,
+		now: fit( answer.now ).map( ( r ) => ( { ...songOf( r ), n: r.n, who: names( r.who ) } ) ), dig: key( answer.dig ), along: count( answer.along ) ? answer.along : 0 };
 }
 
 const joined = ( parts ) => parts.filter( Boolean ).join( ' · ' );
@@ -94,53 +104,30 @@ export function named( { cid, song }, { graph = null, index = null, charted = []
 }
 
 /**
- * What the panel lists: others' songs in the relay's order, then the one only you are on; and how many are on songs
- * our files don't know.
+ * What the panel lists: the digs going, others' first and one that is only you last; and how many people are on songs
+ * our files don't know. Pure.
  *
- * @param {?{listening: number, now: Array}} said hereSaid's.
- * @param {?string} mine The song this listener is on, where they are counted.
+ * @param {?Object} said hereSaid's.
  * @param {Object} files named's.
- * @param {?string} [with_] The key of whoever this listener is along with already.
- * @return {{rows: Array<{cid, title, line, graph, n: number, who: string, you: boolean, folk: Array}>, more: number}}
+ * @param {?string} [with_] The key of whoever this listener is along with, who may not be counted themselves.
+ * @return {{rows: Array<{id, cid, title, line, graph, next: string[], n: number, who: string, you: boolean, folk: Array, others: number, along: ?string, by: ?string, together: boolean}>, more: number}}
+ *   `along`: the key, where there is any digging along with it to offer; `others`: how many in it show no name.
  */
-export function onNow( said, mine, files, with_ = null ) {
+export function digsOn( said, files, with_ = null ) {
 	if ( ! said ) {
 		return { rows: [], more: 0 };
 	}
-	const rows = said.now.map( ( r ) => {
-		const what = named( r, files );
-		const you = r.cid === mine;
-		return what && { ...what, cid: r.cid, n: r.n, you, who: whoIs( r.n, you ), folk: folkOn( r.who, said.you, with_ ) };
+	const rows = said.digs.map( ( d ) => {
+		const what = named( d, files );
+		const you = d.id === said.dig;
+		return what && { ...what, id: d.id, cid: d.cid, n: d.n, you, who: whoIs( d.n, you ), folk: d.who, together: d.together, by: d.by,
+			others: Math.max( 0, d.n - ( you ? 1 : 0 ) - d.who.reduce( ( sum, p ) => sum + p.on, 0 ) ),
+			next: d.next.map( ( q ) => ( { ...named( q, files ), tape: isArchiveTrack( q.cid ) } ) ).filter( ( q ) => q.title && ( q.song || ! q.tape ) ).map( ( q ) => q.title ),
+			along: you || ( with_ && [ d.id, d.along ].includes( with_ ) ) ? null : d.along };
 	} ).filter( Boolean );
 	const alone = ( r ) => ( r.you && r.n === 1 ? 1 : 0 );
 	rows.sort( ( a, b ) => alone( a ) - alone( b ) );
 	return { rows, more: Math.max( 0, said.listening - rows.reduce( ( sum, r ) => sum + r.n, 0 ) ) };
-}
-
-/**
- * Those told of on a song, as the list has them: each who shows their name, with a way to listen along where there is
- * one; and one way more where only people with no name shown can be listened along with, one of them being as good as
- * another. Nobody is offered twice (a listener along with somebody is listened along with by going to them), nor
- * yourself, nor whoever you are along with already. Pure.
- *
- * @return {Array<{name: ?string, along: ?string, with: ?string}>} `with`: 'you', where they are along with you.
- */
-export function folkOn( who, you = null, with_ = null ) {
-	const offered = new Set( [ you, with_ ].filter( Boolean ) );
-	const out = [];
-	let stranger = false;
-	for ( const p of who || [] ) {
-		const along = p.along && ! offered.has( p.along ) && ( p.name || ! stranger ) ? p.along : null;
-		if ( ! p.name && ! along ) {
-			continue;
-		}
-		if ( along ) {
-			offered.add( along );
-			stranger = stranger || ! p.name;
-		}
-		out.push( { name: p.name, along, with: you && p.along === you ? 'you' : null } );
-	}
-	return out;
 }
 
 /**
@@ -165,7 +152,7 @@ export function alongSays( { along, is, paused, parted } ) {
 
 export const people = ( n ) => n + ( n === 1 ? ' person' : ' people' );
 
-/** Who is on a song: "you", "you + 2", "1 person", "3 people". Pure. */
+/** Who is in a dig: "you", "you + 2", "1 person", "3 people". Pure. */
 export function whoIs( n, you = false ) {
 	return you ? ( n > 1 ? 'you + ' + ( n - 1 ) : 'you' ) : people( n );
 }
@@ -190,13 +177,13 @@ export function heardSaid( said, mine, files = {} ) {
 	} ).filter( ( r ) => r.n > 0 ) };
 }
 
-/** How many are listening, in words, over the list. Pure. */
-export function headline( listening, counted ) {
+/** How many are listening, and in how many digs, in words, over the list. Pure. */
+export function headline( listening, counted, going = 0 ) {
 	if ( ! listening ) {
 		return 'Nobody is listening just now';
 	}
 	if ( counted && listening === 1 ) {
 		return 'Just you listening, right now';
 	}
-	return people( listening ) + ' listening right now' + ( counted ? ', you among them' : '' );
+	return ( going ? going + ( going === 1 ? ' dig' : ' digs' ) + ' going, ' : '' ) + people( listening ) + ' listening' + ( counted ? ', you among them' : '' );
 }

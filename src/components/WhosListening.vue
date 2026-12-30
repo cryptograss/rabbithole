@@ -8,12 +8,16 @@
  * total people are listening."
  *
  * The count is everybody with a song playing, you too. The list hangs under
- * the bar as the search's answers do, and goes the same ways: others' songs
- * first, each with a play button and its bacon graph. Play is the play button
- * there is everywhere (queue.js askOrPlay): over a song of yours, it asks.
+ * the bar as the search's answers do, and has the digs going (Justin, 30 Dec
+ * 2026, 02:39Z: "if I click the headphones can I see all the current "digs"?
+ * I think that's the model: a playlist is a rabbithole, and a dig is the
+ * activity of one or more people / devices playing that rabbithole"): others'
+ * first, each with the song it is on, what comes after it, who is in it, a play
+ * button and its bacon graph. Play is the play button there is everywhere
+ * (queue.js askOrPlay): over a song of yours, it asks.
  *
- * Under a song, whoever on it shows their name, and "Dig along": from then you
- * hear what they hear, song after song, until you put on something of your own
+ * And "Dig along", once on each dig but your own: from then you hear what they
+ * hear, song after song, until you put on something of your own
  * or press Stop here (along.js; Justin, 01:46Z the same night: "let's
  * definitely give people the option to show their names, and to listening
  * along"; and its name, 16:38Z: "Oh dig along is good!"). It doesn't ask: it
@@ -31,7 +35,7 @@
  * was only in the drawer, over a walk begun, and on a phone nowhere.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { alongSays, folkOn, headline, named, onNow, people } from '../here.js';
+import { alongSays, digsOn, headline, named, people } from '../here.js';
 import { searchFiles } from '../wiki/search.js';
 import { askOrPlay } from '../wiki/queue.js';
 import { useAccountStore } from '../stores/account.js';
@@ -53,12 +57,11 @@ const files = ref( null );
 const box = ref( null );
 
 const shown = computed( () => open.value || here.listening !== null );
-const mine = computed( () => here.mine && here.mine.cid );
 const known = computed( () => ( { ...files.value, charted: songs.charted } ) );
-const list = computed( () => ( files.value ? onNow( here.said, mine.value, known.value, together.along && together.along.key ) : { rows: [], more: 0 } ) );
-const says = computed( () => headline( here.listening, !! mine.value ) );
-/** Is anybody but this listener on the list to dig along with? */
-const others = computed( () => !! here.said && here.said.now.some( ( r ) => folkOn( r.who, here.said.you ).some( ( p ) => p.along ) ) );
+const list = computed( () => ( files.value ? digsOn( here.said, known.value, together.along && together.along.key ) : { rows: [], more: 0 } ) );
+const says = computed( () => headline( here.listening, !! here.mine, here.said ? here.said.going : 0 ) );
+/** Is there any dig but this listener's own to dig along with? */
+const others = computed( () => !! here.said && here.said.digs.some( ( d ) => d.along && d.id !== here.said.dig ) );
 const digging = computed( () => ( together.many > 1 ? 'Digging together, ' + together.many + ' of you' : 'Digging together: nobody has opened the link yet' ) );
 /** The link just copied, or not: this browser wouldn't, and it is there to copy by hand. */
 const copied = ref( null );
@@ -82,7 +85,7 @@ function close() {
 }
 
 // A cut the graph has no line for is named by the wiki's own list, asked only where there is one.
-watch( () => files.value && here.said && here.said.now.some( ( r ) => /^(Qm|ba)/.test( r.cid ) && ! named( r, files.value ) ), ( asked ) => {
+watch( () => files.value && here.said && here.said.digs.some( ( r ) => /^(Qm|ba)/.test( r.cid ) && ! named( r, files.value ) ), ( asked ) => {
 	if ( asked ) {
 		songs.chartedList();
 	}
@@ -93,10 +96,10 @@ function play( r ) {
 	askOrPlay( r.cid ).catch( ( err ) => console.warn( 'Could not play it:', err ) );
 }
 
-/** Dig along with somebody: the player opens, and is where they are from then on. The list stays, saying so. */
-function follow( p ) {
+/** Dig along with one of the digs: the player opens, and is where it is from then on. The list stays, saying so. */
+function follow( r ) {
 	layout.openDock();
-	together.follow( { key: p.along, name: p.name } );
+	together.follow( { key: r.along, name: r.by } );
 }
 
 /** One rabbithole for all of you: its link made and copied, or copied again. */
@@ -143,23 +146,27 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			<p class="rh-here-head" aria-live="polite">{{ says }}<span v-if="here.along" class="rh-here-with">{{ people( here.along ) }} digging along with you</span></p>
 			<p v-if="alongIs" class="rh-here-along" role="status"><span>🎧 {{ alongIs }}</span><button v-if="together.along" type="button" class="rh-search-act" @click="together.part()">Stop</button></p>
 			<p v-if="! files && here.listening" class="rh-search-note">reading the songs…</p>
-			<div v-for="r in list.rows" :key="r.cid" class="rh-search-row">
+			<div v-for="r in list.rows" :key="r.id" class="rh-search-row">
 				<span class="rh-search-kind">{{ r.who }}</span>
 				<span class="rh-search-what">
 					<span class="rh-search-title">{{ r.title }}</span>
 					<span v-if="r.line" class="rh-search-line">{{ r.line }}</span>
-					<span v-if="r.folk.length" class="rh-here-folk">
-						<span v-for="( p, i ) in r.folk" :key="i" class="rh-here-one"><a v-if="p.name" :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-else-if="i">somebody else</i><i v-if="p.with">along with you</i><button v-if="p.along && ! ( together.room && r.you )" type="button" class="rh-search-act along" :title="'Hear what ' + ( p.name || 'they' ) + ( p.name ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Dig along' + ( p.name ? ' with ' + p.name : '' )" @click="follow( p )">Dig along</button></span>
+					<span v-if="r.next.length" class="rh-search-line rh-here-next">then {{ r.next.join( ', ' ) }}</span>
+					<span v-if="r.folk.length || r.together" class="rh-here-folk">
+						<span v-for="p in r.folk" :key="p.name" class="rh-here-one"><a :href="'/wiki/User:' + encodeURIComponent( p.name.replace( / /g, '_' ) )" @click.prevent="visit( p.name )">{{ p.name }}</a><i v-if="p.on > 1">on {{ p.on }} devices</i></span>
+						<i v-if="r.folk.length && r.others">and {{ r.others }} more</i>
+						<i v-if="r.together" title="A shared rabbithole: any of them picks">digging together</i>
 					</span>
 				</span>
 				<span class="rh-search-acts">
-					<button v-if="! r.you" type="button" class="rh-search-act play" title="Play it here" @click="play( r )">▶ Play</button>
+					<button v-if="r.along" type="button" class="rh-search-act along" :title="'Hear what ' + ( r.by || 'they' ) + ( r.by ? ' hears' : ' hear' ) + ', song after song, until you play something else'" :aria-label="'Dig along' + ( r.by ? ' with ' + r.by : '' )" @click="follow( r )">Dig along</button>
+					<button v-if="! r.you" type="button" class="rh-search-act play" title="Play this song here, in a dig of your own" @click="play( r )">▶ Play</button>
 					<button v-if="r.graph" type="button" class="rh-search-act" title="Its bacon graph, in the pane" @click="go( r )">Graph</button>
 				</span>
 			</div>
 			<p v-if="files && list.more" class="rh-search-note rh-search-more">{{ list.rows.length ? 'and ' + list.more + ' more' : people( list.more ) }}, on something the bacon graphs don’t know</p>
 			<div class="rh-here-ways">
-				<p v-if="! others && ! together.along" class="rh-here-way"><span><b>Dig along</b> with anybody listening: they show up here, and you hear what they pick, song after song.</span></p>
+				<p v-if="! others && ! together.along" class="rh-here-way"><span><b>Dig along</b> with anybody: whatever digs are going show up here, and you hear what they pick, song after song.</span></p>
 				<p v-if="! together.room" class="rh-here-way"><span><b>Dig together</b> with a friend: send them a link, and any of you picks.</span><button type="button" class="rh-search-act dig" @click="dig">Dig together</button></p>
 				<div v-else class="rh-here-way on">
 					<span role="status">👥 {{ digging }}<input readonly class="rh-here-link" aria-label="The link to this rabbithole" :value="together.link" @focus="$event.target.select()"></span>
@@ -191,7 +198,8 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 .rh-here-folk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; }
 .rh-here-one { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; }
 .rh-here-one a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rh-here-one i { color: #6b4f3a; }
+.rh-here-folk i { color: #6b4f3a; font-size: 12px; }
+.rh-here-next { font-style: italic; }
 .rh-search-act.along, .rh-search-act.dig { border-color: #4a7c59; color: #3f6b4c; }
 .rh-here-ways { border-top: 1px solid #efe6da; }
 .rh-here-way { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 7px 10px; font-size: 12.5px; line-height: 1.4; }
@@ -208,7 +216,7 @@ button.rh-here-count:disabled { opacity: .5; cursor: default; }
 .rh-night .rh-here-head { border-bottom-color: #2e2721; }
 .rh-night .rh-here-with { color: #9cc7a8; }
 .rh-night .rh-here-along { background: #1f2a22; color: #b5d6be; }
-.rh-night .rh-here-one i { color: #b9a58f; }
+.rh-night .rh-here-folk i { color: #b9a58f; }
 .rh-night .rh-search-act.along, .rh-night .rh-search-act.dig { border-color: #5f9670; color: #9cc7a8; }
 .rh-night .rh-here-mine, .rh-night .rh-here-ways { border-top-color: #2e2721; }
 .rh-night .rh-here-way.on { background: #1f2a22; color: #b5d6be; }

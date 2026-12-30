@@ -98,7 +98,7 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 		const at = stands();
 		const on = at.stands ? { cid: at.stands.now.cid, song: at.stands.now.song } : mine.value;
-		return { by, ...on, ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : {} ), ...at };
+		return { by, ...on, ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : together.room ? { in: together.room } : {} ), ...at };
 	}
 
 	let line = null;
@@ -124,7 +124,7 @@ export const useHereStore = defineStore( 'here', () => {
 	}
 	// Whatever is said of this listener, said again when it changes: the song, their boxes, and while it plays whatever
 	// one digging along would have to do the same: a seek, a song that took a while to sound, what comes next.
-	watch( () => ( mine.value ? [ mine.value.cid, shows.value, together.along && together.along.key,
+	watch( () => ( mine.value ? [ mine.value.cid, shows.value, together.along && together.along.key, together.room,
 		! together.along ? [ together.jumps, !! player.coming, ( player.upNext || [] ).slice( 0, AHEAD ).map( ( s ) => s._trackCid ) ] : null ] : null ),
 	( now, was ) => {
 		if ( JSON.stringify( now ) !== JSON.stringify( was ) ) {
