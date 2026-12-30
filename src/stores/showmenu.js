@@ -4,7 +4,8 @@
  * appear, let's have a dropdown menu. In it, you'll have "full show" at the top, and then all the tracks, and each
  * option (the full show or any song) having a "now, next, chase" menu", and for "ooo I like this show, keep playing
  * this show to the end": the rest of the show, next. Opened by a show's play on a bacon graph (wiki/queue.js
- * playWay) and by the show's name over the ensemble while a song of it plays (components/Ensemble.vue).
+ * playWay), by the play of a show met anywhere on one (askOrPlay: Justin, #connectome, 30 Dec 2026, 16:24Z), and by the
+ * show's name over the ensemble while a song of it plays (components/Ensemble.vue).
  *
  * A record's menu is the same one (Justin, #connectome, 29 Dec 2026, 03:59Z: "when you get to a record and click its
  * play button, rather than just playing right away, it makes more sense to show the track list with now/next/chase,
@@ -25,14 +26,14 @@ export const useShowMenuStore = defineStore( 'showmenu', () => {
 
 	/**
 	 * Open a tape's menu. `name`: the tape (archive.org/<item>) or any song of it; `title`: what to call the show
-	 * while archive.org is asked (its own title replaces it).
+	 * while archive.org is asked (its own title replaces it); `via`: who was followed to it, for the song played of it.
 	 */
-	async function open( name, { title = null } = {} ) {
+	async function open( name, { title = null, via = null } = {} ) {
 		const { item } = archiveParts( name );
 		if ( ! item ) {
 			return false;
 		}
-		const asked = { item, title, songs: [], loading: true, failed: false };
+		const asked = { item, title, via, songs: [], loading: true, failed: false };
 		const mine = ++opening;
 		menu.value = asked;
 		said.value = '';

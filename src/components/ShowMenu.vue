@@ -14,6 +14,9 @@
  * And a record's (Justin, #connectome, 29 Dec 2026, 03:59Z: "when you get to a record and click its play button,
  * rather than just playing right away, it makes more sense to show the track list with now/next/chase, like we do for
  * a show"): the same rows, said of the record, what follows marked as the next on it ('record').
+ *
+ * And instead, on every row that isn't the song on now or has it in it: this in the place of the song on now, which the
+ * rabbithole then never came to (Justin, #connectome, 30 Dec 2026, 16:24Z; queue.js playInstead).
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -22,7 +25,7 @@ import { useShowMenuStore } from '../stores/showmenu.js';
 import { usePlayerStore } from '../stores/player.js';
 import { usePickerStore } from '../stores/picker.js';
 import { useWalkStore } from '../stores/walk.js';
-import { playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
+import { playInstead, playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
 import { archiveParts, titleKey } from '../wiki/archive.js';
 
 const shows = useShowMenuStore();
@@ -81,16 +84,30 @@ const rows = computed( () => {
 async function playNow( row ) {
 	const [ first, ...after ] = row.list;
 	busy.value = 'now';
-	const stays = onShow.value, why = kind.value;                    // read before the menu closes, which is what says so
+	const stays = onShow.value, why = kind.value, { via } = shows.menu;   // read before the menu closes, which is what says so
 	shows.close();
 	// On the show already, a song of it is the next that night: the rabbithole goes on through it.
 	if ( stays ) {
 		useWalkStore().mark( first, { why } );
+	} else if ( via ) {
+		useWalkStore().mark( first, via );                          // somebody was followed to the show (queue.js askOrPlay)
 	}
 	await playTrackInDock( first );
 	await queueBehind( after, why, { after: first } );
 	busy.value = '';
 }
+
+async function instead( row ) {
+	const [ first, ...after ] = row.list, why = kind.value, m = shows.menu;
+	const here = ( hop ) => !! hop && ( m.record ? m.songs.some( ( t ) => t.cid === hop.cid ) : archiveParts( hop.cid ).item === m.item );
+	busy.value = 'instead';
+	shows.close();
+	await playInstead( first, { why: ( hop ) => ( here( hop ) ? why : 'next' ), rest: after, restWhy: why } );
+	busy.value = '';
+}
+
+/** Whether a row can stand in the place of the song on now: not that song, nor the show or the record with it in. */
+const canStand = ( row ) => ! row.now && ! row.list.includes( player.song && player.song._trackCid );
 
 async function playNext( row ) {
 	const [ first, ...after ] = row.list, why = kind.value;
@@ -156,6 +173,8 @@ onBeforeUnmount( () => window.removeEventListener( 'keydown', onKey ) );
 						<template v-if="on">
 							<button type="button" :disabled="!!busy" :title="row.rest ? 'Skip to the next song ' + ( kind === 'record' ? 'on it' : 'of the night' ) + ', and the rest after it' : 'Play it now'" @click="playNow( row )">now</button>
 							<button type="button" :disabled="!!busy" :title="row.rest ? 'Keep playing this ' + kind + ' to its end, after this song' : 'Play it next, after this song'" @click="playNext( row )">next</button>
+							<button v-if="canStand( row )" type="button" :disabled="!!busy"
+								:title="'Now, in the place of ' + player.song.title + ', which this rabbithole leaves out and won\'t pick again'" @click="instead( row )">instead</button>
 							<!-- Chase is the rabbit's: a white button, the rabbit in outline in it (Justin, #connectome,
 							     18 Dec 2026, 23:39Z). The outline is the automatic rabbit's own (App.vue's filters). -->
 							<button v-if="! onShow" type="button" class="show-menu-chase" :disabled="!!busy" aria-label="Chase to here"

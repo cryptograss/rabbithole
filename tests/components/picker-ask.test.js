@@ -17,10 +17,11 @@ const trailToTrack = vi.fn( async () => true );
 const playTrackInDock = vi.fn( async () => {} );
 const queueTrack = vi.fn( async () => {} );
 const queueBehind = vi.fn( async () => {} );
+const playInstead = vi.fn( async () => true );
 vi.mock( '../../src/wiki/queue.js', () => ( {
 	trailToTrack: ( ...args ) => trailToTrack( ...args ), playTrackInDock: ( ...args ) => playTrackInDock( ...args ),
 	queueTrack: ( ...args ) => queueTrack( ...args ), queueBehind: ( ...args ) => queueBehind( ...args ),
-	linedUp: () => globalThis.__lined || [],
+	linedUp: () => globalThis.__lined || [], playInstead: ( ...args ) => playInstead( ...args ),
 } ) );
 
 import { useListenStore } from '../../src/stores/listen.js';
@@ -32,7 +33,7 @@ const PICK = { song: 'Cedar Hill', cid: TAPE, live: true, item: 'SGP2025-03-09',
 
 beforeEach( () => {
 	setActivePinia( createPinia() );
-	[ chase, trailToTrack, playTrackInDock, queueTrack, queueBehind ].forEach( ( f ) => f.mockClear() );
+	[ chase, trailToTrack, playTrackInDock, queueTrack, queueBehind, playInstead ].forEach( ( f ) => f.mockClear() );
 	globalThis.fetch = vi.fn( async () => ( { ok: true, json: async () => ( { query: { pages: [] } } ) } ) );
 	usePlayerStore().model = { state: { song: { _trackCid: 'QmAugust', title: 'August' }, status: 'PLAYING', time: 30, duration: 200, upNext: [] },
 		dropFromQueue: vi.fn(), togglePlay: vi.fn() };
@@ -46,11 +47,11 @@ async function asked() {
 }
 
 describe( 'a picker\'s play button, asked about by the song of theirs a chase reaches for', () => {
-	it( 'says whose song it is, with the three answers', async () => {
+	it( 'says whose song it is, with the four answers', async () => {
 		const w = await asked();
 		expect( w.find( '.listen-choice-says' ).text() ).toBe( 'August is playing.' );
 		expect( w.find( '.listen-choice-asks' ).text() ).toBe( 'What about Cedar Hill, with Max Flansburg on it?' );
-		expect( w.findAll( '.listen-choice-buttons button' ).map( ( b ) => b.text() ) ).toEqual( [ 'Play now', 'Play next', 'Chase to here' ] );
+		expect( w.findAll( '.listen-choice-buttons button' ).map( ( b ) => b.text() ) ).toEqual( [ 'Play now', 'Play next', 'Play instead', 'Chase to here' ] );
 		expect( chase ).not.toHaveBeenCalled();
 		w.unmount();
 	} );
@@ -75,9 +76,21 @@ describe( 'a picker\'s play button, asked about by the song of theirs a chase re
 		w.unmount();
 	} );
 
+	// Justin, #connectome, 30 Dec 2026, 16:24Z
+	it( '"Play instead" is the chase of them, in the place of the song on now', async () => {
+		const w = await asked();
+		expect( w.findAll( '.listen-choice-buttons button' )[ 2 ].attributes( 'title' ) ).toBe( 'Now, in the place of August, which this rabbithole leaves out and won\'t pick again' );
+		await w.findAll( '.listen-choice-buttons button' )[ 2 ].trigger( 'click' );
+		await flushPromises();
+		expect( playInstead.mock.calls ).toEqual( [ [ TAPE, { rest: [], restWhy: 'record', rabbit: { name: 'Max Flansburg', pick: PICK } } ] ] );
+		expect( chase ).not.toHaveBeenCalled();
+		expect( useListenStore().asking ).toBe( null );
+		w.unmount();
+	} );
+
 	it( '"Chase to here" is the trail to that song, and the rabbit is not sent', async () => {
 		const w = await asked();
-		await w.findAll( '.listen-choice-buttons button' )[ 2 ].trigger( 'click' );
+		await w.findAll( '.listen-choice-buttons button' )[ 3 ].trigger( 'click' );
 		await flushPromises();
 		expect( trailToTrack.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ TAPE ] );
 		expect( chase ).not.toHaveBeenCalled();

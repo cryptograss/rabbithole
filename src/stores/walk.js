@@ -140,6 +140,37 @@ export function trimmed( state, at, now = 0 ) {
 }
 
 /**
+ * The walk without the song on now, for another to stand in its place (Justin, #connectome, 30 Dec 2026, 16:24Z: "I
+ * want to be able to "instead" a different song, and not only have it play now, but also direct the rabbithole to this
+ * song instead, and not include the one that had been selected at all").
+ *
+ * Pure. It goes off the chain, and what came after it with it (standing back in the walk, that was reached through it):
+ * the song that plays instead follows the one before. It is kept as cut (trimmed), which is what keeps the rabbithole
+ * from handing it out again (cutFrom, setAside).
+ *
+ * @param {Object} state The walk: {current, past}.
+ * @param {number} at Where in current the song stands.
+ * @param {{cid: string, song: ?string}} away The song. Not at `at`, it never sounded and is no hop: it is kept from
+ *   being handed out all the same.
+ * @param {number} now When.
+ * @return {Object} The walk without it.
+ */
+export function without( state, at, away, now = 0 ) {
+	const hop = state.current[ at ];
+	const on = !! hop && hop.cid === away.cid;
+	const hops = on ? state.current.slice( at ) : [ { cid: away.cid, song: away.song || null, via: null, why: null, at: now || null } ];
+	return { current: on ? state.current.slice( 0, at ) : state.current, past: setAside( state.past, hops, now ) };
+}
+
+/** `past`, these hops of the walk of now cut: with the cut before them where there is one, so that song after song sent
+ *  away doesn't push the walks before out of it, nor the first of them back into reach. Pure. */
+function setAside( past, hops, now ) {
+	const last = past.at( -1 );
+	return last && last.cut === true ? past.slice( 0, -1 ).concat( [ { ...last, hops: last.hops.concat( hops ).slice( -CAP ) } ] ) :
+		past.concat( [ { hops, closedAt: now || null, cut: true } ] ).slice( -PAST_CAP );
+}
+
+/**
  * What has been cut from the walk of now: the songs you heard in this
  * rabbithole that are no longer on its chain.
  *
@@ -572,11 +603,15 @@ export const useWalkStore = defineStore( 'walk', () => {
 			return;
 		}
 		const same = ( a, b ) => !! a && a.cid === b.cid && a.why === b.why && ( a.via && a.via.name ) === ( b.via && b.via.name );
-		const another = was.length > 0 && ! list.some( ( h ) => h.cid === was[ was.length - 1 ].cid );
+		// (the last of theirs, or the one before it: the other may have put a song in the place of the last, `drop`)
+		const another = was.length > 0 && ! was.slice( -2 ).some( ( w ) => list.some( ( h ) => h.cid === w.cid ) );
+		// a song of it they sent away is kept from being handed out here too
+		const gone = another ? [] : was.filter( ( w ) => ! list.some( ( h ) => h.cid === w.cid ) );
 		if ( was.length !== list.length || ! list.every( ( h, i ) => same( was[ i ], h ) ) ) {
 			state.value = {
 				current: list.map( ( h, i ) => ( same( was[ i ], h ) ? was[ i ] : h ) ),
-				past: another ? state.value.past.concat( [ { hops: was, closedAt: Date.now() } ] ).slice( -PAST_CAP ) : state.value.past,
+				past: another ? state.value.past.concat( [ { hops: was, closedAt: Date.now() } ] ).slice( -PAST_CAP ) :
+					gone.length ? setAside( state.value.past, gone, Date.now() ) : state.value.past,
 			};
 			persist();
 		}
@@ -584,6 +619,27 @@ export const useWalkStore = defineStore( 'walk', () => {
 		if ( another || ! was.length ) {
 			useLayoutStore().startTraversing();
 		}
+	}
+
+	/** The hop a song put in the place of the one on now comes after (drop): null where that one began the walk. */
+	function before( cid ) {
+		const on = state.value.current[ at.value ];
+		return ( on && on.cid === cid ? state.value.current[ at.value - 1 ] : on ) || null;
+	}
+
+	/** The song on now, off the walk, for another to stand in its place (without). */
+	function drop( cid, song = null ) {
+		if ( ! cid ) {
+			return;
+		}
+		pending.delete( cid );
+		const next = without( state.value, at.value, { cid, song }, Date.now() );
+		const gone = next.current !== state.value.current;
+		state.value = next;
+		if ( gone ) {
+			at.value = next.current.length - 1;
+		}
+		persist();
 	}
 
 	/** What was said of a recording not yet on (mark): who is followed to it and why, or a step; null if nothing. */
@@ -665,5 +721,5 @@ export const useWalkStore = defineStore( 'walk', () => {
 		at.value = state.value.current.length - 1;
 	}, { immediate: true } );
 
-	return { hops, past, cut, at, mark, forget, markOf, takeUp, close, clear };
+	return { hops, past, cut, at, mark, forget, markOf, takeUp, before, drop, close, clear };
 } );

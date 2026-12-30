@@ -31,7 +31,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settleArchive } from '../wiki/archive.js';
 import { searchFiles, seek } from '../wiki/search.js';
-import { playWay, queueTrail, trailToTrack } from '../wiki/queue.js';
+import { playInstead, playWay, queueTrail, trailToTrack } from '../wiki/queue.js';
 import { useLayoutStore } from '../stores/layout.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useSongStore } from '../stores/song.js';
@@ -90,6 +90,22 @@ function sayFor( key ) {
 async function play( r, key ) {
 	sayFor( key )( 'starting…' );
 	const done = await playWay( [ { play: r.play, song: r.song } ] );
+	if ( done ) {
+		close();
+	} else {
+		sayFor( key )( 'that one would not play' );
+	}
+}
+
+/** This song in the place of the one on now (queue.js playInstead). */
+async function instead( r, key ) {
+	sayFor( key )( 'starting…' );
+	let done = false;
+	try {
+		done = await playInstead( r.song ? await settleArchive( r.play, { song: r.song } ) : r.play );
+	} catch ( err ) {
+		console.warn( 'Could not find that song:', err );
+	}
 	if ( done ) {
 		close();
 	} else {
@@ -196,6 +212,9 @@ const readAs = computed( () => found.value.read.map( ( [ typedWord, known ] ) =>
 				<span class="rh-search-acts">
 					<template v-if="r.kind === 'song'">
 						<button type="button" class="rh-search-act play" title="Play it now" @click="play( r, keyOf( r, i ) )">▶ Play</button>
+						<button v-if="playing" type="button" class="rh-search-act"
+							:title="'Now, in the place of ' + songs.current.title + ', which this rabbithole leaves out and won\'t pick again'"
+							@click="instead( r, keyOf( r, i ) )">Instead</button>
 						<button v-if="playing" type="button" class="rh-search-act"
 							title="Chase to here: a rabbithole from what is playing to this song, by the pickers between"
 							@click="chase( r, keyOf( r, i ) )">Chase to here</button>

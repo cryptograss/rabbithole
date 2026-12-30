@@ -667,6 +667,23 @@ export class WebampPlayer {
 		return ids;
 	}
 
+	/** Take a recording off the playlist behind the song on now: sent away for another (wiki/queue.js playInstead), it is
+	 *  not in the list the player shows either. */
+	dropBehind( cid ) {
+		if ( ! this.webamp || ! cid ) {
+			return;
+		}
+		const wa = this.webamp.store.getState();
+		const order = ( wa.playlist && wa.playlist.trackOrder ) || [];
+		const ids = order.slice( 0, Math.max( 0, order.indexOf( wa.playlist && wa.playlist.currentTrack ) ) ).filter( ( id ) => {
+			const song = this._songForTrack( wa, id );
+			return song && song._trackCid === cid;
+		} );
+		if ( ids.length ) {
+			this.webamp.store.dispatch( { type: 'REMOVE_TRACKS', ids } );
+		}
+	}
+
 	/**
 	 * Skip to the next song in the queue and play it. False when nothing
 	 * is queued.
