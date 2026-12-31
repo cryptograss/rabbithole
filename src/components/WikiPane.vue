@@ -317,6 +317,12 @@ function onGraphMessage( e ) {
 		// "Play this rabbithole": the songs along the way clicked through the graph (queue.js playWay).
 		playWay( does.way, { why: does.why || null, title: does.title || null } ).catch( ( err ) => console.warn( 'Could not play that rabbithole:', err ) );
 	}
+	if ( does.clear ) {
+		// "Start a new one": the rabbithole you are in is closed, and kept; a new one starts by itself at the next song
+		// played cold (Justin, 15 Nov 2026). The pane goes with the music again.
+		walk.close();
+		layout.toTheTrack();
+	}
 	if ( does.page ) {
 		if ( ! songs.current ) {
 			// Nothing stands to keep playing: the wiki itself, as the graph's page always went.

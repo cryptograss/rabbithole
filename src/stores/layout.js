@@ -328,10 +328,17 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	 * let's have that activate traverse mode"). Stepping is listening, and
 	 * the pane is part of what you are listening to.
 	 */
-	/** Is the whole of your rabbithole open over the page (WalkTrail.vue)? The list of digs opens it too (WhosListening.vue). */
-	const rabbithole = ref( false );
+	/**
+	 * Whether the pane is on your rabbithole itself (pane.js openWalk), which goes with the music by its own drawing: a new
+	 * song comes on in it, and leaves the pane there (Justin, #connectome, 17 Dec 2026, 04:09Z, of it: "Better is to click
+	 * 'next' and have it update right before you").
+	 */
+	const walking = ref( false );
 
 	function startTraversing() {
+		if ( walking.value ) {
+			return;
+		}
 		if ( traverse.value === 'off' ) {
 			traverse.value = resume.value || kind.value;
 		}
@@ -339,7 +346,7 @@ export const useLayoutStore = defineStore( 'layout', () => {
 	}
 
 	return {
-		layout, isBar, narrow, phone, auto, pinned, saved, rabbithole,
+		layout, isBar, narrow, phone, auto, pinned, saved, walking,
 		minimized, collapsed, editorOpen, traverse, resume, chosen, backToTrack, timelineView, showTimeline, timelineLabels, barAsk,
 		setLayout, toggleDock, openDock, foldDock, setTraverse, stopTraversing, steerToGraphs, resumeTraversing, startTraversing, toTheTrack, askBar,
 	};

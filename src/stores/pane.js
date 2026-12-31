@@ -15,7 +15,7 @@
  */
 
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 
 import * as wiki from '../wiki/api.js';
 import { appAddress, feedAddress, releaseAddress } from '../wiki/urls.js';
@@ -52,7 +52,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 	 */
 	const graphSrc = ref( null );
 	/** Where that frame is, as last asked or heard: "/bacon?p=Cory+Walker". */
-	let graphNow = null;
+	const graphNow = ref( null );
 	/** How many times a place has been asked for afresh: the count that makes the frame's src a new one (shell.js frameSrc). */
 	let reloads = 0;
 	/** Back or Forward came to a step of the graph's: the word for the frame (WikiPane passes it on). */
@@ -191,12 +191,12 @@ export const usePaneStore = defineStore( 'pane', () => {
 		const from = window.history.state;
 		const push = ! inPlace && ( step || !! ( from && ( from.wikiTitle || from.release || from.deliveries ) ) );
 		let to = null;
-		if ( ! reload && graphSrc.value && movesByWord( graphNow || graphSrc.value, at ) ) {
+		if ( ! reload && graphSrc.value && movesByWord( graphNow.value || graphSrc.value, at ) ) {
 			to = at.slice( at.indexOf( '?' ) );
 		} else {
 			graphSrc.value = frameSrc( at, useLayoutStore().traverse === 'off', reload ? ++reloads : 0, autoplay );
 		}
-		graphNow = at;
+		graphNow.value = at;
 		// `fresh`: moved by word into an entry of its own, the frame gives the view a number of its own, and the
 		// step before keeps its drawing.
 		view.value = Object.assign( { kind: 'graph', src: graphSrc.value, to, fresh: push && !! to }, traverse );
@@ -214,6 +214,23 @@ export const usePaneStore = defineStore( 'pane', () => {
 			window.history[ push ? 'pushState' : 'replaceState' ]( entry, '', shellAddress( at, trackInAddress() ) );
 		}
 	}
+
+	/**
+	 * The whole of your rabbithole, as a graph in the pane: one place, whoever asks for it (the player's card of it, its
+	 * tab in the bar, your own dig in the list of them), and where a press on the path through a song's graph goes too.
+	 * It is somewhere the reader went, so the music doesn't take the pane from it, and Back is back to where they were.
+	 */
+	function openWalk() {
+		useLayoutStore().stopTraversing();
+		if ( ! onWalk.value ) {
+			openGraph( GRAPH_PATH + '?walk', {}, { step: true } );
+		}
+	}
+	/** Whether the pane is on it: it goes with the music by itself, so a new song doesn't take the pane off it (layout.js walking). */
+	const onWalk = computed( () => view.value.kind === 'graph' && !! graphNow.value && new URL( graphNow.value, window.location.origin ).searchParams.has( 'walk' ) );
+	watch( onWalk, ( is ) => {
+		useLayoutStore().walking = is;
+	}, { flush: 'sync' } );
 
 	/**
 	 * What the graph's frame says of where it is: the shell keeps the
@@ -234,7 +251,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 		if ( ! at || view.value.kind !== 'graph' ) {
 			return false;
 		}
-		graphNow = at;
+		graphNow.value = at;
 		const entry = { graph: at, n: d.n, s: d.s };
 		if ( ! d.step && useLayoutStore().traverse !== 'off' ) {
 			Object.assign( entry, musics() );
@@ -263,7 +280,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 		// challenge to the song's own, which is /bacon and a query): a step cannot be sent across pages, since
 		// those are read from the path. The frame loads the entry's page, laid out afresh.
 		const door = ( where ) => new URL( where, window.location.origin ).pathname.replace( /(.)\/$/, '$1' );
-		if ( door( graphNow || graphSrc.value ) !== door( at ) ) {
+		if ( door( graphNow.value || graphSrc.value ) !== door( at ) ) {
 			openGraph( at, {}, { write: false } );
 			return;
 		}
@@ -274,7 +291,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 		trail.value = null;
 		wanted.value = null;
 		shown.value = null;
-		graphNow = at;
+		graphNow.value = at;
 		view.value = { kind: 'graph', src: graphSrc.value, to: null };
 		stepWord.value = { rabbithole: 'step', to: at, n: state.n, s: state.s };
 		// The entry's address was written with whatever stood then; a reload from it opens what stands now.
@@ -399,7 +416,7 @@ export const usePaneStore = defineStore( 'pane', () => {
 
 	/** The PickiPedia page the graph is about where it stands, if the pane holds the graph and it is about one. */
 	function graphPage() {
-		return view.value.kind === 'graph' ? pageOfGraph( graphNow ) : null;
+		return view.value.kind === 'graph' ? pageOfGraph( graphNow.value ) : null;
 	}
 
 	/**
@@ -409,10 +426,10 @@ export const usePaneStore = defineStore( 'pane', () => {
 	 * @return {boolean} Whether the pane went.
 	 */
 	function backToGraph() {
-		if ( view.value.kind === 'graph' || ! graphNow ) {
+		if ( view.value.kind === 'graph' || ! graphNow.value ) {
 			return false;
 		}
-		openGraph( graphNow );
+		openGraph( graphNow.value );
 		return true;
 	}
 
@@ -464,6 +481,6 @@ export const usePaneStore = defineStore( 'pane', () => {
 	}
 
 	return { openDeliveries, openRelease,
-		wanted, shown, view, loading, trail, shownSongTitle, unheld, graphSrc, stepWord, open, openSong, openGraph,
+		wanted, shown, view, loading, trail, shownSongTitle, unheld, graphSrc, stepWord, open, openSong, openGraph, openWalk,
 		heardGraphAt, showGraph, bacon, markUnheld, letGraphBe, isSongPage, search, graphPage, backToGraph };
 } );
