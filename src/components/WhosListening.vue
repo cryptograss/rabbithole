@@ -67,11 +67,10 @@ const pane = usePaneStore();
 const songs = useSongStore();
 const together = useTogetherStore();
 
-const open = ref( false );
 const files = ref( null );
 const box = ref( null );
 
-const shown = computed( () => open.value || here.listening !== null );
+const shown = computed( () => here.listed || here.listening !== null );
 const known = computed( () => ( { ...files.value, charted: songs.charted } ) );
 const list = computed( () => ( files.value ? digsOn( here.said, known.value, together.along && together.along.key ) : { rows: [], more: 0 } ) );
 const says = computed( () => headline( here.listening, !! here.mine, here.said ? here.said.going : 0, here.said ? here.said.resting : 0 ) );
@@ -85,16 +84,19 @@ const alongIs = computed( () => alongSays( { along: together.along, is: together
 
 const doing = computed( () => ( together.along ? alongIs.value + '. ' : together.room ? digging.value + '. ' : '' ) );
 
-async function show() {
-	open.value = true;
+// Opened by its button, or by a graph's tag for listeners in several digs (stores/look.js show).
+watch( () => here.listed, async ( now ) => {
+	if ( ! now ) {
+		return;
+	}
 	here.look();
 	if ( account.name === undefined ) {
 		account.refresh();
 	}
 	files.value = await searchFiles();
-}
+} );
 function close() {
-	open.value = false;
+	here.listed = false;
 	together.parted = null;                                                    // said, and seen
 	copied.value = null;
 }
@@ -152,7 +154,7 @@ function go( r ) {
 }
 
 function onOutside( e ) {
-	if ( open.value && box.value && ! box.value.contains( e.target ) ) {
+	if ( here.listed && box.value && ! box.value.contains( e.target ) ) {
 		close();
 	}
 }
@@ -162,13 +164,13 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 
 <template>
 	<div v-if="shown" ref="box" class="rh-here" @keydown.esc="close">
-		<button type="button" class="rh-bar-btn rh-here-btn" :class="{ along: !! together.along || !! together.room }" :aria-expanded="open" :title="doing + says + ': what’s on'"
-			:aria-label="doing + says + ': what’s on'" @click="open ? close() : show()">
+		<button type="button" class="rh-bar-btn rh-here-btn" :class="{ along: !! together.along || !! together.room }" :aria-expanded="here.listed" :title="doing + says + ': what’s on'"
+			:aria-label="doing + says + ': what’s on'" @click="here.listed ? close() : here.listed = true">
 			<!-- The number, with headphones on. -->
 			<span class="rh-here-n"><svg viewBox="0 0 24 22" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2.6 12v-1.5a9.4 9 0 0 1 18.8 0V12" /><rect x="1" y="10.5" width="3.6" height="8" rx="1.5" /><rect x="19.4" y="10.5" width="3.6" height="8" rx="1.5" /></svg>{{ here.listening || 0 }}</span>
 			<span class="rh-here-word">listening</span>
 		</button>
-		<div v-if="open" class="rh-search-results rh-here-list">
+		<div v-if="here.listed" class="rh-search-results rh-here-list">
 			<p class="rh-here-head" aria-live="polite">{{ says }}<span v-if="here.along" class="rh-here-with">{{ people( here.along ) }} digging along with you</span></p>
 			<p v-if="alongIs" class="rh-here-along" role="status"><span>🎧 {{ alongIs }}</span><button v-if="together.along" type="button" class="rh-search-act" @click="together.part()">Stop</button></p>
 			<p v-if="! files && here.listening" class="rh-search-note">reading the songs…</p>

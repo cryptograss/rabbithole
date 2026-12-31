@@ -183,23 +183,37 @@ export function whoIs( n, you = false ) {
 }
 
 /**
- * What the graphs in the pane are told of the others: each song somebody else is on, how many are and which of them
- * show their name (Justin, #connectome, 29 Dec 2026, 03:59Z: "if you get to a node that is a song that someone else is
- * hearing, I want there to be an orbiting sensation with their name if available"). This listener is in none of it. A
- * song of a tape goes by our own files' name for it, or by none (named), and `night` is what the graph calls its show,
- * whichever tape of that night it is; a cut the graph names itself.
+ * What the graphs in the pane are told of the others: each song somebody else is on, how many are, which of them show
+ * their name (Justin, #connectome, 29 Dec 2026, 03:59Z: "if you get to a node that is a song that someone else is
+ * hearing, I want there to be an orbiting sensation with their name if available"), and in which digs, since a name
+ * pressed there shows that dig, and those in this listener's own are drawn as one small mote (31 Dec, 20:11Z: "the
+ * orbiting username for the Dig Together interface is too intense"). This listener is in none of it. A song of a tape
+ * goes by our own files' name for it, or by none (named), and `night` is what the graph calls its show, whichever tape
+ * of that night it is; a cut the graph names itself.
  *
- * @param {?{now: Array}} said hereSaid's.
- * @param {?string} mine The song this listener is counted on.
+ * @param {?{digs: Array, dig: ?string, now: Array}} said hereSaid's.
+ * @param {boolean} on Is this listener counted as listening now?
  * @param {Object} files named's.
- * @return {{rabbithole: 'heard', now: Array<{cid: string, song: ?string, night: ?string, n: number, who: string[]}>}}
+ * @param {?string} [with_] The key of whoever this listener is along with, who may not be counted themselves.
+ * @return {{rabbithole: 'heard', now: Array<{cid: string, song: ?string, night: ?string, n: number, who: string[], digs: Array<{id: string, n: number, who: string[], yours: ?string}>}>}}
+ *   `yours`: 'together' or 'along', on the one this listener is in.
  */
-export function heardSaid( said, mine, files = {} ) {
-	return { rabbithole: 'heard', now: ( said ? said.now : [] ).map( ( r ) => {
-		const tape = isArchiveTrack( r.cid ), what = tape ? named( r, files ) : null;
-		return { cid: r.cid, song: what && what.song ? what.title : null, night: what && what.graph ? new URLSearchParams( what.graph.slice( 1 ) ).get( 'm' ) : null,
-			n: r.n - ( r.cid === mine ? 1 : 0 ), who: r.who.map( ( p ) => p.name ).filter( Boolean ) };
-	} ).filter( ( r ) => r.n > 0 ) };
+export function heardSaid( said, on, files = {}, with_ = null ) {
+	const songs = new Map(), listening = new Set( said ? said.now.flatMap( ( r ) => r.who.map( ( p ) => p.name ) ) : [] );
+	for ( const d of said ? said.digs : [] ) {
+		const counted = d.id === said.dig, yours = counted || ( !! with_ && [ d.id, d.along ].includes( with_ ) );
+		// (just paused here, the relay may still have this listener among those listening, or have them among the paused)
+		const n = ! counted ? d.n : on ? d.n - 1 : Math.min( d.n, d.n + d.rest - 1 );
+		if ( n > 0 ) {
+			const who = d.who.map( ( p ) => p.name ).filter( ( name ) => listening.has( name ) ).slice( 0, n );      // (a dig has its paused ones' names too)
+			songs.set( d.cid, [ ...( songs.get( d.cid ) || [] ), { id: d.id, n, who, yours: yours ? ( d.together ? 'together' : 'along' ) : null, song: d.song } ] );
+		}
+	}
+	return { rabbithole: 'heard', now: [ ...songs ].map( ( [ cid, on ] ) => {
+		const tape = isArchiveTrack( cid ), what = tape ? named( { cid, song: on[ 0 ].song }, files ) : null;
+		return { cid, song: what && what.song ? what.title : null, night: what && what.graph ? new URLSearchParams( what.graph.slice( 1 ) ).get( 'm' ) : null,
+			n: on.reduce( ( sum, d ) => sum + d.n, 0 ), who: on.flatMap( ( d ) => d.who ), digs: on.map( ( { song, ...d } ) => d ) };
+	} ) };
 }
 
 const digs = ( n ) => n + ( n === 1 ? ' dig' : ' digs' );

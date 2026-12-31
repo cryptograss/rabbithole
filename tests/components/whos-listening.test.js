@@ -141,6 +141,18 @@ describe( 'who is listening', () => {
 		expect( askOrPlay ).toHaveBeenCalledWith( 'QmA' );
 	} );
 
+	it( 'opens its list when a graph asks, for a tag of listeners in several digs, and shuts it as ever', async () => {
+		answer = { listening: 1, digs: [ { id: 'aone0000', cid: 'QmA', song: 'x', n: 1, along: 'aone0000' } ], now: [] };
+		const here = useHereStore();
+		here.start();
+		await settled();
+		here.listed = true;
+		await settled();
+		expect( w.find( '.rh-here-list .rh-search-title' ).text() ).toBe( 'August' );
+		await w.find( '.rh-here-btn' ).trigger( 'click' );
+		expect( [ here.listed, w.find( '.rh-here-list' ).exists() ] ).toEqual( [ false, false ] );
+	} );
+
 	it( 'says this listener\'s song while it plays aloud, and no name but a random one', async () => {
 		useHereStore().start();
 		await settled();

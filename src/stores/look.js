@@ -69,6 +69,20 @@ export const useLookStore = defineStore( 'look', () => {
 		heard.value = null;
 		listen();
 	}
+	/**
+	 * A dig by its id, as a graph has it of a listener whose name was pressed (WikiPane.vue): its whole rabbithole, where
+	 * it can be heard; where it can't, or is over, the list of those there are. Justin, #connectome, 31 Dec 2026, 20:11Z:
+	 * "if I click on an orbiting name, it seems to start an entirely new rabbithole there, rather than showing me the
+	 * rabbithole of the dig-in-progress."
+	 */
+	function show( id ) {
+		const d = here.said && here.said.digs.find( ( x ) => x.id === id );
+		if ( d && d.along ) {
+			open( { id, key: d.along, by: d.by } );
+		} else {
+			here.listed = true;
+		}
+	}
 	function close() {
 		if ( line ) {
 			line.close();
@@ -76,5 +90,5 @@ export const useLookStore = defineStore( 'look', () => {
 		line = at.value = heard.value = null;
 	}
 
-	return { at, heard, over, row, open, close };
+	return { at, heard, over, row, open, show, close };
 } );

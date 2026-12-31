@@ -362,6 +362,7 @@ describe( 'drawerDoes', () => {
 			.toEqual( { play: 'QmA', via: { name: 'Kyle Tuttle', instrument: 'banjo' }, step: null } );
 		expect( drawerDoes( { connectome: true, page: 'Harry Clark' } ) ).toEqual( { page: 'Harry Clark', close: true } );
 		expect( drawerDoes( { rabbithole: 'walk' } ) ).toBe( null );
+		expect( [ { look: 'askyler0' }, { digs: true }, { look: 7 }, { digs: 'x' } ].map( ( d ) => drawerDoes( { connectome: true, ...d } ) ) ).toEqual( [ { look: 'askyler0' }, { digs: true }, null, null ] );
 		expect( drawerDoes( { connectome: true } ) ).toBe( null );
 		expect( drawerDoes( null ) ).toBe( null );
 	} );

@@ -410,6 +410,13 @@ export function drawerDoes( d ) {
 		// nothing on, and asked about first where a song is playing (stores/picker.js play).
 		return { rabbit: d.rabbit.trim().slice( 0, 200 ), auto: d.auto === true, ...( d.now === true ? { now: true } : {} ) };
 	}
+	if ( typeof d.look === 'string' && d.look ) {
+		// A listener's name going round a song, pressed: the dig they are in (stores/look.js show)
+		return { look: d.look.slice( 0, 40 ) };
+	}
+	if ( d.digs === true ) {
+		return { digs: true };                                           // a tag for several, in different digs: the list of them
+	}
 	if ( d.play ) {
 		return { play: String( d.play ), via: followedVia( d.via ),
 			// the song asked for, where what is named is a whole tape (archive.js settleArchive)
