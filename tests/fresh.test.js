@@ -3,10 +3,10 @@
  * is told, and left as it is.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ASKED_AT, buildHere, buildOf, freshLine } from '../src/fresh.js';
+import { ASKED_AT, GRAPHS, buildHere, buildOf, freshLine, sizeOf } from '../src/fresh.js';
 
 const page = ( n ) => `<script type="module" crossorigin src="/rabbithole/assets/index-${ n }.js"></script><link rel="modulepreload" href="/rabbithole/assets/other-1.js"><link rel="stylesheet" crossorigin href="/rabbithole/assets/index-c${ n }.css">`;
-let doc, win, clock, time, site, asked, told, busy, reloads, kept, worker;
+let graphs, doc, win, clock, time, site, asked, told, busy, reloads, kept, worker;
 
 function target( more ) {
 	const on = {};
@@ -18,6 +18,12 @@ const settle = async () => {
 	}
 };
 const open = () => freshLine( { busy: () => busy, onStale: () => told++ }, { win, clock, now: () => time, ask: async ( url, how ) => {
+	if ( url === GRAPHS ) {
+		if ( graphs === null ) {
+			throw new TypeError( 'no network' );
+		}
+		return { ok: true, headers: { get: () => graphs } };
+	}
 	asked.push( [ url, how.cache ] );
 	if ( site === null ) {
 		throw new TypeError( 'no network' );
@@ -27,6 +33,7 @@ const open = () => freshLine( { busy: () => busy, onStale: () => told++ }, { win
 
 beforeEach( () => {
 	[ time, site, asked, told, busy, reloads, kept, worker ] = [ 0, 'old', [], 0, false, 0, {}, undefined ];
+	graphs = '"d25eb-663f54a0dddf9"';
 	doc = target( { hidden: false, querySelectorAll: () => [ 'index-old.js', 'index-cold.css' ].map( ( f ) => ( { getAttribute: ( k ) => ( k === ( /js$/.test( f ) ? 'src' : 'href' ) ? '/rabbithole/assets/' + f : null ) } ) ) } );
 	clock = { at: null, setTimeout: ( f, ms ) => ( clock.at = { f, ms } ), clearTimeout: () => ( clock.at = null ) };
 	win = target( { document: doc, location: { reload: () => reloads++ }, navigator: { get serviceWorker() {
@@ -133,5 +140,40 @@ describe( 'a newer one out', () => {
 		gone();
 		await settle();
 		expect( [ told, reloads ] ).toEqual( [ 1, 1 ] );
+	} );
+} );
+
+describe( 'the bacon graphs, which ship by themselves', () => {
+	const later = async ( minutes ) => {
+		time = minutes * 60 * 1000;
+		win.fire( 'focus' );
+		doc.fire( 'visibilitychange' );
+		await settle();
+	};
+
+	it( 'are told apart by size, whatever date the wiki\'s build gave the file', () => {
+		expect( sizeOf( '"d25eb-663f54a0dddf9"' ) ).toBe( 'd25eb' );
+		expect( sizeOf( 'W/"d25eb-663f54a0dddf9-gzip"' ) ).toBe( 'd25eb' );
+		expect( sizeOf( null ) ).toBe( '' );
+	} );
+
+	it( 'are a new version once they are other ones than the page came with, and not before', async () => {
+		open();
+		await settle();
+		graphs = '"d25eb-700000000000"';                              // the same file, copied again
+		await later( 11 );
+		expect( told ).toBe( 0 );
+		graphs = '"d2a01-700000000001"';
+		await later( 22 );
+		expect( [ told, reloads ] ).toEqual( [ 1, 0 ] );
+	} );
+
+	it( 'with no word of them are no news, and neither is the first word after', async () => {
+		graphs = null;
+		open();
+		await settle();
+		graphs = '"d2a01-700000000001"';
+		await later( 11 );
+		expect( told ).toBe( 0 );
 	} );
 } );
