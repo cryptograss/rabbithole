@@ -49,6 +49,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { alongSays, digsOn, headline, named, people } from '../here.js';
+import { hearSays } from '../talk.js';
 import { searchFiles } from '../wiki/search.js';
 import { askOrPlay } from '../wiki/queue.js';
 import { useAccountStore } from '../stores/account.js';
@@ -57,6 +58,7 @@ import { useLayoutStore } from '../stores/layout.js';
 import { useLookStore } from '../stores/look.js';
 import { usePaneStore } from '../stores/pane.js';
 import { useSongStore } from '../stores/song.js';
+import { useTalkStore } from '../stores/talk.js';
 import { useTogetherStore } from '../stores/together.js';
 
 const account = useAccountStore();
@@ -65,6 +67,7 @@ const layout = useLayoutStore();
 const look = useLookStore();
 const pane = usePaneStore();
 const songs = useSongStore();
+const talk = useTalkStore();
 const together = useTogetherStore();
 
 const files = ref( null );
@@ -82,7 +85,7 @@ const copied = ref( null );
 const alongIs = computed( () => alongSays( { along: together.along, is: together.alongIs, parted: together.parted,
 	paused: !! ( together.heard && together.heard.now && ! together.heard.now.playing ) } ) );
 
-const doing = computed( () => ( together.along ? alongIs.value + '. ' : together.room ? digging.value + '. ' : '' ) );
+const doing = computed( () => ( talk.unread ? talk.unread + ' not read. ' : '' ) + ( together.along ? alongIs.value + '. ' : together.room ? digging.value + '. ' : '' ) );
 
 // Opened by its button, or by a graph's tag for listeners in several digs (stores/look.js show).
 watch( () => here.listed, async ( now ) => {
@@ -168,6 +171,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			<!-- The number, with headphones on. -->
 			<span class="rh-here-n"><svg viewBox="0 0 24 22" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2.6 12v-1.5a9.4 9 0 0 1 18.8 0V12" /><rect x="1" y="10.5" width="3.6" height="8" rx="1.5" /><rect x="19.4" y="10.5" width="3.6" height="8" rx="1.5" /></svg>{{ here.listening || 0 }}</span>
 			<span class="rh-here-word">listening</span>
+			<i v-if="talk.unread" class="rh-here-unread" aria-hidden="true">{{ talk.unread }}</i>
 		</button>
 		<div v-if="here.listed" class="rh-search-results rh-here-list">
 			<p class="rh-here-head" aria-live="polite">{{ says }}<span v-if="here.along" class="rh-here-with">{{ people( here.along ) }} digging along with you</span></p>
@@ -194,6 +198,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			</div>
 			<p v-if="files && list.more" class="rh-search-note rh-search-more">{{ list.rows.length ? 'and ' + list.more + ' more' : people( list.more ) }}, on something the bacon graphs don’t know</p>
 			<div class="rh-here-ways">
+				<p v-if="talk.can || talk.said.length" class="rh-here-way talk"><span><b>{{ hearSays( talk.hears ) || 'What was said' }}</b>{{ talk.unread ? ', and ' + talk.unread + ' not read' : talk.can ? ': in your dig, or on the song you’re on' : '' }}</span><button type="button" class="rh-search-act dig" @click="talk.open()">{{ talk.said.length ? 'Talk' : 'Say hey' }}</button></p>
 				<p v-if="! others && ! together.along" class="rh-here-way"><span><b>Dig along</b> with anybody: whatever digs are going show up here, and you hear what they pick, song after song.</span></p>
 				<p v-if="together.along" class="rh-here-way own"><span>You’re in {{ together.along.name ? together.along.name + '’s' : 'their' }} dig, and they pick. <b>Dig together</b> starts one of your own from this song: you send a link, and any of you picks.</span><button type="button" class="rh-search-act dig" @click="dig">Start my own</button></p>
 				<p v-else-if="! together.room" class="rh-here-way"><span><b>Dig together</b> with a friend: send them a link, and any of you picks.</span><button type="button" class="rh-search-act dig" @click="dig">Dig together</button></p>
@@ -213,7 +218,9 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 
 <style>
 .rh-here { flex: none; display: flex; align-items: center; }
-.rh-here-btn { gap: 4px; padding-left: 5px; }
+.rh-here-btn { position: relative; gap: 4px; padding-left: 5px; }
+/* How many said and not read, on the button's corner: it takes none of the bar. */
+.rh-here-unread { position: absolute; top: -6px; right: -6px; min-width: 15px; box-sizing: border-box; padding: 0 3px; border-radius: 8px; background: #fff3cd; color: #2d5016; font: 700 10px/15px system-ui, sans-serif; text-align: center; }
 .rh-here-n { position: relative; min-width: 24px; box-sizing: border-box; height: 22px; padding: 7px 6px 0; font-size: 10.5px; line-height: 12px; letter-spacing: -.02em; text-align: center; font-variant-numeric: tabular-nums; }
 .rh-here-n svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .rh-here-n path { fill: none; stroke: currentColor; stroke-width: 1.7; }

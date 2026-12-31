@@ -8,7 +8,8 @@
  * Dec 2026, 02:56Z: "Why don't we just list them as paused?"); and not at all while it is none of these. A relay that
  * isn't there is asked less and less often.
  *
- * And from the first song said, a stream is held open beside it, with nothing on it, which falls when the page is shut
+ * And from the first song said, a stream is held open beside it. What is said to this listener comes down it (talk.js),
+ * and a word to look when somebody has come to their song or their dig; and it falls when the page is shut
  * and so says it is gone however it went. The goodbye below is sooner, and is lost now and then: a private window of
  * Firefox's, shut, was still listed ten minutes on (Justin, 30 Dec, 16:19Z: "I closed the tab like 10 minutes ago and
  * it's still showing"; here, one shut in four after Dig together was pressed). The clock is kept out of the stores, which wait for state (tests/shell/product.test.js).
@@ -22,6 +23,8 @@ const LOOK = 45000;
  *  sight no more than one a minute. */
 const QUIET = 60000;
 const MOST = 300000;
+/** Somebody has come (server/together.py, Here.come). */
+const LOOK_NOW = '{"look":true}';
 /** Answers missed in a row before the count is taken down: one may be the relay starting again. */
 const MISSED = 2;
 
@@ -33,9 +36,10 @@ const MISSED = 2;
  * @param {Function} [how.rest] What is said once when what was on is on no longer: that, and where it rests.
  * @param {Function} how.onHeard Given the relay's answer.
  * @param {Function} how.onLost The relay has stopped answering.
+ * @param {Function} [how.onSaid] What came down the stream, as it was sent, but for a word to look, which is looked at here.
  * @return {{tell: Function, close: Function}} tell(): what is on has changed, or somebody is looking: ask now.
  */
-export function hereLine( url, { saying, by, rest: resting = () => ( { by, cid: null } ), onHeard, onLost = () => {} },
+export function hereLine( url, { saying, by, rest: resting = () => ( { by, cid: null } ), onHeard, onLost = () => {}, onSaid = () => {} },
 	{ win = globalThis.window, clock = globalThis, ask = ( ...a ) => globalThis.fetch( ...a ), hold = globalThis.EventSource && link } = {} ) {
 	const doc = win.document;
 	let alarm = null, asking = false, again = false, shut = false;
@@ -54,6 +58,12 @@ export function hereLine( url, { saying, by, rest: resting = () => ( { by, cid: 
 				if ( fell ) {
 					fell = false;
 					tell();
+				}
+			}, onSaying: ( data ) => {
+				if ( data === LOOK_NOW ) {
+					tell();
+				} else {
+					onSaid( data );
 				}
 			} } );
 		} else if ( ! yes && held ) {

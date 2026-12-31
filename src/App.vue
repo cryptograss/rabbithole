@@ -43,6 +43,7 @@ import WikiPane from './components/WikiPane.vue';
 import EditorPanel from './components/EditorPanel.vue';
 import ListenChoice from './components/ListenChoice.vue';
 import DigView from './components/DigView.vue';
+import DigTalk from './components/DigTalk.vue';
 import ShowMenu from './components/ShowMenu.vue';
 import SignIn from './components/SignIn.vue';
 import VideoStage from './components/VideoStage.vue';
@@ -464,6 +465,8 @@ onBeforeUnmount( () => {
 			<WikiPane />
 			<!-- A video's picture: on its own page while that is in the pane, in the pane's corner anywhere else. -->
 			<VideoStage />
+			<!-- What the diggers say to each other, and whose path is crossed. -->
+			<DigTalk />
 		</div>
 
 		<EditorPanel v-if="layout.editorOpen" />

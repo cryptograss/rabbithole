@@ -33,6 +33,7 @@ const WHY = {
 	ratings: 'What you rated is kept in this browser. Signed in, it goes on your ratings page.',
 	chart: 'Your edits stay here. Signed in, press Save again.',
 	keep: 'Signed in, press ⭐ again to keep it.',
+	talk: 'Signed in, you can say hey: your PickiPedia name goes with it.',
 	name: 'Signed in, your PickiPedia name shows with the song you’re on. One box in the list takes it off again.',
 };
 const why = computed( () => ( signin.asking && WHY[ signin.asking.why ] ) || '' );

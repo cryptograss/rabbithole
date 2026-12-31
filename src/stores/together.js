@@ -350,6 +350,10 @@ export const useTogetherStore = defineStore( 'together', () => {
 		} );
 	}
 
+	/** Whoever wants what is said in the room (stores/talk.js): one who isn't counted hears it by this line alone. */
+	const ears = [];
+	const hearing = ( ear ) => ears.push( ear );
+
 	function hear( data ) {
 		let s;
 		try {
@@ -362,6 +366,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 			return;
 		}
 		if ( ! s || typeof s.seq !== 'number' ) {
+			ears.forEach( ( ear ) => ear( data ) );                                // something said in it, and no saying of where it stands
 			return;
 		}
 		delete s.rabbithole;                                                  // read here, by our own files (read), or not at all
@@ -572,5 +577,5 @@ export const useTogetherStore = defineStore( 'together', () => {
 		join( asked, { hosting } );
 	}
 
-	return { room, host, link, linked, many, heard, where, ahead, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part };
+	return { room, host, link, linked, many, heard, where, ahead, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part, hearing };
 } );
