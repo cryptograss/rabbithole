@@ -26,6 +26,8 @@ import { useSongStore } from '../stores/song.js';
 import { useRatingsStore } from '../stores/ratings.js';
 import { useSignInStore } from '../stores/signin.js';
 import { useHereStore } from '../stores/here.js';
+import { useLookStore } from '../stores/look.js';
+import { useTogetherStore } from '../stores/together.js';
 import { heardSaid } from '../here.js';
 import { isArchiveTrack } from '../wiki/archive.js';
 import { rateWord } from '../ratings.js';
@@ -60,6 +62,8 @@ const walk = useWalkStore();
 const songs = useSongStore();
 const ratings = useRatingsStore();
 const here = useHereStore();
+const look = useLookStore();
+const together = useTogetherStore();
 const signin = useSignInStore();
 const host = ref( null );
 /* Where Vue renders: a div of our own inside the shadow root, made once. */
@@ -281,6 +285,12 @@ function onGraphMessage( e ) {
 		}
 		return;
 	}
+	if ( does.look ) {
+		look.show( does.look );
+	}
+	if ( does.digs ) {
+		here.listed = true;
+	}
 	if ( does.play ) {
 		if ( does.step !== null && does.step !== undefined ) {
 			// A step of the walk, clicked in the graph: back in this
@@ -445,7 +455,7 @@ watch( () => JSON.stringify( fxNow.value ), () => nextTick( tellFx ) );
  * read the first time somebody else is on one with a graph in sight.
  */
 const heardFiles = shallowRef( null );
-const heardNow = computed( () => heardSaid( here.said, here.mine && here.mine.cid, heardFiles.value || {} ) );
+const heardNow = computed( () => heardSaid( here.said, !! here.mine, heardFiles.value || {}, together.along && together.along.key ) );
 function tellHeard() {
 	for ( const frame of graphFrames() ) {
 		if ( frame.contentWindow ) {

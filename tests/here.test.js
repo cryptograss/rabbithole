@@ -44,27 +44,39 @@ describe( 'a song somebody is on', () => {
 	} );
 } );
 
-// Justin, #connectome, 29 Dec 2026, 03:59Z: whoever else is hearing what a bacon graph draws goes round it there
+// Justin, #connectome, 29 Dec 2026, 03:59Z: whoever else is hearing what a bacon graph draws goes round it there; 31 Dec,
+// 20:11Z: a name pressed there shows their dig, and those in the reader's own are one small mote
 describe( 'what the graphs are told of the others', () => {
-	const said = hereSaid( { listening: 7, now: [
-		{ cid: 'QmAugust', song: 'BUY MY THING', n: 3, who: [ { name: 'Skyler Golden', on: 1 } ] },
-		{ cid: 'archive.org/tm2024-01-12/t01', song: 'King of the Hill', n: 1, who: [ { name: 'Fibonacci' } ] },
-		{ cid: 'archive.org/tm2024-01-12/t09', song: 'BUY MY THING', n: 1, who: [] },
-		{ cid: 'archive.org/solo2010/t02', song: 'Terrapin Station', n: 1 },
-		{ cid: 'QmChart', song: 'Cork Board', n: 1 } ] } );
+	const dig = ( id, cid, song, n, who = [], more = {} ) => ( { id, cid, song, n, rest: 0, who: who.map( ( name ) => ( { name, on: 1 } ) ), along: id, ...more } );
+	const answer = ( more = {} ) => hereSaid( { listening: 9, dig: 'achart00', digs: [ dig( 'dshared0', 'QmAugust', 'BUY MY THING', 3, [ 'Skyler Golden', 'Rowan' ], { together: true, along: 'askyler0' } ),
+		dig( 'aalone00', 'QmAugust', 'August', 1 ), dig( 'afibonac', 'archive.org/tm2024-01-12/t01', 'King of the Hill', 1, [ 'Fibonacci' ] ),
+		dig( 'anine000', 'archive.org/tm2024-01-12/t09', 'BUY MY THING', 1 ), dig( 'apaused0', 'QmVid', '', 0, [ 'Jake' ], { rest: 1 } ), dig( 'achart00', 'QmChart', 'Cork Board', 1 ) ],
+	now: [ { cid: 'QmAugust', n: 4, who: [ { name: 'Skyler Golden', on: 1 } ] }, { cid: 'archive.org/tm2024-01-12/t01', n: 1, who: [ { name: 'Fibonacci' } ] } ], ...more } );
+	const others = ( ...how ) => heardSaid( ...how ).now.flatMap( ( r ) => r.digs.map( ( d ) => [ d.id, d.n, d.yours ] ) );
 
-	it( 'is each song somebody else is on, how many and by which names, and never this listener', () => {
-		expect( heardSaid( said, 'QmChart', files ) ).toEqual( { rabbithole: 'heard', now: [
-			{ cid: 'QmAugust', song: null, night: null, n: 3, who: [ 'Skyler Golden' ] },
-			{ cid: 'archive.org/tm2024-01-12/t01', song: '01. King of the Hill*', night: 'lma:tm2024-01-12', n: 1, who: [ 'Fibonacci' ] },
-			{ cid: 'archive.org/tm2024-01-12/t09', song: null, night: 'lma:tm2024-01-12', n: 1, who: [] },
-			{ cid: 'archive.org/solo2010/t02', song: 'Terrapin Station', night: null, n: 1, who: [] } ] } );
-		expect( heardSaid( said, 'QmAugust', files ).now[ 0 ].n ).toBe( 2 );
+	it( 'is each song somebody else is on, in which digs, by which names, and never this listener or anybody paused', () => {
+		expect( heardSaid( answer(), true, files ) ).toEqual( { rabbithole: 'heard', now: [
+			{ cid: 'QmAugust', song: null, night: null, n: 4, who: [ 'Skyler Golden' ], digs: [ { id: 'dshared0', n: 3, who: [ 'Skyler Golden' ], yours: null }, { id: 'aalone00', n: 1, who: [], yours: null } ] },
+			{ cid: 'archive.org/tm2024-01-12/t01', song: '01. King of the Hill*', night: 'lma:tm2024-01-12', n: 1, who: [ 'Fibonacci' ], digs: [ { id: 'afibonac', n: 1, who: [ 'Fibonacci' ], yours: null } ] },
+			{ cid: 'archive.org/tm2024-01-12/t09', song: null, night: 'lma:tm2024-01-12', n: 1, who: [], digs: [ { id: 'anine000', n: 1, who: [], yours: null } ] } ] } );
+	} );
+
+	it( 'says which dig is this listener\'s own: together, along with somebody, or somebody along with them', () => {
+		expect( others( answer( { dig: 'dshared0' } ), true )[ 0 ] ).toEqual( [ 'dshared0', 2, 'together' ] );
+		expect( others( answer( { dig: 'afibonac' } ), true ).map( ( d ) => d[ 0 ] ) ).not.toContain( 'afibonac' );            // alone in it: nobody to draw
+		// along with somebody, and not counted: nobody in it is this listener
+		expect( others( answer( { dig: null } ), false, {}, 'afibonac' )[ 2 ] ).toEqual( [ 'afibonac', 1, 'along' ] );
+		expect( others( answer( { dig: null } ), false, {}, 'askyler0' )[ 0 ] ).toEqual( [ 'dshared0', 3, 'together' ] );
+	} );
+
+	it( 'does not take this listener for another while the relay has yet to hear that they paused, or has', () => {
+		const mine = ( n, rest ) => others( hereSaid( { listening: 1, now: [], dig: 'amine000', digs: [ { ...dig( 'amine000', 'QmAugust', 'August', n ), rest } ] } ), false );
+		expect( [ mine( 1, 0 ), mine( 0, 1 ), mine( 3, 0 ), mine( 2, 1 ) ] ).toEqual( [ [], [], [ [ 'amine000', 2, 'along' ] ], [ [ 'amine000', 2, 'along' ] ] ] );
 	} );
 
 	it( 'is nobody where the relay has not said, and names no song of a tape before the files are read', () => {
-		expect( heardSaid( null, null ) ).toEqual( { rabbithole: 'heard', now: [] } );
-		expect( heardSaid( said, null ).now.map( ( r ) => [ r.song, r.night ] ) ).toEqual( [ [ null, null ], [ null, null ], [ null, null ], [ null, null ], [ null, null ] ] );
+		expect( heardSaid( null, false ) ).toEqual( { rabbithole: 'heard', now: [] } );
+		expect( heardSaid( answer(), true ).now.map( ( r ) => [ r.song, r.night ] ) ).toEqual( [ [ null, null ], [ null, null ], [ null, null ] ] );
 	} );
 } );
 

@@ -57,6 +57,8 @@ export const useHereStore = defineStore( 'here', () => {
 	let by = nameOf( 16 );
 	let seq = 0;
 	const said = ref( null );
+	/** Is the list of digs open, under the headphones (WhosListening.vue)? */
+	const listed = ref( false );
 	/** Is this listener to be counted, and their song shown? */
 	const counted = ref( kept( ALONE ) !== '1' );
 	const ticked = ref( kept( NAMED ) );
@@ -186,5 +188,5 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 	} );
 
-	return { said, listening, along, counted, shows, mine, start, look, count, showName };
+	return { said, listed, listening, along, counted, shows, mine, start, look, count, showName };
 } );
