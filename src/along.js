@@ -18,7 +18,7 @@ import { BEHIND } from './together.js';
 export const AHEAD = 3;
 
 /** Why a song comes next, as far as a stranger's word for it is taken: the walk's own words (stores/walk.js). */
-const WHYS = new Set( [ 'quest', 'wander', 'chase', 'warp', 'next', 'record', 'show', 'followed', 'trail', 'road' ] );
+const WHYS = new Set( [ 'quest', 'wander', 'chase', 'warp', 'next', 'now', 'record', 'show', 'followed', 'trail', 'road' ] );
 
 /** A mark that came from a stranger: a picker the graph knows, a reason the walk knows, and nothing else it says. */
 function markFrom( mark, graph ) {

@@ -26,6 +26,7 @@ vi.mock( '../../src/wiki/queue.js', () => ( {
 
 import { useListenStore } from '../../src/stores/listen.js';
 import { usePlayerStore } from '../../src/stores/player.js';
+import { choicesSay } from '../../src/wiki/choices.js';
 import ListenChoice from '../../src/components/ListenChoice.vue';
 
 const TAPE = 'archive.org/SGP2025-03-09/05.flac';
@@ -47,22 +48,12 @@ async function asked() {
 }
 
 describe( 'a picker\'s play button, asked about by the song of theirs a chase reaches for', () => {
-	it( 'says whose song it is, with the four answers', async () => {
+	it( 'says whose song it is, with the three answers', async () => {
 		const w = await asked();
 		expect( w.find( '.listen-choice-says' ).text() ).toBe( 'August is playing.' );
 		expect( w.find( '.listen-choice-asks' ).text() ).toBe( 'What about Cedar Hill, with Max Flansburg on it?' );
-		expect( w.findAll( '.listen-choice-buttons button' ).map( ( b ) => b.text() ) ).toEqual( [ 'Play now', 'Play next', 'Play instead', 'Chase to here' ] );
+		expect( w.findAll( '.listen-choice-buttons button' ).map( ( b ) => b.text() ) ).toEqual( [ 'Play now', 'Play next', 'Chase to here' ] );
 		expect( chase ).not.toHaveBeenCalled();
-		w.unmount();
-	} );
-
-	it( '"Play now" is the chase of them at once, of the song asked about', async () => {
-		const w = await asked();
-		await w.findAll( '.listen-choice-buttons button' )[ 0 ].trigger( 'click' );
-		await flushPromises();
-		expect( chase.mock.calls ).toEqual( [ [ 'Max Flansburg', null, { now: true, pick: PICK } ] ] );
-		expect( playTrackInDock ).not.toHaveBeenCalled();
-		expect( useListenStore().asking ).toBe( null );
 		w.unmount();
 	} );
 
@@ -76,12 +67,13 @@ describe( 'a picker\'s play button, asked about by the song of theirs a chase re
 		w.unmount();
 	} );
 
-	// Justin, #connectome, 30 Dec 2026, 16:24Z
-	it( '"Play instead" is the chase of them, in the place of the song on now', async () => {
+	// Justin, #connectome, 30 Dec 2026, 17:50Z: "let's just make the "now" button perform the "instead" function"
+	it( '"Play now" is the chase of them, in the place of the song on now', async () => {
 		const w = await asked();
-		expect( w.findAll( '.listen-choice-buttons button' )[ 2 ].attributes( 'title' ) ).toBe( 'Now, in the place of August, which this rabbithole leaves out and won\'t pick again' );
-		await w.findAll( '.listen-choice-buttons button' )[ 2 ].trigger( 'click' );
+		expect( w.findAll( '.listen-choice-buttons button' )[ 0 ].attributes( 'title' ) ).toBe( choicesSay( 'August' ).now );
+		await w.findAll( '.listen-choice-buttons button' )[ 0 ].trigger( 'click' );
 		await flushPromises();
+		expect( playTrackInDock ).not.toHaveBeenCalled();
 		expect( playInstead.mock.calls ).toEqual( [ [ TAPE, { rest: [], restWhy: 'record', rabbit: { name: 'Max Flansburg', pick: PICK } } ] ] );
 		expect( chase ).not.toHaveBeenCalled();
 		expect( useListenStore().asking ).toBe( null );
@@ -90,9 +82,9 @@ describe( 'a picker\'s play button, asked about by the song of theirs a chase re
 
 	it( '"Chase to here" is the trail to that song, and the rabbit is not sent', async () => {
 		const w = await asked();
-		await w.findAll( '.listen-choice-buttons button' )[ 3 ].trigger( 'click' );
+		await w.findAll( '.listen-choice-buttons button' )[ 2 ].trigger( 'click' );
 		await flushPromises();
-		expect( trailToTrack.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ TAPE ] );
+		expect( trailToTrack.mock.calls.map( ( c ) => [ c[ 0 ], c[ 2 ] ] ) ).toEqual( [ [ TAPE, { last: true } ] ] );   // on the end
 		expect( chase ).not.toHaveBeenCalled();
 		expect( useListenStore().asking ).toBe( null );
 		w.unmount();
@@ -104,7 +96,7 @@ describe( 'a picker\'s play button, asked about by the song of theirs a chase re
 		await flushPromises();
 		await w.findAll( '.listen-choice-buttons button' )[ 1 ].trigger( 'click' );
 		await flushPromises();
-		expect( queueTrack ).toHaveBeenCalledWith( 'QmPaint', null, { last: false } );
+		expect( queueTrack ).toHaveBeenCalledWith( 'QmPaint' );
 		expect( chase ).not.toHaveBeenCalled();
 		w.unmount();
 	} );

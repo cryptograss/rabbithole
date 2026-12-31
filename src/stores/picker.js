@@ -53,7 +53,7 @@ import { cardOf } from '../wiki/infobox.js';
 import { mixOf, reachOrder, reachesRecords, reachesShows, reachesTalks, readReach, sameMix, writeReach } from '../reach.js';
 import { hasGreen, liveAny, liveFor } from '../wiki/live.js';
 import { hasTalk, talkAny, talkFor } from '../wiki/talks.js';
-import { interrupts, performerGraph, songCid, towards } from '../wiki/queue.js';
+import { interrupts, linedUp, performerGraph, songCid, towards } from '../wiki/queue.js';
 import { useLayoutStore } from './layout.js';
 import { useListenStore } from './listen.js';
 import { usePlayerStore } from './player.js';
@@ -980,6 +980,20 @@ export const usePickerStore = defineStore( 'picker', () => {
 		mode.value = 'chase';
 		following.value = name;
 		moved.value = null;
+		if ( ! now && ! pick && player.model && linedUp().length ) {
+			// Songs are lined up: the chase goes on from the last of them, as chaseOn has it, and as every chase does
+			// (Justin, #connectome, 30 Dec 2026, 17:50Z: "by default, it needs to go at the end of the rabbithole"). It had
+			// put a song of theirs in front of all of them.
+			next.value = null;
+			if ( card && card !== name ) {
+				onCard.value = { page: name, card };
+			}
+			moved.value = { waits: linedUp().length, to: name };
+			if ( offer.value && offer.value.name === name ) {
+				offer.value = { name, next: null };
+			}
+			return;
+		}
 		const graph = await performerGraph();
 		const { cardFor, here, found } = await reachFor( name, graph, pick );
 		if ( mode.value !== 'chase' || following.value !== name ) {
@@ -1047,7 +1061,7 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * @return {Promise<?{asked: string}>} The song the question is about, where one was put.
 	 */
 	async function play( name ) {
-		if ( ! player.playing ) {
+		if ( ! player.playing && ! linedUp().length ) {
 			await chase( name, null, { now: true } );
 			return null;
 		}

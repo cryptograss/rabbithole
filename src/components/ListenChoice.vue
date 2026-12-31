@@ -12,31 +12,38 @@
  * the way queued. It can take a moment and it can come back empty-handed,
  * so the dialogue stays up and says what happened.
  *
- * And a fourth: in the place of the song that is playing, which the
- * rabbithole then never came to (Justin, #connectome, 30 Dec 2026, 16:24Z:
- * "I want to be able to "instead" a different song"; queue.js playInstead).
+ * Now is in the place of the song that is playing, which the rabbithole
+ * then never came to, and what is lined up stays (Justin, #connectome, 30
+ * Dec 2026, 17:50Z: "I don't need "now" - I really only ever want
+ * "instead""; queue.js playInstead). And chase goes on the end of the
+ * rabbithole, unless it is sent straight after this song (WhereNext.vue).
  */
 import { computed, ref, watch } from 'vue';
 
 import { useListenStore } from '../stores/listen.js';
 import { usePickerStore } from '../stores/picker.js';
 import { useSongStore } from '../stores/song.js';
-import { useWalkStore } from '../stores/walk.js';
+import ChoiceHelp from './ChoiceHelp.vue';
 import WhereNext from './WhereNext.vue';
-import { playInstead, playTrackInDock, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
+import { choicesSay } from '../wiki/choices.js';
+import { linedUp, playInstead, queueBehind, queueTrack, trailToTrack } from '../wiki/queue.js';
+import { usePlayerStore } from '../stores/player.js';
 
 const listen = useListenStore();
 const songs = useSongStore();
+const player = usePlayerStore();
 
 const busy = ref( '' );
-/** Next and chase go after everything lined up, not after this song (WhereNext.vue). Asked anew for each question. */
-const last = ref( false );
+/** Chase goes after everything lined up, not after this song (WhereNext.vue). Asked anew for each question. */
+const last = ref( true );
 watch( () => !! listen.asking, () => {
-	last.value = false;
+	last.value = true;
 } );
 
 const playing = computed( () => ( songs.current && songs.current.title ) || 'what is playing' );
 const wanted = computed( () => ( listen.asking && listen.asking.song ) || 'that track' );
+/** What each answer does, for the words over its button and the legend (wiki/choices.js). */
+const says = computed( () => choicesSay( songs.current && songs.current.title, last.value, linedUp().length ) );
 // A show or a record asked for whole by its first song: what follows it, whichever answer (queue.js playWay).
 const after = computed( () => ( listen.asking && listen.asking.about ) || '' );
 
@@ -46,39 +53,23 @@ const after = computed( () => ( listen.asking && listen.asking.about ) || '' );
  * song, as for any other.
  */
 async function playNow() {
-	const { cid, via, rest, restWhy, rabbit } = listen.asking;
+	const { cid, rest, restWhy, rabbit } = listen.asking;
 	listen.close();
-	if ( rabbit ) {
-		await usePickerStore().chase( rabbit.name, null, { now: true, pick: rabbit.pick } );
-		return;
-	}
-	// Reached by following somebody (a road in a connectome): the walk says
-	// so, as it would have had the track played without being asked about.
-	if ( via ) {
-		useWalkStore().mark( cid, via );
-	}
-	await playTrackInDock( cid );
 	// A record asked for whole: the rest of it follows, whichever answer.
-	await queueBehind( rest, restWhy, { after: cid } );
+	await playInstead( cid, { rest, restWhy, rabbit } );
 }
 
 async function playNext() {
 	const { cid, rest, restWhy, rabbit } = listen.asking;
 	busy.value = 'next';
-	if ( rabbit && ! last.value ) {
+	if ( rabbit ) {
 		await usePickerStore().chase( rabbit.name, null, { pick: rabbit.pick } );
 	} else {
-		await queueTrack( cid, null, { last: last.value } );
-		await queueBehind( rest, restWhy, last.value ? {} : { after: cid } );
+		await queueTrack( cid );
+		await queueBehind( rest, restWhy, { after: cid } );
 	}
 	busy.value = '';
 	listen.close();
-}
-
-async function instead() {
-	const { cid, rest, restWhy, rabbit } = listen.asking;
-	listen.close();
-	await playInstead( cid, { rest, restWhy, rabbit } );
 }
 
 async function chaseHere() {
@@ -101,17 +92,14 @@ async function chaseHere() {
 	<div v-if="listen.asking" class="listen-choice-veil" @click.self="listen.close()">
 		<div class="listen-choice" role="dialog" aria-modal="true" aria-label="What to do with this track">
 			<p class="listen-choice-says">
-				<strong>{{ playing }}</strong> is playing.
+				<strong>{{ playing }}</strong> is {{ player.playing ? 'playing' : 'paused' }}.
 			</p>
 			<p class="listen-choice-asks">What about <strong>{{ wanted }}</strong><template v-if="after">, {{ after }}</template>?</p>
+			<ChoiceHelp :title="songs.current && songs.current.title" :last="last" />
 			<div class="listen-choice-buttons">
-				<button type="button" :disabled="!!busy" @click="playNow()">Play now</button>
-				<button type="button" :disabled="!!busy" @click="playNext()">Play next</button>
-				<button type="button" :disabled="!!busy" :title="'Now, in the place of ' + playing + ', which this rabbithole leaves out and won\'t pick again'"
-					@click="instead()">Play instead</button>
-				<button type="button" :disabled="!!busy"
-					title="Find a rabbithole from here to there, through the people who played on both, and queue every song on the way"
-					@click="chaseHere()">Chase to here</button>
+				<button type="button" :disabled="!!busy" :title="says.now" @click="playNow()">Play now</button>
+				<button type="button" :disabled="!!busy" :title="says.next" @click="playNext()">Play next</button>
+				<button type="button" :disabled="!!busy" :title="says.chase" @click="chaseHere()">Chase to here</button>
 			</div>
 			<WhereNext v-model="last" />
 			<p v-if="listen.said" class="listen-choice-said">{{ listen.said }}</p>

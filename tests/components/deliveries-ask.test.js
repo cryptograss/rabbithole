@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { reactive } from 'vue';
 
 // The rabbithole's own picker goes looking for a song as soon as it stands; all it is asked here is to give way.
 const giveWay = vi.fn();
@@ -46,15 +47,27 @@ const RECORD = {
 
 /** The player as the stores read it (stores/player.js): a model whose state says what is on. */
 function listeningTo( cid, status = 'PLAYING' ) {
-	usePlayerStore().model = { state: { song: cid ? { _trackCid: cid, title: 'August' } : null, status, time: 30, duration: 200, upNext: [] },
-		dropFromQueue: vi.fn(), togglePlay: vi.fn() };
+	const model = { state: reactive( { song: cid ? { _trackCid: cid, title: 'August' } : null, status, time: 30, duration: 200, upNext: [] } ),
+		dropFromQueue: vi.fn(), togglePlay: vi.fn(), dropBehind: vi.fn(), playNext: vi.fn( () => {
+			[ model.state.song, ...model.state.upNext ] = model.state.upNext;
+		} ) };
+	usePlayerStore().model = model;
 }
 
 /** The song store's two ways in, watched: nothing here loads a track. */
 function songs() {
 	const store = useSongStore();
 	store.playCid = vi.fn( async () => ( {} ) );
-	store.queueCid = vi.fn( async () => true );
+	// Webamp's playlist, as the model keeps it: `after` one waiting, or (null) the song on now; left out, the end
+	store.queueCid = vi.fn( async ( cid, { after, still } = {} ) => {
+		const { state } = usePlayerStore().model, rest = state.upNext.filter( ( s ) => s._trackCid !== cid );
+		if ( still ) {
+			still();
+		}
+		rest.splice( after === undefined ? rest.length : rest.findIndex( ( s ) => s._trackCid === after ) + 1, 0, { _trackCid: cid, title: cid } );
+		state.upNext = rest;
+		return true;
+	} );
 	return store;
 }
 
@@ -74,6 +87,11 @@ describe( 'whether a play would cut something off', () => {
 		expect( interrupts( AUGUST ) ).toBe( false );
 		listeningTo( AUGUST, 'PAUSED' );
 		expect( interrupts( VIDEO.cid ) ).toBe( false );
+		// paused in a rabbithole that is being made, it is: a play took away all that was lined up (Justin, #connectome, 30
+		// Dec 2026, 17:50Z: "thinking of _authoring_ a rabbithole")
+		usePlayerStore().model.state.upNext = [ { _trackCid: 'QmMine' } ];
+		expect( interrupts( VIDEO.cid ) ).toBe( true );
+		expect( interrupts( AUGUST ) ).toBe( false );
 		listeningTo( null, 'STOPPED' );
 		expect( interrupts( VIDEO.cid ) ).toBe( false );
 	} );
@@ -190,7 +208,7 @@ describe( 'the question, answered about a record', () => {
 		w.unmount();
 	} );
 
-	it( '"Play now" plays its first song and lines the rest up behind it', async () => {
+	it( '"Play now" plays its first song in the place of the one on, and lines the rest up behind it', async () => {
 		listeningTo( AUGUST );
 		const store = songs();
 		const listen = useListenStore();
@@ -199,8 +217,9 @@ describe( 'the question, answered about a record', () => {
 		await flushPromises();
 		await w.findAll( '.listen-choice-buttons button' )[ 0 ].trigger( 'click' );
 		await flushPromises();
-		expect( store.playCid ).toHaveBeenCalledWith( 'QmOne', { play: true } );
-		expect( store.queueCid.mock.calls.map( ( c ) => c[ 0 ] ) ).toEqual( [ 'QmTwo', 'QmThree' ] );
+		expect( store.playCid ).not.toHaveBeenCalled();
+		expect( usePlayerStore().song._trackCid ).toBe( 'QmOne' );
+		expect( store.queuedCids ).toEqual( [ 'QmTwo', 'QmThree' ] );
 		w.unmount();
 	} );
 } );

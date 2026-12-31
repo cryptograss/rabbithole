@@ -228,6 +228,15 @@
 	/* chase stays the white button by night (app.css): the rabbit's outline is drawn for white */
 	.show-menu-acts button.show-menu-chase { background: #fff; }
 	.show-menu-acts button.show-menu-chase:hover:not(:disabled) { background: #3c6749; }
+	.choice-help-ask {
+		background: var(--night-paper);
+		color: var(--night-green-pale);
+	}
+	.choice-help-ask[aria-expanded="true"] { background: #3c6749; color: #fff; }
+	.choice-help { background: var(--night-wash); color: var(--night-ink); }
+	.choice-help dt { color: var(--night-green-pale); }
+	/* the rabbit's outline is drawn for white, as on its button */
+	.choice-help-rabbit { background: #fff; }
 	.listen-choice-close { color: var(--night-muted); }
 
 	/* ---- src/styles/ensemble.css ---- */

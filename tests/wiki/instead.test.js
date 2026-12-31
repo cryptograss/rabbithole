@@ -84,7 +84,7 @@ describe( 'a song played instead', () => {
 		expect( await playInstead( 'Y' ) ).toBe( true );
 		await nextTick();
 		expect( state.song._trackCid ).toBe( 'Y' );
-		expect( way() ).toEqual( [ 'A', 'B quest Sam Bush', 'Y next' ] );                // not by whoever led to X
+		expect( way() ).toEqual( [ 'A', 'B quest Sam Bush', 'Y now' ] );                // not by whoever led to X
 		expect( walk.at ).toBe( 2 );
 		expect( state.upNext.map( ( s ) => s._trackCid ) ).toEqual( [ 'mine' ] );            // what a person lined up stays; the rabbit's own pick doesn't
 		expect( walk.markOf( 'own' ) ).toBe( null );
@@ -107,7 +107,7 @@ describe( 'a song played instead', () => {
 			await playInstead( 'Y' + i );
 			await nextTick();
 		}
-		expect( way() ).toEqual( [ 'A', 'Y11 next' ] );
+		expect( way() ).toEqual( [ 'A', 'Y11 now' ] );
 		expect( walk.cut.map( ( h ) => h.cid ) ).toEqual( [ 'X', ...Array.from( { length: 11 }, ( _, i ) => 'Y' + i ) ] );
 		expect( walk.past.map( ( p ) => p.hops.length ) ).toEqual( [ 2, 12 ] );
 	} );
@@ -128,7 +128,7 @@ describe( 'a song played instead', () => {
 		expect( walk.at ).toBe( 1 );
 		await playInstead( 'Y' );
 		await nextTick();
-		expect( way() ).toEqual( [ 'A', 'Y next' ] );
+		expect( way() ).toEqual( [ 'A', 'Y now' ] );
 		expect( walk.cut.map( ( h ) => h.cid ) ).toEqual( [ 'X', 'B', 'C' ] );
 	} );
 
@@ -149,7 +149,7 @@ describe( 'a song played instead', () => {
 		await playInstead( 'Y' );
 		state.sounding = true;
 		await nextTick();
-		expect( way() ).toEqual( [ 'A', 'Y next' ] );
+		expect( way() ).toEqual( [ 'A', 'Y now' ] );
 		expect( walk.cut.map( ( h ) => h.cid ) ).toEqual( [ 'X' ] );
 	} );
 
@@ -168,7 +168,7 @@ describe( 'a song played instead', () => {
 		lineUp( 'Y', { name: 'Kyle Tuttle', why: 'quest' }, true );
 		await playInstead( 'Y' );
 		await nextTick();
-		expect( way() ).toEqual( [ 'A', 'Y next' ] );
+		expect( way() ).toEqual( [ 'A', 'Y now' ] );
 	} );
 
 	it( 'asked by a picker\'s play button, is the chase of them from here', async () => {
@@ -206,8 +206,6 @@ describe( 'a trail another song has come in front of', () => {
 		lineUp( 'T', { name: 'Stuart Duncan', instrument: 'fiddle', why: 'trail' } );
 		await queueTrack( 'N', null );
 		expect( walk.markOf( 'T' ).why ).toBe( 'followed' );
-		await queueTrack( 'M', null, { last: true } );
-		expect( walk.markOf( 'M' ).why ).toBe( 'after' );
 	} );
 } );
 
