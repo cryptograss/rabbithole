@@ -373,6 +373,39 @@ class TestTogether(unittest.TestCase):
         self.assertIsNone(told['digs'][0]['along'])                      # neither has said where they stand
         self.assertEqual(self.here({'by': 'roomer002', 'cid': 'QmA', 'in': 'NO/WAY'})['going'], 2)
 
+    # Justin, #connectome, 31 Dec 2026, 20:53Z: "the social card for a Dig Together link needs to be much better"
+    def test_a_rooms_link_says_what_is_on_in_it_and_asking_makes_no_room(self):
+        together.LISTENERS = together.Here(now=0)
+
+        def card(room):
+            with urllib.request.urlopen(self.base + '/together/' + room + '/card', timeout=10) as r:
+                self.assertEqual([r.status, r.headers['Content-Type'].split(';')[0]], [200, 'application/json'])
+                return json.load(r)
+        self.assertEqual(card('nobodyhere'), {'songs': []})
+        self.assertNotIn('nobodyhere', together.ROOMS.rooms)
+        hops = [{'cid': 'Qm%d' % i, 'song': 'Song %d' % i, 'mark': {'kind': 'picker', 'name': 'Picker %d' % i} if i else None} for i in range(6)]
+        now = {'cid': 'Qm4', 'song': 'Song 4', 'playing': True, 't': 5}
+        self.post('cardroom1', {'type': 'state', 'by': 'roomer001', 'seq': 1, 'secret': 'no',
+                                'now': now, 'walk': {'at': 4, 'hops': hops}, 'queue': [{'cid': 'QmN', 'song': 'Next', 'mark': {'kind': 'picker', 'name': 'Sky'}}]})
+        c = card('cardroom1')
+        self.assertEqual([s['song'] for s in c['songs']], ['Song 1', 'Song 2', 'Song 3', 'Song 4', 'Next'])
+        self.assertEqual([c['at'], c['in'], c['songs'][3]['via'], c['songs'][4]['via'], c['playing'], c['by'], c['n']], [3, 5, 'Picker 4', 'Sky', True, None, 0])
+        self.assertNotIn('secret', json.dumps(c))
+        self.assertEqual(card('cardroom1')['state'], c['state'])
+        together.LISTENERS.hear('roomer001', 'Qm4', 'Song 4', 'x', name='Harry', room='cardroom1')
+        self.assertEqual([card('cardroom1')['by'], card('cardroom1')['n']], ['Harry', 1])
+        self.post('cardroom1', {'type': 'state', 'by': 'roomer001', 'seq': 2, 'now': {'cid': 'QmN', 'song': 'Next', 'playing': False, 't': 0}})
+        c2 = card('cardroom1')
+        self.assertEqual([c2['at'], c2['in'], [s['song'] for s in c2['songs']], c2['playing']], [0, 1, ['Next'], False])
+        self.assertNotEqual(c2['state'], c['state'])
+        # Caddy runs what it includes as a template: nobody's song is one
+        song = '{{env "HOME"}} {{{{x}}}} {'
+        self.post('cardroom2', {'type': 'state', 'by': 'roomer001', 'seq': 1, 'now': {'cid': 'QmN', 'song': song, 'playing': True, 't': 0}})
+        with urllib.request.urlopen(self.base + '/together/cardroom2/card', timeout=10) as r:
+            body = r.read().decode()
+        self.assertNotIn('{{', body)
+        self.assertEqual(json.loads(body)['songs'][0]['song'], song)
+
     # Justin, #connectome, 30 Dec 2026, 02:56Z: "Why paused digs not listed? Why don't we just list them as paused?"
     def test_a_paused_dig_is_a_dig_still_and_nobody_in_it_is_listening(self):
         h = together.Here(now=0)

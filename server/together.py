@@ -57,6 +57,7 @@ IDLE = 24 * 3600               # a room forgotten after a day of nothing
 BEAT = 20                      # a comment down every stream this often, so no proxy shuts a quiet one
 LOOKS = 1                      # and this often it is looked at whether anybody still holds the other end
 
+CARD = re.compile(r'^/together/([a-z0-9]{6,40})/card/?$')          # what the room's link says of it, to whoever is sent it
 HERE = re.compile(r'^/together/here/?$')     # four letters: no room's name, which has six at least
 WHO = re.compile(r'^[a-z0-9]{6,40}$')
 LINE = re.compile(r'^/together/here/([a-z0-9]{6,40})/events/?$')   # a listener's own; no room's address: a third part
@@ -104,6 +105,13 @@ class Rooms:
                 self.rooms[name] = {'last': None, 'ears': [], 'touched': now}
             self.rooms[name]['touched'] = now
             return self.rooms[name]
+
+    def stands(self, name):
+        """Where a room stands, as its newest post has it, passed on as only that (stands_of); None where there is no
+        such room, or nothing is on in it. Asking makes no room, and keeps none."""
+        with self.lock:
+            r = self.rooms.get(name)
+            return stands_of(r['last']) if r and r['last'] else None
 
     def post(self, name, post):
         r = self.room(name)
@@ -190,6 +198,27 @@ def stands_of(value):
     walk = walk_of(value.get('walk'))
     return {'seq': seq, 'now': {**now, 't': t, 'playing': value['now'].get('playing') is True},
             'queue': [q for q in map(song_of, queue[:MOST_AHEAD]) if q], **({'walk': walk} if walk else {})}
+
+
+def card_of(room, stands, dig=None):
+    """What a room's link says of it (Justin, #connectome, 31 Dec 2026, 20:53Z: "the social card for a Dig Together link
+    needs to be much better"), for the card's words (public/rabbithole.html) and its picture (pickipedia's
+    tools/dig_picture.py): the songs, the few before the one on, that one and the next, each with who was followed to
+    it; which is on ('at'), and how many songs in that is ('in'); whether it plays; and of the dig (Here.dig), who picks,
+    where they show their name, and how many are listening. 'state' tells one state from the next, so a picture of it
+    is of this one. A room with nothing on has no songs. The room's name is in the asker's hand already."""
+    if stands is None:
+        return {'songs': []}
+
+    def step(s):
+        return {'cid': s['cid'], 'song': s['song'], 'via': (s['mark'] or {}).get('name')}
+    walk, on = stands.get('walk') or {'hops': [], 'at': 0}, stands['now']
+    so_far = walk['hops'][:walk['at'] + 1]
+    if so_far and so_far[-1]['cid'] == on['cid']:
+        on = so_far.pop()                                       # the step it is of the walk says who led to it, too
+    songs, at = [step(s) for s in so_far[-3:] + [on] + stands['queue'][:1]], len(so_far[-3:])        # not heard yet, it is no step so far
+    return {'by': dig['by'] if dig else None, 'n': dig['n'] if dig else 0, 'in': len(so_far) + 1, 'at': at, 'songs': songs,
+            'playing': stands['now']['playing'], 'state': hashlib.sha256(json.dumps([songs, at, len(so_far)]).encode()).hexdigest()[:10]}
 
 
 class Here:
@@ -339,6 +368,11 @@ class Here:
                 del d['in']
             return told
 
+    def dig(self, room):
+        """The dig a room is, as the list has it, or None where nobody in it says they are here."""
+        with self.lock:
+            return next((d for d in self.digs(list(self.on.items()), None) if d['id'] == dig_of(room)), None)
+
     def digs(self, on, who):
         """Each dig: how many in it are listening (n), and how many have it paused (rest); who shows their name, but the
         asker; by whoever picks (the last to have picked, in a room), the song on, the one it came by and how (came), how
@@ -482,7 +516,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def say_here(self, who=None):
-        body = json.dumps(LISTENERS.tell(who=who), separators=(',', ':')).encode()
+        self.say(LISTENERS.tell(who=who))
+
+    def say(self, what):
+        # Caddy runs what an httpInclude brings back as a template of its own, and a room's songs are anybody's words:
+        # {{ is written so it is none. JSON has two together nowhere but in a string.
+        body = json.dumps(what, separators=(',', ':')).replace('{{', '{\\u007b').encode()
         self.send_response(200)
         self.cors()
         self.send_header('Content-Type', 'application/json')
@@ -556,6 +595,9 @@ class Handler(BaseHTTPRequestHandler):
         m = ALONG.match(self.path)
         if m:
             return self.along(m.group(1), look=bool(m.group(2)))
+        m = CARD.match(self.path)
+        if m:
+            return self.say(card_of(m.group(1), ROOMS.stands(m.group(1)), LISTENERS.dig(m.group(1))))
         m = ROOM.match(self.path)
         if not m or not m.group(2):
             return self.plain(404, 'no such room')
