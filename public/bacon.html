@@ -222,6 +222,15 @@
 {{- if $own -}}
 	{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site ( urlquery $own ) -}}
 {{- end -}}
+{{- /* a dig's address copied out of the bar, and not from Dig Together: this page is people's too, so the relay is not
+       asked for it here, and the picture (which asks it) says the rest. public/rabbithole.html has the whole card. */ -}}
+{{- $room := $q.Get "together" | trunc 60 -}}
+{{- if regexMatch "^[a-z0-9]{6,40}$" $room -}}
+	{{- $title = "Dig together" -}}
+	{{- $say = "Come in and hear the same songs at the same moment; any of you picks what’s next." -}}
+	{{- $alt = "The rabbithole so far: the last few songs, who was followed from one to the next, and what is on now." -}}
+	{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site ( urlquery ( printf "dig:%s" $room ) ) -}}
+{{- end -}}
 {{- $head := printf `<title>%s</title>
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="The Oracle of Bluegrass Bacon">

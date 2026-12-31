@@ -31,6 +31,16 @@
       instrument's icon.
   Without a picture, the card is the small kind (twitter:card summary) with the app's icon.
 
+  A dig (?together=<its room>, what Dig Together copies: Justin, #connectome, 31 Dec 2026, 20:53Z, "the social card for a
+  Dig Together link needs to be much better", which it was not: it had none) says whose it is, where they show their
+  name, and what is on in it, how many songs in and who led there, as the relay has it now (server/together.py,
+  /together/<room>/card, which answers 200 for any room, {"songs": []} for one nobody is in). Its picture is that
+  rabbithole as it stands, drawn by pickipedia (tools/dig_picture.py): `state` in its address makes another state another
+  picture. Asked only of a link-preview reader, as all of this is, so a relay that is down costs a card and no dig.
+
+  A page read in it (?page=) is called by its name, with the card of whoever it is, and anything else, the app itself by
+  its own, has Rabbithole's picture: neither had any.
+
   Every other question goes to the wiki's api.php over this same server, and api.php answers 200 even for a page
   that isn't there: a 404 from httpInclude is an error, which is a 500 for the reader (pickipedia's repo holds an
   empty pair of the maps, so they are always there). Every word from the address is
@@ -84,6 +94,38 @@
 		{{- $say = "Play it on Rabbithole, then follow the pickers on it from song to song." -}}
 		{{- if index $tape 6 -}}{{- $say = printf "%s. %s" (index $tape 6) $say -}}{{- end -}}
 		{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site (printf "lma:%s" $on._1 | urlquery) -}}
+	{{- end -}}
+{{- end -}}
+{{- $room := $q.Get "together" | trunc 60 -}}
+{{- if regexMatch "^[a-z0-9]{6,40}$" $room -}}
+	{{- $cid = "" -}}
+	{{- $dig := httpInclude (printf "/together/%s/card" $room) | fromJson -}}
+	{{- $songs := $dig.songs | default list -}}
+	{{- $title = "Dig together" -}}
+	{{- $say = "A rabbithole for two or more: the same songs at the same moment, and any of you picks the next." -}}
+	{{- $img = printf "%s/rabbithole/cards/dig.png" $site -}}
+	{{- if $songs -}}
+		{{- $on := index $songs (int $dig.at) -}}
+		{{- $name := regexReplaceAll "^[0-9]+[ ._-]+" (toString ($on.song | default "")) "" | trimSuffix "*" | trimSuffix ">" | trim | trunc 90 -}}
+		{{- if $dig.by -}}{{- $title = printf "Dig with %s" (toString $dig.by | trunc 60) -}}{{- end -}}
+		{{- if $name -}}{{- $title = printf "%s: %s" $title $name -}}{{- end -}}
+		{{- $say = "Come in and hear it at the same moment; any of you picks what’s next." -}}
+		{{- $in := int $dig.in -}}
+		{{- if gt $in 1 -}}
+			{{- $led := "" -}}
+			{{- if $on.via -}}{{- $led = printf ", by way of %s" (toString $on.via | trunc 60) -}}{{- end -}}
+			{{- $say = printf "%d songs into the rabbithole%s. %s" $in $led $say -}}
+		{{- end -}}
+		{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site (urlquery (printf "dig:%s:%s" $room $dig.state)) -}}
+	{{- end -}}
+{{- else if and (not $title) (not $cid) (not $said) -}}
+	{{- $read := $q.Get "page" | replace "_" " " | trim | trunc 100 -}}
+	{{- $title = $read | default "Rabbithole" -}}
+	{{- $say = "Discover music by connections, not algorithms." -}}
+	{{- $img = printf "%s/rabbithole/cards/rabbithole.png" $site -}}
+	{{- if $read -}}
+		{{- $say = printf "%s, on PickiPedia, with the music on. %s" $read $say -}}
+		{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site (urlquery (printf "p:%s" $read)) -}}
 	{{- end -}}
 {{- end -}}
 {{- if $cid -}}
@@ -165,7 +207,9 @@
 	{{- end -}}
 	{{- $here := printf "%s%s" $site .OriginalReq.URL.RequestURI -}}
 	{{- $title = $title | trunc 200 -}}
-	{{- $head := printf `<title>%s · Rabbithole</title>
+	{{- $tab := printf "%s · Rabbithole" $title -}}
+	{{- if eq $title "Rabbithole" -}}{{- $tab = $title -}}{{- end -}}
+	{{- $head := printf `<title>%s</title>
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Rabbithole, on PickiPedia">
     <meta property="og:title" content="%s">
@@ -176,7 +220,7 @@
     <meta name="twitter:card" content="%s">
     <meta name="twitter:title" content="%s">
     <meta name="twitter:description" content="%s">
-    <meta name="twitter:image" content="%s">` (html $title) (html $title) (html $say) (html $here) (html $pic) (html $title) (html $kindOfCard) (html $title) (html $say) (html $pic) -}}
+    <meta name="twitter:image" content="%s">` (html $tab) (html $title) (html $say) (html $here) (html $pic) (html $title) (html $kindOfCard) (html $title) (html $say) (html $pic) -}}
 	{{- $desc := printf `<meta name="description" content="%s">` (html $say) -}}
 	{{- readFile "index.html" | replace "<title>Rabbithole</title>" $head | replace `<meta name="description" content="Discover music by connections, not algorithms.">` $desc -}}
 {{- else -}}

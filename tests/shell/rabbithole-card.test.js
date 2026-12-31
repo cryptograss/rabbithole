@@ -37,9 +37,30 @@ describe( 'a shared Rabbithole link\'s social card', () => {
 
 	it( 'asks only the wiki\'s api.php, and only with what has passed for a CID or an article\'s title', () => {
 		const asks = [ ...template.matchAll( /httpInclude \(printf "([^"]+)" ([^)]+)\)/g ) ].map( ( m ) => [ m[ 1 ].split( '?' )[ 0 ], m[ 2 ].trim() ] );
-		expect( asks.map( ( a ) => a[ 0 ] ) ).toEqual( [ '/api.php', '/api.php', '/api.php', '/api.php' ] );
-		expect( asks.map( ( a ) => a[ 1 ] ) ).toEqual( [ '$said', '$cid', '$record', '(urlquery $article' ] );
-		expect( template.match( /httpInclude \(/g ) ).toHaveLength( 4 );
+		expect( asks.map( ( a ) => a[ 0 ] ) ).toEqual( [ '/api.php', '/together/%s/card', '/api.php', '/api.php', '/api.php' ] );
+		expect( asks.map( ( a ) => a[ 1 ] ) ).toEqual( [ '$said', '$room', '$cid', '$record', '(urlquery $article' ] );
+		expect( template.match( /httpInclude \(/g ) ).toHaveLength( 5 );
+	} );
+
+	// Justin, #connectome, 31 Dec 2026, 20:53Z: "the social card for a Dig Together link needs to be much better"
+	it( 'asks the relay of a dig only by a room\'s name as the app and the relay have it, and never from the page people get', () => {
+		const relay = readFileSync( at( 'server/together.py' ), 'utf8' );
+		const room = relay.match( /CARD = re\.compile\(r'\^\/together\/\((.+?)\)\/card/ )[ 1 ];
+		const bacon = readFileSync( at( 'public/bacon.html' ), 'utf8' );
+		for ( const t of [ template, bacon ] ) {
+			expect( t ).toContain( `regexMatch "^${ room }$" $room` );
+			expect( t ).toMatch( /picture\.php\?of=%s" \$site \( ?urlquery \( ?printf "dig:%s/ );
+		}
+		expect( template.indexOf( `regexMatch "^${ room }$" $room` ) ).toBeLessThan( template.indexOf( 'httpInclude (printf "/together/' ) );
+		expect( bacon ).not.toContain( '/together/' );
+	} );
+
+	it( 'has a picture of its own for a dig nobody is in, and for the app by its own name', () => {
+		for ( const n of [ 'dig', 'rabbithole' ] ) {
+			const png = readFileSync( at( `public/cards/${ n }.png` ) );
+			expect( [ png.readUInt32BE( 16 ), png.readUInt32BE( 20 ) ] ).toEqual( [ 1200, 630 ] );
+			expect( template ).toContain( `"%s/rabbithole/cards/${ n }.png"` );
+		}
 	} );
 
 	// Justin, #connectome, 29 Dec 2026, 04:37Z: "wanting to send a track to a friend that you heard a few tracks ago"
@@ -50,7 +71,7 @@ describe( 'a shared Rabbithole link\'s social card', () => {
 		expect( maps( bacon ) ).toEqual( maps( template ) );
 		// a file nobody named is told by the same two shapes in both
 		for ( const shape of [ '"^[0-9]+[ ._-]+"', '"^\\\\S*[0-9]\\\\S*$"' ] ) {
-			expect( template.split( shape ).length - 1, shape ).toBe( 1 );
+			expect( template, shape ).toContain( shape );
 			expect( bacon.split( shape ).length - 1, shape ).toBe( 1 );
 		}
 	} );
