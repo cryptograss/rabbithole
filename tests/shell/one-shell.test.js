@@ -136,4 +136,31 @@ describe( 'the one history, kept by the shell', () => {
 		pane.letGraphBe();
 		expect( pane.view ).toMatchObject( { to: null, fresh: false } );
 	} );
+
+	/*
+	 * Your rabbithole whole is a graph of the pane's, as any is (Justin, #connectome, 31 Dec 2026, 20:57Z: "It seems like
+	 * it ought to be unified with the view that occurs if I click the rabbithole card"): a step the reader took, which
+	 * the music doesn't take the pane from, and asked for once however often its card is pressed.
+	 */
+	it( 'opens your rabbithole in the pane\'s own graph: a step of its own, the music off the pane, pressed twice or not', () => {
+		pane.openGraph( '/bacon?cut=QmX', { traverse: true, to: '?cut=QmX', cid: 'QmX' } );
+		push.mockClear();
+		pane.openWalk();
+		expect( push.mock.calls.map( ( c ) => c[ 0 ].graph ) ).toEqual( [ '/bacon?walk=' ] );
+		expect( [ pane.view.kind, pane.view.to, layout().traverse ] ).toEqual( [ 'graph', '?walk=', 'off' ] );
+		pane.openWalk();
+		expect( push ).toHaveBeenCalledTimes( 1 );
+	} );
+	it( 'keeps the pane on your rabbithole when a new song comes on, and lets it go once the reader has gone elsewhere', () => {
+		pane.openGraph( '/bacon?cut=QmX' );
+		pane.openWalk();
+		layout().startTraversing();                                      // what a new song asks for, and Webamp's next
+		expect( layout().traverse ).toBe( 'off' );
+		pane.heardGraphAt( { at: '/bacon?p=Cory+Walker', step: true, n: 2, s: 'abc' } );
+		layout().startTraversing();
+		expect( layout().traverse ).toBe( 'bacon' );
+		pane.openWalk();
+		layout().resumeTraversing();                                     // the rocker, and "start a new one"
+		expect( layout().traverse ).toBe( 'bacon' );
+	} );
 } );

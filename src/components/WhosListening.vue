@@ -119,11 +119,10 @@ function follow( r ) {
 	together.follow( { key: r.along, name: r.by } );
 }
 
-/** The whole of its rabbithole: yours where you have it, in the player; another's over the page. */
+/** The whole of its rabbithole: yours in the pane, as its card in the player opens it; another's over the page. */
 function whole( r ) {
 	if ( r.you ) {
-		layout.openDock();
-		layout.rabbithole = true;
+		pane.openWalk();
 	} else {
 		look.open( r );
 	}

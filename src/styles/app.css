@@ -1309,7 +1309,7 @@ body:not(.bottom-bar) .player-container > .walk-trail {
     flex-direction: column;
     min-height: 0;
 }
-body:not(.bottom-bar) .player-container > .walk-trail > .walk-frame:not(.open) {
+body:not(.bottom-bar) .player-container > .walk-trail > .walk-frame {
     flex: 1 1 auto;
     height: auto;
     min-height: 172px;

@@ -10,8 +10,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, reactive } from 'vue';
 
 const player = reactive( { song: null, playing: false, held: false } );
-const pane = { openGraph: vi.fn(), open: vi.fn() };
-const layout = { stopTraversing: vi.fn(), openDock: vi.fn(), rabbithole: false };
+const pane = { openGraph: vi.fn(), openWalk: vi.fn(), open: vi.fn() };
+const layout = { stopTraversing: vi.fn(), openDock: vi.fn() };
 const look = { open: vi.fn() };
 const songs = { charted: [], chartedList: vi.fn() };
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
@@ -183,7 +183,7 @@ describe( 'who is listening', () => {
 	} );
 
 	// Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole point to share the rabbithole, including the experience of digging it?"
-	it( 'lists a paused dig as paused, and opens any dig\'s rabbithole whole: another\'s over the page, your own in the player', async () => {
+	it( 'lists a paused dig as paused, and opens any dig\'s rabbithole whole: another\'s over the page, your own in the pane', async () => {
 		const dig = ( id, more ) => ( { id, cid: 'QmA', song: 'August', n: 1, along: id, songs: 2, came: { cid: 'QmV', mark: null }, next: [ { cid: 'QmV' } ], ...more } );
 		answer = { listening: 1, going: 1, resting: 1, now: [], dig: 'amine000', digs: [ dig( 'amine000', {} ), dig( 'apaused0', { n: 0, rest: 1, by: 'Sky' } ), dig( 'aold0000', { songs: null, came: null } ) ] };
 		useHereStore().start();
@@ -200,7 +200,7 @@ describe( 'who is listening', () => {
 		await w.find( '.rh-here-btn' ).trigger( 'click' );
 		await settled();
 		await w.findAll( '.whole' )[ 0 ].trigger( 'click' );
-		expect( [ look.open.mock.calls.length, layout.rabbithole ] ).toEqual( [ 1, true ] );
+		expect( [ look.open.mock.calls.length, pane.openWalk.mock.calls.length ] ).toEqual( [ 1, 1 ] );
 	} );
 
 	it( 'says over where they stood while the next song is on its way, still counted, and the new one once it sounds', async () => {

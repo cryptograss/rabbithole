@@ -512,16 +512,6 @@
 		border-color: var(--night-line);
 		background: var(--night-paper);
 	}
-	.walk-frame.open { background: var(--night-panel); }
-	.walk-close {
-		border-color: var(--night-line);
-		background: var(--night-panel);
-		color: var(--night-soft);
-	}
-	.walk-close:hover {
-		background: var(--night-press);
-		color: var(--night-ink);
-	}
 
 	/* ---- What script colours, and a stylesheet can only answer by what it finds ---- */
 
