@@ -18,7 +18,8 @@ export const LONGEST = 1000;
 export const AGAIN = 600000;
 
 const isSaid = ( s ) => !! s && [ s.id, s.name, s.text, s.dig ].every( ( x ) => typeof x === 'string' && x );
-const wordsOf = ( { id, name, text, dig } ) => ( { id, name, text, dig, url: null, unkept: false } );
+/** `thread`: it was written in the thread itself, on magenta. `asks`: it is to dig together, of whoever picks (stores/talk.js). */
+const wordsOf = ( { id, name, text, dig, url, thread, asks } ) => ( { id, name, text, dig, url: threadUrl( url ), unkept: false, ...( thread === true ? { thread } : {} ), ...( asks === true ? { asks } : {} ) } );
 /** The thread's address, and no other: what the relay sends is put in a link. */
 const threadUrl = ( url ) => ( typeof url === 'string' && /^https:\/\/magenta\.(pickipedia\.xyz|cryptograss\.live)\//.test( url ) ? url : null );
 
@@ -73,6 +74,21 @@ const listed = ( parts ) => ( parts.length < 3 ? parts.join( ' and ' ) : parts.s
 export function folk( who, n ) {
 	const names = who.map( ( p ) => p.name ).slice( 0, 3 ), more = Math.max( 0, n - who.slice( 0, 3 ).reduce( ( sum, p ) => sum + ( p.on || 1 ), 0 ) );
 	return ! names.length ? ( n === 1 ? 'somebody' : n + ' people' ) : more ? names.join( ', ' ) + ' and ' + more + ' more' : listed( names );
+}
+
+/** What one who is along says, to ask whoever picks to dig together (Justin, 1 Jan 2027, 18:09Z). */
+export const ASK = 'Can we dig together?';
+
+/**
+ * What the Enter key does in the box, as in magenta's own (Justin, 1 Jan 2027, 18:17Z: "also need matching key bindings
+ * with the threads (ie, shift causes newline)"): 'send'; 'line', one put in by us, for Ctrl or Cmd; or null, the box's own
+ * doing, which for Shift, Alt and a touch screen with no keyboard is a new line. Pure.
+ */
+export function enterDoes( e, touch ) {
+	if ( e.key !== 'Enter' || e.isComposing || e.keyCode === 229 ) {
+		return null;
+	}
+	return e.ctrlKey || e.metaKey ? 'line' : e.shiftKey || e.altKey || touch ? null : 'send';
 }
 
 /** A name stands as its owner has it, first in a line or not. */

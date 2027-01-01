@@ -108,14 +108,14 @@ describe( 'who is listening', () => {
 	} );
 
 	// Justin, #connectome, 30 Dec 2026, 16:19Z: "this new tab shows as a separate dig instead of another listener on the first one"
-	it( 'says, to one digging along, that digging together is a dig of their own', async () => {
+	it( 'says, to one digging along, that they may ask to dig together, or start a dig of their own', async () => {
 		together.along = { key: 'aone0000', name: 'Sky' };
 		useHereStore().start();
 		await settled();
 		await w.find( '.rh-here-btn' ).trigger( 'click' );
 		await settled();
-		expect( w.find( '.rh-here-way.own' ).text() ).toContain( 'You’re in Sky’s dig, and they pick. Dig together starts one of your own' );
-		expect( w.findAll( '.rh-search-act.dig' ).map( ( b ) => b.text() ) ).toEqual( [ 'Start my own' ] );
+		expect( w.find( '.rh-here-way.own' ).text() ).toContain( 'You’re in Sky’s dig, and they pick. Ask to dig together, and any of you picks' );
+		expect( w.findAll( '.rh-search-act.dig' ).map( ( b ) => b.text() ) ).toEqual( [ 'Ask', 'Start my own' ] );
 	} );
 
 	it( 'is a number in the bar, and pressed, what they are on: played by asking first, or its graph', async () => {

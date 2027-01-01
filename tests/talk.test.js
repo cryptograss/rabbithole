@@ -1,6 +1,6 @@
 /** What the diggers say to each other, read as it comes down the line (src/talk.js), and the words round it. */
 import { describe, it, expect } from 'vitest';
-import { folk, hearSays, heardOf, meetSays } from '../src/talk.js';
+import { enterDoes, folk, hearSays, heardOf, meetSays } from '../src/talk.js';
 
 const s = ( id, name = 'Cy', text = id ) => ( { id, name, text, dig: 'adig0001' } );
 const ids = ( { said, news } ) => [ said.map( ( x ) => x.id ).join( '' ), news.map( ( x ) => x.id ).join( '' ) ];
@@ -14,6 +14,12 @@ describe( 'what is said', () => {
 		for ( const bad of [ null, 7, {}, { said: { id: 'x' } }, { said: s( 'x', '' ) }, { before: 'x' }, { look: true } ] ) {
 			expect( ids( heardOf( a.said, bad ) ), JSON.stringify( bad ) ).toEqual( [ 'a', '' ] );
 		}
+	} );
+
+	it( 'from the thread says so, with its place there; and one that asks to dig together says that', () => {
+		const url = 'https://magenta.pickipedia.xyz/moods/connectome.sly-possum/#m-a';
+		expect( heardOf( [], { said: { ...s( 'a' ), thread: true, url } } ).said[ 0 ] ).toEqual( { ...s( 'a' ), url, unkept: false, thread: true } );
+		expect( heardOf( [], { said: { ...s( 'a' ), asks: true, thread: 'yes', url: 'https://evil.example/' } } ).said[ 0 ] ).toEqual( { ...s( 'a' ), url: null, unkept: false, asks: true } );
 	} );
 
 	it( 'before a listener came is there to read and no news; missed while the line was down, it is news, in its place', () => {
@@ -45,5 +51,13 @@ describe( 'the words round it', () => {
 		expect( meetSays( [ { id: 'x', who: [ p( 'auntrhonda' ) ] } ] ) ).toBe( 'auntrhonda is on this song too' );
 		expect( meetSays( [ { id: 'x', who: [] } ] ) ).toBe( 'Somebody is on this song too' );
 		expect( meetSays( [ { id: 'x', who: [ p( 'auntrhonda' ) ] }, { id: 'y', who: [] } ] ) ).toBe( 'auntrhonda and 1 more are on this song too' );
+	} );
+} );
+
+describe( 'Enter in the box', () => {
+	it( 'sends; with Shift or Alt, or on a touch screen, it is the box’s own new line, and with Ctrl or Cmd one put in', () => {
+		const does = ( more, touch = false ) => enterDoes( { key: 'Enter', ...more }, touch );
+		expect( [ does(), does( { shiftKey: true } ), does( { altKey: true } ), does( {}, true ), does( { ctrlKey: true } ), does( { metaKey: true }, true ), does( { isComposing: true } ), does( { keyCode: 229 } ), enterDoes( { key: 'a' } ) ] )
+			.toEqual( [ 'send', null, null, null, 'line', 'line', null, null, null ] );
 	} );
 } );

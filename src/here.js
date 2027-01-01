@@ -173,6 +173,9 @@ export function alongSays( { along, is, paused, parted } ) {
 					paused ? ( n ? n + ' has' : 'They have' ) + ' it paused: it goes on here when they press play' :
 						'Digging along' + ( n ? ' with ' + n : '' );
 	}
+	if ( parted && parted.how === 'over' ) {
+		return 'That dig is over. Here’s who is digging now';
+	}
 	if ( parted ) {
 		return ( parted.how === 'gone' ? ( parted.name || 'They' ) + ' stopped listening: ' : '' ) + ( parted.how === 'gone' ? 'you’re' : 'You’re' ) + ' on your own way again';
 	}

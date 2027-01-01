@@ -148,7 +148,9 @@ export const useHereStore = defineStore( 'here', () => {
 	const ears = [];
 	const hearing = ( ear ) => ears.push( ear );
 	/** Something to say to whoever hears this listener (server/together.py, hear_said): the relay's answer to it. */
-	const speak = ( text ) => fetch( relayBase() + '/here/say', { method: 'POST', body: JSON.stringify( { by, text } ) } );
+	const speak = ( text, more = {} ) => fetch( relayBase() + '/here/say', { method: 'POST', body: JSON.stringify( { by, text, ...more } ) } );
+	/** Yes to whoever asked to dig together: this listener's room, to them alone (server/together.py, hear_yes). */
+	const letIn = ( ask, room ) => fetch( relayBase() + '/here/yes', { method: 'POST', body: JSON.stringify( { by, ask, room } ) } );
 
 	/** The page is going, and may be only being loaded again: what wasHere() is to find. */
 	function going() {
@@ -246,5 +248,5 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 	} );
 
-	return { said, listed, listening, along, counted, shows, mine, start, look, count, showName, hearing, speak };
+	return { said, listed, listening, along, counted, shows, mine, start, look, count, showName, hearing, speak, letIn };
 } );

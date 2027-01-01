@@ -45,13 +45,20 @@ same song, hears it down the line they hold (class Here, speak). Two on one song
 answer is often later than that: so whoever has spoken with somebody is heard by them for ten minutes more, wherever the
 music has taken either. It is always under the name the wiki has, whether or not they show it in the list. Then it is said
 to magenta, which keeps it in a thread of #connectome (class Keeper): after, and apart, so that a slow magenta holds up
-nobody's hello.
+nobody's hello. And what is written in that thread, on magenta, is said to the dig (Justin, #connectome, 1 Jan 2027,
+18:17Z: "messages in the thread need to go to the UI on rabbithole"): magenta posts it to /together/here/thread, by the
+same key (Here.from_thread).
+
+One who is along with somebody may ask to dig together (18:09Z the same day): it is said as anything is, and whoever
+picks there answers with their room, /together/here/yes, which goes to the one who asked and nobody else: a room's name is
+the way into it, and what is said in a dig is public.
 
 Python's standard library only. python3 together.py [port] [host] [the wiki's host:port on this box]
 In the environment: MAGENTA, where what is said is kept, and $CREDENTIALS_DIRECTORY/magenta-key, the key to it. Without
 either, it is heard and not kept.
 """
 import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -95,9 +102,12 @@ MOST_BEHIND = 100              # and songs it came by
 NEXT = 3                       # those named in the list of digs, which everybody is sent
 
 SAY = re.compile(r'^/together/here/say/?$')
+THREAD = re.compile(r'^/together/here/thread/?$')                 # magenta's alone
+YES = re.compile(r'^/together/here/yes/?$')
 MOST_TEXT = 1000               # one message, as magenta keeps them (conversations/services/digs.py, MOST and PER_MINUTE)
 PER_MINUTE = 20                # from one person
 TALKS = 600                    # who has been spoken with hears the answer this long, whatever song each is on by then
+ASKED = 600                    # asked to dig together, they may be let in this long
 RECENT = 20                    # said in a dig lately: whoever comes into it is told that much of it
 LATELY = 3600
 MOST_MET = 20000
@@ -182,11 +192,13 @@ def words(value, most):
 
 
 def spoken(value):
-    """What somebody said, as it is passed on: one line, with nothing in it that can't be seen but what joins an emoji
-    together. None where it is nothing, or too long."""
+    """What somebody said, as it is passed on: their lines (Shift and Enter, Justin, 1 Jan 2027, 18:17Z), no more than one
+    empty one between two, with nothing in them that can't be seen but what joins an emoji together. None where it is
+    nothing, or too long."""
     if not isinstance(value, str) or len(value) > 4 * MOST_TEXT:
         return None
-    text = ' '.join(''.join(c if c.isprintable() or c == '\u200d' else ' ' for c in value).split())
+    lines = [' '.join(''.join(c if c.isprintable() or c == '\u200d' else ' ' for c in line).split()) for line in value.splitlines()]
+    text = re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
     return text if 0 < len(text) <= MOST_TEXT else None
 
 
@@ -273,6 +285,7 @@ class Here:
         self.was = {}              # a room's dig -> the dig its first listener had alone: the same talk goes on
         self.spoke = {}            # a name -> when they last spoke, each time in the last minute
         self.barred = {}           # a name -> until when they are not heard
+        self.asks = {}             # what was said in asking to dig together, by its id -> {'who' asked, 'to': who heard it, 'when'}
         self.began = time.time() if now is None else now
 
     def opens(self, who):
@@ -363,10 +376,10 @@ class Here:
             ear.append({'before': said})
             ear.event.set()
 
-    def speak(self, who, name, text, now=None):
+    def speak(self, who, name, text, now=None, asks=False):
         """Somebody says something, by the name the wiki has: down the line of everybody who hears them (reach). What it
         was, with who it went to, for keeping it and for taking it back; or a word for why not: 'gone', they are on no
-        song here; 'fast'; 'barred'."""
+        song here; 'fast'; 'barred'. asks: it is to dig together, of whoever they are along with (yes)."""
         now = time.time() if now is None else now
         with self.lock:
             self.forget(now)
@@ -374,6 +387,8 @@ class Here:
                 return 'gone'
             if self.barred.get(name, 0) > now:
                 return 'barred'
+            if asks and self.leads(self.on[who]):
+                return 'alone'
             self.spoke = {k: ts for k, ts in ((k, [t for t in ts if now - t < 60]) for k, ts in self.spoke.items()) if ts}
             if len(self.spoke.get(name, [])) >= PER_MINUTE:
                 return 'fast'
@@ -382,7 +397,7 @@ class Here:
             self.talk = {d: said for d, said in self.talk.items() if now - said[-1][0] < LATELY}
             at = self.whose(self.on.items())
             mine, reach = at[who], self.reach(who, at, now)
-            said = {'id': str(uuid.uuid4()), 'dig': mine, 'name': name, 'text': text}
+            said = {'id': str(uuid.uuid4()), 'dig': mine, 'name': name, 'text': text, **({'asks': True} if asks else {})}
             whos = [w for w, d in at.items() if d in reach]
             for w in whos:
                 if at[w] != mine and reach[at[w]]:
@@ -390,11 +405,40 @@ class Here:
             for d in reach:
                 self.talk[d] = (self.talk.get(d, []) + [(now, said)])[-RECENT:]
             self.on[who]['as'] = name
+            if asks:
+                self.asks = {i: a for i, a in self.asks.items() if now - a['when'] < ASKED}
+                self.asks[said['id']] = {'who': who, 'to': {w for w, d in at.items() if d == mine and w != who}, 'when': now}
             self.ring([who], {'said': said})
             heard = self.ring([w for w in whos if w != who], {'said': said}) + uncounted(self.on[who]['room'], self.on.values())
             before = [d for d in [self.was.get(mine)] if d]
             return {**said, 'song': self.on[who]['song'], 'crossing': [d for d in reach if d != mine] + before, 'heard': heard, 'by': who,
                     'to': whos, 'rooms': {self.on[w]['room'] for w in whos} - {None}}
+
+    def yes(self, who, ask, room, now=None):
+        """Whoever picks in a dig lets in one who asked to dig together: the room's name goes to them alone. False where
+        nobody asked that of this one, or too long ago, or who asked has gone."""
+        now = time.time() if now is None else now
+        with self.lock:
+            a = self.asks.get(ask)
+            if a is None or now - a['when'] > ASKED or who not in a['to'] or who not in self.on or not self.leads(self.on[who]):
+                return False
+            return self.ring([a['who']], {'come': room, 'ask': ask}) > 0
+
+    def from_thread(self, said, digs, now=None):
+        """Something written in a dig's thread on magenta: to everybody in the digs that talk there, and to whoever comes
+        in later. A dig that has been shared since goes by its room's name (was). How many heard it; those in a room who
+        have no line are for the asker to tell (in_rooms)."""
+        now = time.time() if now is None else now
+        with self.lock:
+            self.forget(now)
+            at = self.whose(self.on.items())
+            digs = set(digs) | {d for d, before in self.was.items() if before in digs}
+            whos = [w for w, d in at.items() if d in digs]
+            for d in {at[w] for w in whos}:
+                if any(s['id'] == said['id'] for _, s in self.talk.get(d, [])):
+                    return 0, set()                                  # sent again: it was heard
+                self.talk[d] = (self.talk.get(d, []) + [(now, said)])[-RECENT:]
+            return self.ring(whos, {'said': said}), {self.on[w]['room'] for w in whos} - {None}
 
     def reach(self, who, at, now):
         """The digs that hear what a listener says: their own, any on the same song, and any that has spoken with theirs in
@@ -853,13 +897,54 @@ class Handler(BaseHTTPRequestHandler):
         name = self.signed_in()
         if name is None:
             return self.plain(401, 'sign in to PickiPedia to say something')
-        said = LISTENERS.speak(who, name, text)
+        said = LISTENERS.speak(who, name, text, asks=body.get('asks') is True)
         if isinstance(said, str):
             return self.plain(*{'gone': (409, 'put a song on first'), 'fast': (429, 'slow down a little'),
-                                'barred': (403, 'you can’t talk here just now')}[said])
+                                'barred': (403, 'you can’t talk here just now'), 'alone': (409, 'dig along with them first')}[said])
         in_rooms(said, {'said': {k: said[k] for k in ('id', 'dig', 'name', 'text')}})
         kept = KEEPER.keep(said)
         self.say({'said': {k: said[k] for k in ('id', 'dig', 'name', 'text')}, 'heard': said['heard'], 'keeping': kept})
+
+    def asked(self, most=MOST_SAYING):
+        """The JSON object posted, or None, and it has been answered."""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n <= 0 or n > most:
+            return self.plain(413, 'too big')
+        try:
+            body = json.loads(self.rfile.read(n))
+        except ValueError:
+            body = None
+        return body if isinstance(body, dict) else self.plain(400, 'not a JSON object')
+
+    def hear_yes(self):
+        """Yes, dig with me: the room's name, to whoever asked (Here.yes)."""
+        body = self.asked()
+        if body is None:
+            return
+        who, ask, room = (body.get(k) for k in ('by', 'ask', 'room'))
+        if not all(isinstance(w, str) for w in (who, ask, room)) or not WHO.match(who) or not WHO.match(room):
+            return self.plain(400, 'a yes has a by, an ask and a room')
+        if not LISTENERS.yes(who, ask, room):
+            return self.plain(404, 'whoever asked has gone')
+        self.plain(204)
+
+    def hear_thread(self):
+        """Written in a dig's thread on magenta, and said by magenta, which the key they share says it is."""
+        if not KEEPER.key:
+            return self.plain(503, 'no key to magenta')
+        if not hmac.compare_digest((self.headers.get('Authorization') or '').encode(), ('Bearer ' + KEEPER.key).encode()):
+            return self.plain(401, 'for magenta alone')
+        body = self.asked()
+        if body is None:
+            return
+        digs, url = body.get('digs'), words(body.get('url'), 500)
+        said = {'id': words(body.get('id'), 40), 'name': words(body.get('name'), 255), 'text': spoken(body.get('text'))}
+        if None in said.values() or not isinstance(digs, list) or not 0 < len(digs) <= 100 or not all(isinstance(d, str) and WHO.match(d) for d in digs):
+            return self.plain(400, 'a thread says an id, a name, a text and digs')
+        said.update(dig=digs[0], thread=True, url=url if url and url.startswith('https://') else None)
+        heard, rooms = LISTENERS.from_thread(said, digs)
+        in_rooms({'rooms': rooms}, {'said': said})
+        self.say({'heard': heard})
 
     def signed_in(self):
         """The name the asker is signed in to the wiki by, or None. Only for a page of the wiki's own: another site's
@@ -877,8 +962,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if HERE.match(self.path):
             return self.hear_here()
-        if SAY.match(self.path):
-            return self.hear_said()
+        for path, does in ((SAY, self.hear_said), (YES, self.hear_yes), (THREAD, self.hear_thread)):
+            if path.match(self.path):
+                return does()
         m = ROOM.match(self.path)
         if not m or m.group(2):
             return self.plain(404, 'no such room')
