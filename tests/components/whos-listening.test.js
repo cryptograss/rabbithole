@@ -25,7 +25,8 @@ const account = reactive( { name: null, refresh: vi.fn() } );
 const signin = reactive( { asking: null, open: vi.fn( ( why ) => {
 	signin.asking = { why };
 } ) } );
-vi.mock( '../../src/stores/together.js', () => ( { relayBase: () => '/together', useTogetherStore: () => together } ) );
+let loaded = 'navigate';
+vi.mock( '../../src/stores/together.js', () => ( { relayBase: () => '/together', again: () => loaded === 'reload', useTogetherStore: () => together } ) );
 vi.mock( '../../src/stores/account.js', () => ( { useAccountStore: () => account } ) );
 vi.mock( '../../src/stores/signin.js', () => ( { useSignInStore: () => signin } ) );
 vi.mock( '../../src/stores/pane.js', () => ( { usePaneStore: () => pane } ) );
@@ -156,10 +157,10 @@ describe( 'who is listening', () => {
 	it( 'says this listener\'s song while it plays aloud, and no name but a random one', async () => {
 		useHereStore().start();
 		await settled();
-		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true, held: true } );
+		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, coming: true, playing: true, held: true } );
 		await settled();
 		expect( sent ).toEqual( [ null ] );                                       // the browser is keeping it quiet: not on yet
-		player.held = false;
+		Object.assign( player, { held: false, coming: false } );
 		await settled();
 		const { by, stands, ...rest } = sent[ 1 ];
 		expect( by ).toMatch( /^[a-z0-9]{16}$/ );
@@ -173,6 +174,91 @@ describe( 'who is listening', () => {
 		// paused: said so, and a dig still
 		expect( sent[ 3 ] ).toMatchObject( { by, cid: 'QmA', paused: true, stands: { seq: 3, now: { cid: 'QmA', playing: false } } } );
 		expect( useHereStore().mine ).toBeNull();
+	} );
+
+	// Justin, #connectome, 1 Jan 2027, 18:03Z: "I tried to refresh and I was no longer digging together". Whoever is dug
+	// along with is followed by a name of their page's, and a page loaded again had another.
+	describe( 'loaded again', () => {
+		const reload = async ( how ) => {
+			window.dispatchEvent( new Event( 'pagehide' ) );
+			useHereStore().$dispose();
+			Object.assign( player, { playing: false, coming: false, held: false } );
+			setActivePinia( createPinia() );
+			loaded = how;
+			sent = [];
+			useHereStore().start();
+			await settled();
+		};
+		let gone;
+		beforeEach( async () => {
+			window.sessionStorage.clear();
+			loaded = 'navigate';
+			together.resume = vi.fn( () => new Promise( ( done ) => {
+				gone = done;
+			} ) );
+			answer = { listening: 2, digs: [], now: [], along: 1 };
+			useHereStore().start();
+			Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
+			await settled();
+		} );
+
+		it( 'is who it was, and goes on from where it stood, with somebody along; and says nothing till it does', async () => {
+			const { by, stands } = sent.filter( Boolean ).pop();
+			await reload( 'reload' );
+			expect( sent ).toEqual( [ null ] );
+			expect( together.resume.mock.calls ).toEqual( [ [ expect.objectContaining( { now: expect.objectContaining( { cid: 'QmA', t: 5, playing: true } ), queue: [ {}, {}, {}, {} ].map( () => expect.anything() ) } ) ] ] );
+			Object.assign( player, { coming: true, playing: true } );               // on its way: where it stood, and not that there's nothing
+			await settled();
+			expect( sent[ 1 ] ).toMatchObject( { by, cid: 'QmA', stands: { now: { playing: true } } } );
+			expect( sent[ 1 ].stands.seq ).toBeGreaterThan( stands.seq );
+			gone();
+			await settled();
+			player.held = true;                                                     // kept quiet by the browser until a press: paused, to whoever is along
+			await settled();
+			const said = sent.pop();
+			expect( said ).toMatchObject( { by, cid: 'QmA', paused: true, stands: { now: { playing: false } } } );
+			expect( said.stands.seq ).toBeGreaterThan( sent[ 1 ].stands.seq );
+		} );
+
+		it( 'is who it was with nobody along too, and the music stays where the page has it', async () => {
+			const { by } = sent.filter( Boolean ).pop();
+			answer.along = 0;
+			useHereStore().look();
+			await settled();
+			await reload( 'reload' );
+			expect( together.resume ).not.toHaveBeenCalled();
+			player.playing = true;
+			await settled();
+			expect( sent.pop().by ).toBe( by );
+		} );
+
+		it( 'goes on by itself no more once whoever was along has been told it is gone', async () => {
+			window.dispatchEvent( new Event( 'pagehide' ) );
+			const kept = JSON.parse( window.sessionStorage.getItem( 'rabbithole-here-going' ) );
+			useHereStore().$dispose();
+			setActivePinia( createPinia() );
+			loaded = 'reload';
+			window.sessionStorage.setItem( 'rabbithole-here-going', JSON.stringify( { ...kept, when: Date.now() - 21000 } ) );
+			useHereStore().start();
+			await settled();
+			expect( together.resume ).not.toHaveBeenCalled();
+		} );
+
+		it( 'leaves it to the room, in a shared rabbithole', async () => {
+			together.room = 'abcdefghij';
+			await reload( 'reload' );
+			expect( together.resume ).not.toHaveBeenCalled();
+		} );
+
+		it( 'is somebody new where the page is come to anew, and in a tab made from this one', async () => {
+			const { by } = sent.filter( Boolean ).pop();
+			await reload( 'navigate' );
+			player.playing = true;
+			await settled();
+			expect( sent.pop().by ).not.toBe( by );
+			expect( together.resume ).not.toHaveBeenCalled();
+			expect( JSON.stringify( { ...window.sessionStorage } ) ).not.toContain( by );
+		} );
 	} );
 
 	it( 'says nothing of a song that only stands ready, none of it heard', async () => {
@@ -242,7 +328,7 @@ describe( 'who is listening', () => {
 		await w.find( '.rh-here-count.name input' ).setValue( false );
 		await settled();
 		vi.unstubAllGlobals();
-		expect( JSON.parse( beacon.mock.calls[ 0 ][ 1 ] ) ).toEqual( { by, cid: null } );
+		expect( JSON.parse( beacon.mock.calls[ 0 ][ 1 ] ) ).toEqual( { by, cid: null, left: true } );
 		expect( sent.slice( from ).length ).toBeGreaterThan( 0 );
 		expect( sent.slice( from ).some( ( x ) => x.by === by || x.named ) ).toBe( false );
 		await w.find( '.rh-here-count.name input' ).setValue( true );

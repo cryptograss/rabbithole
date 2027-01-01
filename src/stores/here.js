@@ -22,13 +22,14 @@ import { computed, ref, watch } from 'vue';
 import { usePlayerStore } from './player.js';
 import { useAccountStore } from './account.js';
 import { useSignInStore } from './signin.js';
-import { relayBase, useTogetherStore } from './together.js';
+import { again, relayBase, useTogetherStore } from './together.js';
 import { nameOf, standsAt } from '../together.js';
 import { hereSaid } from '../here.js';
 import { hereLine } from '../here-line.js';
 
 const ALONE = 'rabbithole-not-counted';
 const NAMED = 'rabbithole-shows-name';
+const GOING = 'rabbithole-here-going';
 
 function kept( what ) {
 	try {
@@ -49,13 +50,37 @@ function keep( what, value ) {
 	}
 }
 
+/** Whoever was along is told this listener has gone after this long (server/together.py, BACK). */
+const BACK = 20000;
+
+/**
+ * Who this tab was to the relay, where its page is loaded again: { by, seq, word }, word where its rabbithole stood with
+ * somebody along with it, if they may be still. By another name, whoever was along was following nobody, and was put out.
+ *
+ * Kept only from when the page goes until it is back, and taken, so that a tab made from this one (Duplicate), which has
+ * all this one had kept, is somebody else.
+ */
+function wasHere() {
+	try {
+		const was = JSON.parse( window.sessionStorage.getItem( GOING ) || 'null' );
+		window.sessionStorage.removeItem( GOING );
+		if ( ! again() || ! was || ! /^[a-z0-9]{16}$/.test( was.by ) || ! Number.isSafeInteger( was.seq ) ) {
+			return null;
+		}
+		return { by: was.by, seq: was.seq, word: was.word && was.word.now && Date.now() - was.when < BACK ? was.word : null };
+	} catch ( e ) {
+		return null;
+	}
+}
+
 export const useHereStore = defineStore( 'here', () => {
 	const player = usePlayerStore();
 	const account = useAccountStore();
 	const signin = useSignInStore();
 	const together = useTogetherStore();
-	let by = nameOf( 16 );
-	let seq = 0;
+	const was = wasHere();
+	let by = was ? was.by : nameOf( 16 );
+	let seq = was ? was.seq : 0;
 	const said = ref( null );
 	/** Is the list of digs open, under the headphones (WhosListening.vue)? */
 	const listed = ref( false );
@@ -73,20 +98,21 @@ export const useHereStore = defineStore( 'here', () => {
 	} );
 	/** Has a song been heard here since the page was opened? One that only stands ready, as on arriving, is no dig. */
 	const began = ref( false );
-	watch( () => player.playing && ! player.held, ( now ) => {
+	watch( () => player.playing && ! player.coming && ! player.held, ( now ) => {
 		began.value = began.value || !! now;
 	}, { immediate: true, flush: 'sync' } );
-	/** The song they have paused, or have come to the end of: still a dig, and listed so. */
+	/** The song they have paused, or have come to the end of, or that the browser keeps quiet until a press: still a dig,
+	 *  and listed so. */
 	const rested = computed( () => {
-		const song = player.song;
-		return counted.value && began.value && ! player.playing && ! player.coming && song && song._trackCid ? { cid: song._trackCid, song: song.title || null } : null;
+		const song = player.song, still = player.held || ( ! player.playing && ! player.coming );
+		return counted.value && began.value && still && song && song._trackCid ? { cid: song._trackCid, song: song.title || null } : null;
 	} );
 	/** How many are listening; null where the relay has not said. */
 	const listening = computed( () => ( said.value ? said.value.listening : null ) );
 	/** How many are digging along with this listener. */
 	const along = computed( () => ( mine.value && said.value ? said.value.along : 0 ) );
 
-	let word = null;                                                    // the last said of where this rabbithole stands
+	let word = ( was && was.word ) || null;                              // the last said of where this rabbithole stands
 	/**
 	 * Where this rabbithole stands, for whoever digs along; not while it is itself following somebody's.
 	 *
@@ -99,11 +125,11 @@ export const useHereStore = defineStore( 'here', () => {
 			word = null;
 			return {};
 		}
-		if ( player.coming ) {
+		if ( player.coming && ! ( player.held && began.value ) ) {
 			return word ? { stands: { ...word, now: { ...word.now, t: Math.round( standsAt( word ) * 10 ) / 10 } } } : {};
 		}
 		const { now, queue, walk } = together.standing();
-		word = now ? { seq: ++seq, now, queue, ...( walk ? { walk } : {} ) } : null;
+		word = now ? { seq: ++seq, now: { ...now, playing: now.playing && ! player.held }, queue, ...( walk ? { walk } : {} ) } : null;
 		return word ? { stands: word } : {};
 	}
 
@@ -124,9 +150,25 @@ export const useHereStore = defineStore( 'here', () => {
 	/** Something to say to whoever hears this listener (server/together.py, hear_said): the relay's answer to it. */
 	const speak = ( text ) => fetch( relayBase() + '/here/say', { method: 'POST', body: JSON.stringify( { by, text } ) } );
 
+	/** The page is going, and may be only being loaded again: what wasHere() is to find. */
+	function going() {
+		const { stands: at } = said.value && said.value.along ? stands() : {};
+		try {
+			window.sessionStorage.setItem( GOING, JSON.stringify( { by, seq, when: Date.now(), ...( at ? { word: at } : {} ) } ) );
+		} catch ( e ) {
+			// then this browser is somebody new when it is back
+		}
+	}
+	/** Back to a page the browser had kept whole: it is who it was. */
+	const back = () => wasHere();
+
 	let line = null;
 	/** Begin: App.vue's, once. */
 	function start() {
+		if ( ! line ) {
+			window.addEventListener( 'pagehide', going );
+			window.addEventListener( 'pageshow', back );
+		}
 		line = line || hereLine( relayBase() + '/here', {
 			by,
 			saying,
@@ -146,6 +188,15 @@ export const useHereStore = defineStore( 'here', () => {
 			line.tell();
 		}
 	}
+	// Loaded again with somebody along: on from where it stood, and not a word till it is (they'd be told it had stopped).
+	// In a shared rabbithole, it is the room that says where (stores/together.js).
+	if ( word && ! together.room ) {
+		const { walk, ...from } = word;                                                // (the way it came, this browser has)
+		together.resume( from ).then( () => {
+			began.value = true;
+		} );
+	}
+
 	// Whatever is said of this listener, said again when it changes: the song, their boxes, and while it plays whatever
 	// one digging along would have to do the same: a seek, a song that took a while to sound, what comes next.
 	watch( () => ( mine.value || rested.value ? [ ( mine.value || rested.value ).cid, !! mine.value, shows.value, together.along && together.along.key, together.room,

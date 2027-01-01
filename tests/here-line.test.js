@@ -197,5 +197,6 @@ describe( 'the line about who is listening', () => {
 		expect( sent ).toEqual( [ song( 'QmA' ), song( 'QmA' ) ] );
 		line.close();
 		expect( [ beacons.length, clock.at, Object.keys( win.on ) ] ).toEqual( [ 2, null, [] ] );
+		expect( beacons[ 1 ] ).toEqual( { by: 'listener1', cid: null, left: true } );   // for good: not a page that may be back
 	} );
 } );

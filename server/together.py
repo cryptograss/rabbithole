@@ -80,6 +80,7 @@ LINE = re.compile(r'^/together/here/([a-z0-9]{6,40})/events/?$')   # a listener'
 STAYS = 75                     # a listener is here this long after saying so: three of the player's beats, and some
 RESTS = 150                    # and one paused, this long: they say so every minute, out of sight (here-line.js)
 FALLEN = 5                     # and one whose line has fallen, this long: a browser opens another in one (streaming)
+BACK = 20                      # whoever is along with one who has gone is told after this long: they may be loading their page again
 MOST_HERE = 5000
 MOST_FROM_ONE = 60             # listeners at one address: a house, or a room full of people on one wifi; and rabbitholes
                                # to be dug along with, played or paused, and streams held open
@@ -301,10 +302,10 @@ class Here:
         with self.lock:
             self.forget(time.time() if now is None else now)
 
-    def hear(self, who, cid, song, address, now=None, name=None, stands=None, along=None, room=None, paused=False):
+    def hear(self, who, cid, song, address, now=None, name=None, stands=None, along=None, room=None, paused=False, left=False):
         """A listener says what is on, playing or paused; cid None: nothing, they have gone (or, a player from before 30
         Dec 2026, paused, where they say how they stand). name: as the wiki has it. stands: theirs to be listened along with. along: the key of whoever they listen along
-        with themselves. room: the one they are in, if any. False where there is no room for them."""
+        with themselves. room: the one they are in, if any. left: gone for good, and no page being loaded again. False where there is no room for them."""
         now = time.time() if now is None else now
         with self.lock:
             self.forget(now)
@@ -312,7 +313,9 @@ class Here:
             was = self.on.get(who)
             if cid is None:
                 self.on.pop(who, None)
-                if key_of(who) in self.along:
+                if key_of(who) in self.along and stands is None and not left:
+                    self.leaves(key_of(who), now)
+                elif key_of(who) in self.along:
                     self.stand(key_of(who), stands, now, RESTS, address)
                 return True
             if was is None and (len(self.on) >= MOST_HERE
@@ -439,6 +442,16 @@ class Here:
             ear.append('stands')
             ear.event.set()
 
+    def leaves(self, key, when):
+        """Their page has gone, and it may only be being loaded again: whoever is along is left be for a while, and told
+        nothing if they are back in it (Justin, #connectome, 1 Jan 2027, 18:03Z: "I tried to refresh and I was no longer
+        digging together"). With nobody along, it is there no longer."""
+        a = self.along[key]
+        if all(ear.looks for ear in a['ears']):
+            self.gone(key)
+        else:
+            a['until'] = min(a['until'], when + BACK)
+
     def gone(self, key):
         for ear in self.along.pop(key)['ears']:
             ear.append('gone')
@@ -446,10 +459,10 @@ class Here:
 
     def forget(self, now):
         for who in [w for w, fell in self.fell.items() if now - fell > FALLEN]:
-            del self.fell[who]
+            fell = self.fell.pop(who)
             self.on.pop(who, None)
             if key_of(who) in self.along:
-                self.gone(key_of(who))
+                self.leaves(key_of(who), fell)
         for who in [w for w, x in self.on.items() if now - x['seen'] > (STAYS if x['plays'] else RESTS)]:
             del self.on[who]
             self.fell.pop(who, None)
@@ -819,7 +832,7 @@ class Handler(BaseHTTPRequestHandler):
         room = said.get('in') if isinstance(said.get('in'), str) and WHO.match(said['in']) else None
         if not LISTENERS.hear(who, cid, words(said.get('song'), 300), self.address(), along=key, room=room,
                               name=self.signed_in() if cid is not None and said.get('named') is True else None,
-                              stands=stands_of(said.get('stands')), paused=said.get('paused') is True):
+                              stands=stands_of(said.get('stands')), paused=said.get('paused') is True, left=said.get('left') is True):
             return self.plain(503, 'too many listeners')
         self.say_here(who)
 
@@ -952,6 +965,9 @@ class Handler(BaseHTTPRequestHandler):
         if held:
             time.sleep(FALLEN + 0.1)
             here.sweep()
+            if key_of(who) in here.along:                            # somebody is along with them: told when it is time
+                time.sleep(max(0, BACK - FALLEN))
+                here.sweep()
 
     def hung_up(self):
         """Has the other end gone? It has said all it will (a stream is asked for once), so there is something to read
