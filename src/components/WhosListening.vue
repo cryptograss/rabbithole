@@ -12,8 +12,9 @@
  * 2026, 02:39Z: "if I click the headphones can I see all the current "digs"?
  * I think that's the model: a playlist is a rabbithole, and a dig is the
  * activity of one or more people / devices playing that rabbithole"): others'
- * first, each with the song it is on, how it came there and what comes after
- * it, who is in it, a play button and its bacon graph. Play is the play button
+ * first, each with its rabbithole's name, the song it is on, how it came
+ * there and what comes after it, who is in it, a play button and its bacon
+ * graph. Play is the play button
  * there is everywhere (queue.js askOrPlay): over a song of yours, it asks.
  *
  * Paused ones are listed too, after the rest and saying so, and each opens
@@ -180,6 +181,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 			<div v-for="r in list.rows" :key="r.id" class="rh-search-row">
 				<span class="rh-search-kind">{{ r.who }}<i v-if="r.paused" class="rh-here-paused">paused</i></span>
 				<span class="rh-search-what">
+					<span v-if="r.name" class="rh-here-name">🐇 {{ r.name }}</span>
 					<span class="rh-search-title">{{ r.title }}</span>
 					<span v-if="r.line" class="rh-search-line">{{ r.line }}</span>
 					<span v-if="r.came || r.next.length" class="rh-search-line rh-here-way-of">{{ [ r.came, r.next.length ? 'then ' + r.next.join( ', ' ) : '' ].filter( Boolean ).join( '; ' ) }}</span>
@@ -236,6 +238,7 @@ onBeforeUnmount( () => document.removeEventListener( 'pointerdown', onOutside, t
 .rh-here-one a { color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rh-here-folk i { color: #6b4f3a; font-size: 12px; }
 .rh-here-way-of { font-style: italic; }
+.rh-here-name { display: block; color: #3f6b4c; font-size: 12px; font-weight: 600; }
 .rh-here-paused { display: block; font-style: normal; font-weight: 600; }
 .rh-search-act.along, .rh-search-act.dig { border-color: #4a7c59; color: #3f6b4c; }
 .rh-here-ways { border-top: 1px solid #efe6da; }
@@ -251,7 +254,7 @@ button.rh-here-count { border: 0; background: none; font: inherit; font-size: 12
 button.rh-here-count:disabled { opacity: .5; cursor: default; }
 .rh-here-count:has( input:disabled ) { opacity: .5; cursor: default; }
 .rh-night .rh-here-head { border-bottom-color: #2e2721; }
-.rh-night .rh-here-with { color: #9cc7a8; }
+.rh-night .rh-here-with, .rh-night .rh-here-name { color: #9cc7a8; }
 .rh-night .rh-here-along { background: #1f2a22; color: #b5d6be; }
 .rh-night .rh-here-folk i { color: #b9a58f; }
 .rh-night .rh-search-act.along, .rh-night .rh-search-act.dig { border-color: #5f9670; color: #9cc7a8; }

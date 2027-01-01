@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { reactive, nextTick } from 'vue';
 
-import { advanced, connected, cutFrom, drawerDoes, followedVia, heard, opened, pushed, revive, stored, trimmed, useWalkStore } from '../../src/stores/walk.js';
+import { advanced, connected, cutFrom, drawerDoes, followedVia, heard, opened, pushed, revive, stored, trimmed, useWalkStore, without } from '../../src/stores/walk.js';
 import { usePlayerStore } from '../../src/stores/player.js';
 import { viaPicker } from '../../src/stores/picker.js';
 
@@ -416,6 +416,41 @@ describe( 'opened', () => {
 	it( 'is written and read back with the tab that wrote it', () => {
 		expect( revive( stored( walk, 'one' ) ).tab ).toBe( 'one' );
 		expect( 'tab' in revive( stored( walk ) ) ).toBe( false );
+	} );
+} );
+
+// Justin, #connectome, 1 Jan 2027, 21:33Z: "how are rabbitholes named?"
+describe( 'what a walk is called', () => {
+	const NAME = 'Barely Crooked Badger';
+	const walk = { current: [ { cid: 'Qa' }, { cid: 'Qb', why: 'next' } ], past: [], name: NAME };
+	it( 'goes with it as it grows, is cut, has a song put in another\'s place, and is loaded again', () => {
+		for ( const same of [ advanced( walk, { cid: 'Qc', why: 'chase' } ), trimmed( walk, 0 ), without( walk, 1, { cid: 'Qb' } ), opened( { ...walk, tab: 'one' }, 'one' ), revive( stored( walk, 'one' ) ) ] ) {
+			expect( same.name ).toBe( NAME );
+		}
+		expect( trimmed( walk, 0 ).past[ 0 ].name ).toBeUndefined();                // the far end of this one is no other
+	} );
+	it( 'stays with it when another begins, which has none yet', () => {
+		for ( const next of [ advanced( walk, { cid: 'Qc' } ), opened( { ...walk, tab: 'one' }, 'two' ) ] ) {
+			expect( [ next.name, next.past[ 0 ].name ] ).toEqual( [ undefined, NAME ] );
+		}
+		expect( revive( stored( { current: [], past: [ { hops: walk.current, name: NAME } ] } ) ).past[ 0 ].name ).toBe( NAME );
+		expect( revive( JSON.stringify( { ...walk, name: '<b>BUY</b>' } ) ).name ).toBeUndefined();
+	} );
+	it( 'is theirs in somebody else\'s, and kept with this listener\'s own; the same one taken up again with no word of it stays as it was', () => {
+		window.localStorage.clear();
+		setActivePinia( createPinia() );
+		const own = useWalkStore();
+		own.takeUp( [ { cid: 'Qa' } ], 0, NAME );
+		own.takeUp( [ { cid: 'Qa' }, { cid: 'Qb', why: 'next' } ], 1 );
+		expect( own.name ).toBe( NAME );
+		own.takeUp( [ { cid: 'Qx' }, { cid: 'Qy', why: 'next' } ], 1, 'Mostly Humming Kettle' );
+		expect( [ own.name, own.past.at( -1 ).name ] ).toEqual( [ 'Mostly Humming Kettle', NAME ] );
+		own.takeUp( [ { cid: 'Qm' } ], 0 );
+		expect( own.name ).toBeNull();
+		own.call( NAME );
+		expect( revive( window.localStorage.getItem( 'rabbithole-walk' ) ).name ).toBe( NAME );
+		own.close();
+		expect( [ own.name, own.past.at( -1 ).name ] ).toEqual( [ null, NAME ] );
 	} );
 } );
 

@@ -130,6 +130,7 @@ describe( 'the list', () => {
 		const row = { by: 'Sky', who: '3 people', all: 3, together: true, paused: true };
 		expect( lookSays( row, null, 'Jake Stargel' ) ).toEqual( { title: 'Sky’s rabbithole', here: 'they are here', line: '3 people digging together · paused · chasing Jake Stargel' } );
 		expect( lookSays( { ...row, by: null, who: '1 person', all: 1, together: false, paused: false } ) ).toEqual( { title: 'Somebody’s rabbithole', here: 'somebody is here', line: '1 person' } );
+		expect( lookSays( row, null, null, false, 'Barely Crooked Badger' ) ).toEqual( { title: 'Barely Crooked Badger', here: 'they are here', line: 'Sky’s rabbithole · 3 people digging together' } );
 		expect( lookSays( null, 'Sky' ) ).toEqual( { title: 'Sky’s rabbithole', here: 'Sky is here', line: '' } );
 	} );
 
@@ -139,9 +140,16 @@ describe( 'the list', () => {
 		}
 		expect( hereSaid( { listening: 2, now: [ null, { cid: 7, n: 1 }, { cid: 'a', n: 0 }, { cid: 'b', song: 4, n: 2, who: [ 7, { name: 5 }, { name: 'Sky', on: 'x' } ] } ], dig: 'x', along: 'two', going: -1,
 			digs: [ null, { cid: 'a', n: 1 }, { id: 'NO/WAY', cid: 'a', n: 1 }, { id: 'aone0000', cid: 'a', n: 1, who: 7, along: 'NO/WAY', by: 4, together: 'yes', next: [ 7, { cid: 5 } ] } ] } ) )
-			.toEqual( { hears: null, listening: 2, going: 1, resting: 0, now: [ { cid: 'b', song: null, n: 2, who: [ { name: 'Sky', on: 1 } ] } ], dig: null, along: 0,
-				digs: [ { id: 'aone0000', cid: 'a', song: null, n: 1, rest: 0, who: [], along: null, by: null, together: false, songs: 0, came: null, next: [] } ] } );
+			.toEqual( { hears: null, listening: 2, going: 1, resting: 0, now: [ { cid: 'b', song: null, n: 2, who: [ { name: 'Sky', on: 1 } ] } ], dig: null, along: 0, call: null,
+				digs: [ { id: 'aone0000', name: null, cid: 'a', song: null, n: 1, rest: 0, who: [], along: null, by: null, together: false, songs: 0, came: null, next: [] } ] } );
 		expect( digsOn( null, files ) ).toEqual( { rows: [], more: 0 } );
+		// what a rabbithole is called is three words, or nothing
+		const called = ( name ) => hereSaid( { listening: 1, now: [], call: name, digs: [ dig( 'aone0000', 'QmAugust', 'August', 1, { name } ) ] } );
+		const named = called( 'Barely Crooked Badger' );
+		expect( [ named.call, digsOn( named, files ).rows[ 0 ].name ] ).toEqual( [ 'Barely Crooked Badger', 'Barely Crooked Badger' ] );
+		for ( const bad of [ 'BUY MY THING', 'Two Words', 'Barely Crooked <b>', 'Barely  Crooked Badger', 7, '' ] ) {
+			expect( [ called( bad ).call, called( bad ).digs[ 0 ].name ], bad ).toEqual( [ null, null ] );
+		}
 		const hears = ( h ) => hereSaid( { listening: 1, now: [], hears: h } ).hears;
 		expect( [ hears( undefined ), hears( { n: 'x' } ) ] ).toEqual( [ null, null ] );
 		expect( hears( { n: 2, who: [ { name: 'Sky' }, 7 ], digs: [ 'aone0000', 'NO/WAY' ], meets: [ { id: 'aone0000', who: [] }, { id: 7 }, null ] } ) )

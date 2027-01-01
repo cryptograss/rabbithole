@@ -60,7 +60,8 @@ function boxPlace( starRight, holderLeft, [ lo, hi ], box = BOX ) {
 	return { left: Math.round( left - holderLeft ) + 'px', right: 'auto', width: Math.round( width ) + 'px' };
 }
 
-const suggested = computed( () => suggestedTitle( walk.hops ) );
+// Its own name, where it has one (stores/walk.js), which is what everybody in it has called it.
+const suggested = computed( () => walk.name || suggestedTitle( walk.hops ) );
 const wikiPage = ( t ) => '/wiki/' + encodeURIComponent( t.replace( / /g, '_' ) ).replace( /%2F/g, '/' ).replace( /%3A/g, ':' );
 
 async function toggle() {

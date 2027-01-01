@@ -1,6 +1,9 @@
 """The relay: a post reaches every ear in its room and no other, the newest is what a newcomer hears first."""
+import hashlib
 import http.server
 import json
+import math
+import re
 import socket
 import threading
 import time
@@ -356,7 +359,7 @@ class TestTogether(unittest.TestCase):
         together.LISTENERS = together.Here(now=0)                        # a relay long up
         told = self.here({'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(rude='BUY', queue=[{'cid': 'QmB', 'song': 'B', 'mark': {'why': 'quest', 'x': 1}}] * 99)})
         key = told['dig']                                               # alone, a dig goes by the key it is dug along with by
-        self.assertEqual(self.here()['digs'], [{'id': key, 'cid': 'QmA', 'song': None, 'n': 1, 'rest': 0, 'together': False, 'along': key, 'by': None,
+        self.assertEqual(self.here()['digs'], [{'id': key, 'name': None, 'cid': 'QmA', 'song': None, 'n': 1, 'rest': 0, 'together': False, 'along': key, 'by': None,
                                                 'songs': None, 'came': None, 'next': [{'cid': 'QmB', 'song': 'B'}] * together.NEXT, 'who': []}])
         self.assertNotIn('leader001', json.dumps(told))
         ear = Stream(self.base, 'along/' + key)
@@ -396,7 +399,7 @@ class TestTogether(unittest.TestCase):
         told = h.tell(now=31, who='along0001')
         dig = together.dig_of('abcdefghij')
         self.assertEqual([told['going'], told['listening'], told['dig']], [2, 5, dig])
-        self.assertEqual(told['digs'][0], {'id': dig, 'cid': 'QmC', 'song': 'C', 'n': 4, 'rest': 0, 'songs': None, 'came': None, 'together': True,              # the last to have picked
+        self.assertEqual(told['digs'][0], {'id': dig, 'name': None, 'cid': 'QmC', 'song': 'C', 'n': 4, 'rest': 0, 'songs': None, 'came': None, 'together': True,              # the last to have picked
                                            'along': together.key_of('roomer002'), 'by': 'Harry', 'next': [{'cid': 'QmB', 'song': 'B'}],
                                            'who': [{'name': 'Harry', 'on': 2}, {'name': 'Sky', 'on': 1}]})
         self.assertEqual([told['digs'][1]['n'], told['digs'][1]['together']], [1, False])
@@ -482,6 +485,54 @@ class TestTogether(unittest.TestCase):
         self.assertNotIn('walk', looks.posts[1])
         for bad in (7, {}, {**walk, 'at': 2}, {**walk, 'at': True}, {**walk, 'hops': []}, {**walk, 'hops': [*hops, 7]}, {**walk, 'hops': hops * together.MOST_BEHIND}):
             self.assertNotIn('walk', together.stands_of(self.stands(walk=bad)), bad)
+
+    # What a rabbithole is called (Justin, #connectome, 1 Jan 2027, 21:38Z: "I'd rather have them be completely unique.  Can
+    # we do a much larger dictionary, and three words in the form <adverb> <adjective> <noun> ?").
+    def test_no_two_seconds_have_one_name_and_the_words_are_as_they_were_when_the_first_was_given(self):
+        words = [together.ADVERBS, together.ADJECTIVES, together.NOUNS]
+        self.assertEqual(together.NAMES, math.prod(len(set(ws)) for ws in words))          # no word twice, so no name by two ways
+        self.assertEqual(math.gcd(together.STEP, together.NAMES), 1)                       # and every second a name to itself
+        self.assertTrue(all(re.fullmatch('[a-z]{2,10}', w) for ws in words for w in ws))
+        self.assertEqual(len({together.name_of(s) for s in range(300000)}), 300000)
+        # A word more, or fewer, or moved, and names given already are given again. One put in another's place is all
+        # right, if it is in none of the lists: then this is to be made again.
+        self.assertEqual(hashlib.sha256(repr((words, together.STEP, together.SINCE)).encode()).hexdigest()[:16], '68ecf4b40ecb8eb3')
+
+    def test_a_name_is_given_once_and_a_relay_begun_again_gives_none_the_last_one_did(self):
+        began = together.SINCE + 100
+        first = together.Names(began)
+        self.assertIsNone(first.one(began + .9))
+        given = [first.one(began + 5.5) for _ in range(7)]                # five seconds have gone by
+        self.assertEqual([n is None for n in given], [False] * 5 + [True] * 2)
+        again = together.Names(began + 5.6)                               # begun again in the same second
+        given += [again.one(began + 9) for _ in range(4)]
+        names = [n for n in given if n]
+        self.assertEqual([len(names), len(set(names))], [9, 9])
+        self.assertTrue(all(together.named(n) == n for n in names))
+        for bad in (names[0].lower(), names[0] + ' ', names[0] + ' Badger', 'Buy My Thing', 'Barely Crooked', 7, None, 'x' * 99):
+            self.assertIsNone(together.named(bad), bad)
+
+    def test_a_rabbithole_with_no_name_is_given_one_which_goes_with_it_to_whoever_hears_of_it(self):
+        h = together.LISTENERS = together.Here(now=time.time() - 60)
+        walk = {'hops': [{'cid': 'QmZ', 'song': 'Z'}, {'cid': 'QmA'}], 'at': 1}
+        one, two = ({'by': by, 'cid': 'QmA', 'unnamed': True, 'stands': self.stands(walk=walk)} for by in ('leader001', 'other0001'))
+        name = self.here(one)['call']
+        self.assertEqual(together.named(name), name)
+        self.assertEqual(self.here(one)['call'], name)                    # asked again before it was heard: the same
+        self.assertNotEqual(self.here(two)['call'], name)
+        mine = {'by': 'leader001', 'cid': 'QmA', 'stands': self.stands(walk={**walk, 'name': name})}
+        self.assertNotIn('call', self.here(mine))
+        self.assertNotIn('call', self.here({'by': 'third0001', 'cid': 'QmA', 'stands': self.stands(walk=walk)}))      # a page from before names
+        self.assertEqual({d['id']: d['name'] for d in self.here()['digs']}[together.key_of('leader001')], name)
+        looks = Stream(self.base, 'along/' + together.key_of('leader001'), '?look=1')
+        self.assertEqual(looks.wait(1)[0]['walk']['name'], name)
+        h.hear('benlisten', 'QmA', None, 'x', along=together.key_of('leader001'))
+        self.assertEqual(h.speak('benlisten', 'Ben', 'hey')['rabbithole'], name)                       # what its thread is called by
+        self.assertIsNone(h.speak('third0001', 'Cy', 'hey')['rabbithole'])
+        rude = self.stands(walk={**walk, 'name': 'Buy My Thing'})
+        self.assertNotIn('name', together.stands_of(rude)['walk'])
+        self.assertEqual(together.card_of('cardroom1', together.stands_of(mine['stands']))['name'], name)
+        self.assertNotIn('name', together.card_of('cardroom1', together.stands_of(rude)))
 
     def test_a_followed_listener_who_falls_silent_is_gone_and_a_new_relay_calls_nobody_gone(self):
         h = together.Here(now=1000)
@@ -703,7 +754,7 @@ class TestTogether(unittest.TestCase):
             path, key, body = kept[-1]
             self.assertEqual([path, key], ['/api/digs/say/', 'Bearer thekey'])
             self.assertEqual(body, {'id': answer['said']['id'], 'dig': together.key_of('cylistens'), 'name': 'Cy', 'text': 'hey', 'song': 'August',
-                                    'crossing': [together.dig_of('annsroom01')]})
+                                    'crossing': [together.dig_of('annsroom01')], 'rabbithole': ''})
             # nobody without a name says anything, nor does another site's page in somebody's
             self.assertEqual(self.say('cylistens', 'hey')[0], 401)
             self.assertEqual(self.say('cylistens', 'hey', cookie='s=Cy', Origin='https://elsewhere.example')[0], 401)

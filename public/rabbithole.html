@@ -33,7 +33,7 @@
 
   A dig (?together=<its room>, what Dig Together copies: Justin, #connectome, 31 Dec 2026, 20:53Z, "the social card for a
   Dig Together link needs to be much better", which it was not: it had none) says whose it is, where they show their
-  name, and what is on in it, how many songs in and who led there, as the relay has it now (server/together.py,
+  name, and what is on in it, what its rabbithole is called, how many songs in and who led there, as the relay has it now (server/together.py,
   /together/<room>/card, which answers 200 for any room, {"songs": []} for one nobody is in). Its picture is that
   rabbithole as it stands, drawn by pickipedia (tools/dig_picture.py): `state` in its address makes another state another
   picture. Asked only of a link-preview reader, as all of this is, so a relay that is down costs a card and no dig.
@@ -114,7 +114,7 @@
 		{{- if gt $in 1 -}}
 			{{- $led := "" -}}
 			{{- if $on.via -}}{{- $led = printf ", by way of %s" (toString $on.via | trunc 60) -}}{{- end -}}
-			{{- $say = printf "%d songs into the rabbithole%s. %s" $in $led $say -}}
+			{{- $say = printf "%d songs into %s%s. %s" $in (toString ($dig.name | default "the rabbithole")) $led $say -}}
 		{{- end -}}
 		{{- $img = printf "%s/assets/connectome/picture.php?of=%s" $site (urlquery (printf "dig:%s:%s" $room $dig.state)) -}}
 	{{- end -}}

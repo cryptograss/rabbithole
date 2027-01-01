@@ -12,7 +12,8 @@ let player;
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
 const songs = reactive( { charted: [], chartedList: async () => [], loading: false } );
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => songs } ) );
-vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => reactive( { hops: [], at: -1, markOf: () => null } ) } ) );
+const call = vi.fn();
+vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => reactive( { hops: [], at: -1, name: null, call, markOf: () => null } ) } ) );
 vi.mock( '../../src/stores/picker.js', () => ( { usePickerStore: () => reactive( { following: null, mode: null } ) } ) );
 let down;
 vi.mock( '../../src/together-link.js', () => ( { link: ( url, how ) => {
@@ -64,6 +65,23 @@ describe( 'the room a tab is in', () => {
 		expect( room.many ).toBe( 2 );
 	} );
 
+	// Justin, #connectome, 1 Jan 2027, 21:38Z: "I'd rather have them be completely unique."
+	it( 'goes on by its name without whoever leaves it, or leaves somebody they were along with; left empty, it is theirs still', () => {
+		const t = loaded( 'navigate' ), calls = () => call.mock.calls.splice( 0 );
+		calls();
+		t.follow( { key: 'a0123456789abcdef012', name: null } );                 // out of a rabbithole of their own, which keeps its name (walk.takeUp)
+		expect( calls() ).toEqual( [] );
+		t.part( 'left' );
+		expect( calls() ).toEqual( [ [ null ] ] );
+		t.join( 'abcdefghij', { hosting: true } );
+		t.leave();
+		expect( calls() ).toEqual( [] );
+		t.join( 'abcdefghij', { hosting: true } );
+		down( '{"here":2}' );
+		t.leave();
+		expect( calls() ).toEqual( [ [ null ] ] );
+	} );
+
 	it( 'is not gone back into once left, nor by coming to the page anew', () => {
 		loaded( 'navigate' ).join( 'abcdefghij' );
 		expect( loaded( 'navigate' ).room ).toBe( null );
@@ -90,8 +108,12 @@ describe( 'whoever a tab digs along with', () => {
 
 	it( 'is not, where the page is come to anew, or once parted from, or in a shared rabbithole since', () => {
 		loaded( 'navigate' ).follow( HER );
+		call.mockClear();
 		expect( back( 'navigate' )[ 0 ] ).toBe( null );
+		expect( call.mock.calls ).toEqual( [ [ null ] ] );                        // the walk it keeps is hers, and so is its name
 		let t = loaded( 'reload' );
+		expect( [ t.along, call.mock.calls.length ] ).toEqual( [ null, 1 ] );
+		t.follow( HER );
 		t.part( 'left' );
 		expect( back()[ 0 ] ).toBe( null );
 		t = loaded( 'navigate' );
