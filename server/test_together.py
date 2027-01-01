@@ -129,6 +129,7 @@ class TestTogether(unittest.TestCase):
         self.here({'by': 'listener1', 'cid': 'archive.org/tape/one', 'song': 'One'})
         self.here({'by': 'listener2', 'cid': 'QmTwo', 'song': 'Two'})
         told = self.here({'by': 'listener3', 'cid': 'archive.org/tape/one', 'song': 'One'})
+        self.assertEqual(told.pop('hears')['n'], 1)                                # the other on that song
         self.assertEqual([told.pop('going'), len(told.pop('digs'))], [3, 3])       # two on one song by themselves are two digs
         self.assertEqual(told, {'listening': 3, 'now': [{'cid': 'archive.org/tape/one', 'song': 'One', 'n': 2, 'who': []},
                                                         {'cid': 'QmTwo', 'song': 'Two', 'n': 1, 'who': []}],
@@ -199,11 +200,12 @@ class TestTogether(unittest.TestCase):
             key = self.here({'by': 'leader001', 'cid': 'QmA', 'paused': True, 'stands': self.stands(playing=False)})['dig']
             along = Stream(self.base, 'along/' + key)
             first = Stream(self.base, 'here/leader001')
-            self.wait_for(lambda: h.lines == {'leader001': 1})
+            self.wait_for(lambda: 'leader001' in h.lines)
+            self.wait_for(lambda: len(h.lines['leader001']) == 1)
             second = Stream(self.base, 'here/leader001')                  # one takes over from another: here still
-            self.wait_for(lambda: h.lines == {'leader001': 2})
+            self.wait_for(lambda: len(h.lines['leader001']) == 2)
             first.shut()
-            self.wait_for(lambda: h.lines == {'leader001': 1})
+            self.wait_for(lambda: len(h.lines['leader001']) == 1)
             self.assertEqual(h.fell, {})
             second.shut()
             t = time.time()
@@ -469,6 +471,201 @@ class TestTogether(unittest.TestCase):
         self.assertIsNone(together.stands_of(self.stands(seq='1')))
         self.assertEqual(together.stands_of(self.stands(queue=[7, {'cid': 7}, {'cid': 'QmB', 'mark': 'x'}]))['queue'],
                          [{'cid': 'QmB', 'song': None, 'mark': None}])
+
+    # What is said in the digs (Justin, #connectome, 31 Dec 2026, 22:29Z: "It'd be cool if there was a way to say hey").
+
+    def digs_of_three(self):
+        """Ann, with Ben along; Cy on the same song by himself; Dee on another. Each with a line open. (h, their lines)"""
+        h = together.Here(now=0)
+        h.hear('annlisten', 'QmA', 'August', 'x', now=100, name='Ann', stands=self.stands())
+        h.hear('benlisten', 'QmA', 'August', 'x', now=100, along=together.key_of('annlisten'))
+        h.hear('cylistens', 'QmA', 'August', 'x', now=100, name='Cy', stands=self.stands())
+        h.hear('deelisten', 'QmD', 'Loser', 'x', now=100, stands=self.stands(cid='QmD'))
+        return h, {w: h.opens(w) for w in ('annlisten', 'benlisten', 'cylistens', 'deelisten')}
+
+    @staticmethod
+    def told(lines):
+        """What has come down each line since it was last asked, by who: [the words said], the words to look left out."""
+        out = {}
+        for w, ear in lines.items():
+            out[w[:3]], ear[:] = [x['said']['text'] for x in ear if 'said' in x], []
+        return out
+
+    def test_what_is_said_is_heard_by_the_dig_and_by_any_dig_on_the_same_song(self):
+        h, lines = self.digs_of_three()
+        hears = h.tell(now=101, who='cylistens')['hears']
+        ann = together.key_of('annlisten')
+        self.assertEqual(hears, {'n': 2, 'who': [{'name': 'Ann', 'on': 1}], 'digs': [ann], 'meets': [{'id': ann, 'who': [{'name': 'Ann', 'on': 1}]}]})
+        said = h.speak('cylistens', 'Cy', 'hey', now=101)
+        self.assertEqual([said['heard'], said['dig'], said['crossing'], said['song']], [2, together.key_of('cylistens'), [ann], 'August'])
+        self.assertEqual(self.told(lines), {'ann': ['hey'], 'ben': ['hey'], 'cyl': ['hey'], 'dee': []})
+        self.assertEqual(h.speak('nobodyhere', 'Eve', 'hey', now=101), 'gone')
+        self.assertEqual(h.tell(now=101, who='deelisten')['hears'], {'n': 0, 'who': [], 'digs': [], 'meets': []})
+
+    def test_the_answer_finds_whoever_spoke_when_the_music_has_moved_on(self):
+        h, lines = self.digs_of_three()
+        h.speak('cylistens', 'Cy', 'hey', now=101)
+        h.hear('cylistens', 'QmC', 'Shady Grove', 'x', now=110, name='Cy', stands=self.stands(cid='QmC'))
+        self.told(lines)
+        self.assertEqual(h.tell(now=111, who='annlisten')['hears']['meets'], [])
+        self.assertEqual(h.tell(now=111, who='annlisten')['hears']['n'], 2)
+        h.speak('benlisten', 'Ben', 'hey yourself', now=120)                 # by one of them who only heard it
+        self.assertEqual([p['name'] for w in ('cylistens', 'annlisten') for p in h.tell(now=121, who=w)['hears']['who']], ['Ann', 'Ben', 'Ben', 'Cy'])
+        self.assertNotIn('Ben', json.dumps(h.tell(now=121, who='deelisten')))     # who shows no name in the list, still
+        self.assertEqual(self.told(lines), {'ann': ['hey yourself'], 'ben': ['hey yourself'], 'cyl': ['hey yourself'], 'dee': []})
+        # and to and fro, though ten minutes have gone since they were on one song
+        for t, who in ((600, 'cylistens'), (1100, 'annlisten'), (1600, 'cylistens')):
+            for w, cid in (('annlisten', 'QmA'), ('benlisten', 'QmA'), ('cylistens', 'QmC')):
+                h.hear(w, cid, None, 'x', now=t, stands=self.stands(cid=cid), along=together.key_of('annlisten') if w == 'benlisten' else None)
+            self.assertEqual(h.speak(who, 'X', 'more', now=t)['heard'], 2, t)
+
+    def test_one_who_goes_on_unanswered_is_not_heard_for_ever(self):
+        h, _ = self.digs_of_three()
+        h.speak('cylistens', 'Cy', 'hey', now=101)
+        heard = []
+        for t in range(200, 1000, 100):
+            for w, cid in (('annlisten', 'QmA'), ('benlisten', 'QmA'), ('cylistens', 'QmC')):
+                h.hear(w, cid, None, 'x', now=t, stands=self.stands(cid=cid), along=together.key_of('annlisten') if w == 'benlisten' else None)
+            heard.append(h.speak('cylistens', 'Cy', 'anybody?', now=t)['heard'])
+        self.assertEqual(heard, [2, 2, 2, 2, 2, 2, 0, 0])
+
+    def test_a_talk_goes_on_in_the_room_one_of_them_makes_of_it(self):
+        h, lines = self.digs_of_three()
+        h.speak('cylistens', 'Cy', 'come dig with me', now=101)
+        h.hear('cylistens', 'QmA', 'August', 'x', now=102, name='Cy', stands=self.stands(), room='cysroom01')
+        said = h.speak('annlisten', 'Ann', 'coming', now=103)
+        self.assertEqual([said['heard'], said['crossing']], [2, [together.dig_of('cysroom01')]])
+        said = h.speak('cylistens', 'Cy', 'good', now=104)
+        self.assertIn(together.key_of('cylistens'), said['crossing'])          # its thread was opened by that name
+        self.assertNotIn('cysroom01', json.dumps({k: said[k] for k in ('id', 'dig', 'name', 'text', 'crossing')}))
+        lines['deelisten'][:] = []
+        h.hear('deelisten', 'QmA', 'August', 'x', now=105, room='cysroom01')     # whoever comes in reads what was said
+        before = [x['before'] for x in lines['deelisten'] if 'before' in x]
+        self.assertEqual([[s['text'] for s in b] for b in before], [['come dig with me', 'coming', 'good']])
+
+    def test_somebody_who_comes_is_seen_at_once(self):
+        h, lines = self.digs_of_three()
+        self.told(lines)
+        h.hear('deelisten', 'QmA', 'August', 'x', now=110, stands=self.stands())
+        self.assertEqual({w: list(e) for w, e in lines.items()}, {'annlisten': [{'look': True}], 'benlisten': [{'look': True}], 'cylistens': [{'look': True}], 'deelisten': []})
+        self.told(lines)
+        h.hear('deelisten', 'QmA', 'August', 'x', now=112, stands=self.stands())     # and once, not at each word of theirs
+        h.hear('cylistens', 'QmA', 'August', 'x', now=113, along=together.key_of('annlisten'))
+        self.assertEqual({w: list(e) for w, e in lines.items()}, {'annlisten': [{'look': True}], 'benlisten': [{'look': True}], 'cylistens': [], 'deelisten': []})
+
+    def test_only_so_much_from_one_person_whichever_page_they_say_it_from(self):
+        h, _ = self.digs_of_three()
+        for i in range(together.PER_MINUTE):
+            self.assertIsInstance(h.speak(('annlisten', 'cylistens')[i % 2], 'Ann', 'x', now=101), dict)
+        self.assertEqual(h.speak('deelisten', 'Ann', 'x', now=102), 'fast')
+        self.assertIsInstance(h.speak('deelisten', 'Dee', 'x', now=102), dict)
+        self.assertIsInstance(h.speak('annlisten', 'Ann', 'x', now=162), dict)
+
+    def test_what_is_said_is_one_line_that_can_be_seen(self):
+        self.assertEqual(together.spoken(' hey\n\tyou \u202e\x00 '), 'hey you')
+        self.assertEqual(together.spoken('👩\u200d🎤 <b>'), '👩\u200d🎤 <b>')
+        for none in (None, 7, '', ' \n', 'x' * 1001, '\u200b'):
+            self.assertIsNone(together.spoken(none), none)
+
+    def test_nobody_says_anything_in_a_room_as_somebody_else(self):
+        said = {'id': 'x', 'dig': 'adig0001', 'name': 'Justin', 'text': 'never said that'}
+        for seq in (True, None, '1', 1.5):
+            self.assertEqual(self.post('roomspoof', {'seq': seq, 'by': 'x', 'said': said}), 400, seq)
+        ear = Stream(self.base, 'roomspoof')
+        self.assertEqual(self.post('roomspoof', {'seq': 1, 'by': 'x', 'said': said}), 204)
+        self.assertEqual(type(ear.wait(1)[0]['seq']), int)                    # and with one it is a saying of where the room stands (stores/together.js)
+
+    def stand_ins(self, answers):
+        """A wiki where a cookie is a name, and a magenta that answers so; ([what it was sent], shut)"""
+        kept = []
+
+        class Both(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def answer(self, code, what):
+                body = json.dumps(what).encode()
+                self.send_response(code)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                name = (self.headers['Cookie'] or '').partition('=')[2]
+                self.answer(200, {'query': {'userinfo': {'id': 7, 'name': name} if name else {'id': 0, 'anon': True}}})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                kept.append((self.path, self.headers['Authorization'], body))
+                self.answer(*(answers.pop(0) if answers else (201, {'url': 'https://magenta.example/moods/connectome.x/#m-' + body['id']})))
+        httpd = ThreadingHTTPServer(('127.0.0.1', 0), Both)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        together.THE_WIKI = together.Wiki('127.0.0.1:%d' % httpd.server_port)
+        together.KEEPER = together.Keeper('http://127.0.0.1:%d' % httpd.server_port, 'thekey', again=(0.05, 0.05))
+        together.LISTENERS = together.Here()
+
+        def shut():
+            httpd.shutdown()
+            httpd.server_close()
+            together.KEEPER = together.Keeper()
+        return kept, shut
+
+    def say(self, who, text, cookie='', **headers):
+        req = urllib.request.Request(self.base + '/together/here/say', data=json.dumps({'by': who, 'text': text}).encode(),
+                                     headers={'Host': 'pickipedia.xyz', 'Origin': 'https://pickipedia.xyz', **({'Cookie': cookie} if cookie else {}), **headers})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def test_what_is_said_is_the_wikis_name_for_them_and_is_kept_by_magenta(self):
+        kept, shut = self.stand_ins([(502, {}), (502, {})])
+        try:
+            for who in ('annlisten', 'cylistens'):
+                self.here({'by': who, 'cid': 'QmA', 'song': 'August'})
+            ann, cy = Stream(self.base, 'here/annlisten'), Stream(self.base, 'here/cylistens')
+            uncounted = Stream(self.base, 'annsroom01')
+            self.wait_for(lambda: len(together.LISTENERS.lines) == 2)
+            self.here({'by': 'annlisten', 'cid': 'QmA', 'song': 'August', 'in': 'annsroom01'})
+            code, answer = self.say('cylistens', 'hey', cookie='s=Cy')
+            self.assertEqual([code, answer['heard'], answer['keeping'], answer['said']['name']], [200, 1, True, 'Cy'])
+            of = lambda ear, what: [p[what] for p in ear.posts if what in p]
+            for ear in (ann, cy, uncounted):
+                self.wait_for(lambda: of(ear, 'kept') == [answer['said']['id']])          # though magenta was away twice
+                self.assertEqual(of(ear, 'said'), [answer['said']])
+            self.assertEqual(len(kept), 3)
+            path, key, body = kept[-1]
+            self.assertEqual([path, key], ['/api/digs/say/', 'Bearer thekey'])
+            self.assertEqual(body, {'id': answer['said']['id'], 'dig': together.key_of('cylistens'), 'name': 'Cy', 'text': 'hey', 'song': 'August',
+                                    'crossing': [together.dig_of('annsroom01')]})
+            # nobody without a name says anything, nor does another site's page in somebody's
+            self.assertEqual(self.say('cylistens', 'hey')[0], 401)
+            self.assertEqual(self.say('cylistens', 'hey', cookie='s=Cy', Origin='https://elsewhere.example')[0], 401)
+            self.assertEqual(self.say('cylistens', ' ', cookie='s=Cy')[0], 400)
+            self.assertEqual(self.say('nosuchone', 'hey', cookie='s=Cy')[0], 409)
+        finally:
+            shut()
+
+    def test_what_magenta_will_not_have_is_taken_back_and_whoever_said_it_is_told_why(self):
+        kept, shut = self.stand_ins([(403, {'error': 'barred here; ask an admin'}), (404, {}), (404, {}), (404, {})])
+        try:
+            for who in ('annlisten', 'cylistens'):
+                self.here({'by': who, 'cid': 'QmA', 'song': 'August'})
+            ann, cy = Stream(self.base, 'here/annlisten'), Stream(self.base, 'here/cylistens')
+            self.wait_for(lambda: len(together.LISTENERS.lines) == 2)
+            id = self.say('cylistens', 'rude', cookie='s=Cy')[1]['said']['id']
+            self.wait_for(lambda: {'unsaid': id} in ann.posts and {'refused': id, 'why': 'barred here; ask an admin'} in cy.posts)
+            self.assertNotIn('refused', json.dumps(ann.posts))
+            self.assertEqual(self.say('cylistens', 'more', cookie='s=Cy')[0], 403)
+            self.assertEqual(together.LISTENERS.talk, {})
+            # magenta with no such door yet: heard, not kept, and whoever said it is told that
+            id = self.say('annlisten', 'hey', cookie='s=Ann')[1]['said']['id']
+            self.wait_for(lambda: {'unkept': id} in ann.posts)
+            self.assertNotIn({'unsaid': id}, cy.posts)
+            self.assertEqual(len(kept), 4)
+        finally:
+            shut()
 
 
 if __name__ == '__main__':

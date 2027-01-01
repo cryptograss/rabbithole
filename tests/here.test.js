@@ -139,9 +139,13 @@ describe( 'the list', () => {
 		}
 		expect( hereSaid( { listening: 2, now: [ null, { cid: 7, n: 1 }, { cid: 'a', n: 0 }, { cid: 'b', song: 4, n: 2, who: [ 7, { name: 5 }, { name: 'Sky', on: 'x' } ] } ], dig: 'x', along: 'two', going: -1,
 			digs: [ null, { cid: 'a', n: 1 }, { id: 'NO/WAY', cid: 'a', n: 1 }, { id: 'aone0000', cid: 'a', n: 1, who: 7, along: 'NO/WAY', by: 4, together: 'yes', next: [ 7, { cid: 5 } ] } ] } ) )
-			.toEqual( { listening: 2, going: 1, resting: 0, now: [ { cid: 'b', song: null, n: 2, who: [ { name: 'Sky', on: 1 } ] } ], dig: null, along: 0,
+			.toEqual( { hears: null, listening: 2, going: 1, resting: 0, now: [ { cid: 'b', song: null, n: 2, who: [ { name: 'Sky', on: 1 } ] } ], dig: null, along: 0,
 				digs: [ { id: 'aone0000', cid: 'a', song: null, n: 1, rest: 0, who: [], along: null, by: null, together: false, songs: 0, came: null, next: [] } ] } );
 		expect( digsOn( null, files ) ).toEqual( { rows: [], more: 0 } );
+		const hears = ( h ) => hereSaid( { listening: 1, now: [], hears: h } ).hears;
+		expect( [ hears( undefined ), hears( { n: 'x' } ) ] ).toEqual( [ null, null ] );
+		expect( hears( { n: 2, who: [ { name: 'Sky' }, 7 ], digs: [ 'aone0000', 'NO/WAY' ], meets: [ { id: 'aone0000', who: [] }, { id: 7 }, null ] } ) )
+			.toEqual( { n: 2, who: [ { name: 'Sky', on: 1 } ], digs: [ 'aone0000' ], meets: [ { id: 'aone0000', who: [] } ] } );
 	} );
 
 	it( 'says how it stands with whoever you are along with, named or not', () => {

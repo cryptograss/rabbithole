@@ -12,7 +12,11 @@ vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => reactive(
 vi.mock( '../../src/stores/song.js', () => ( { useSongStore: () => reactive( { charted: [], chartedList: async () => [] } ) } ) );
 vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => reactive( { hops: [], at: -1, markOf: () => null } ) } ) );
 vi.mock( '../../src/stores/picker.js', () => ( { usePickerStore: () => reactive( { following: null, mode: null } ) } ) );
-vi.mock( '../../src/together-link.js', () => ( { link: () => ( { close() {} } ) } ) );
+let down;
+vi.mock( '../../src/together-link.js', () => ( { link: ( url, how ) => {
+	down = how.onSaying;
+	return { close() {} };
+} } ) );
 import { useTogetherStore } from '../../src/stores/together.js';
 
 const loaded = ( type ) => {
@@ -33,6 +37,17 @@ describe( 'the room a tab is in', () => {
 		back.join( 'zyxwvutsrq' );
 		back = loaded( 'back_forward' );
 		expect( [ back.room, back.host ] ).toEqual( [ 'zyxwvutsrq', false ] );
+	} );
+
+	it( 'hands on what is said in it, and nothing that says where it stands, which anybody with the link can post', () => {
+		const room = loaded( 'navigate' ), said = [];
+		room.hearing( ( data ) => said.push( JSON.parse( data ) ) );
+		room.join( 'abcdefghij' );
+		down( '{"here":2}' );
+		down( '{"seq":0,"by":"x","now":null,"said":{"id":"m0","name":"Justin","text":"never said that","dig":"adig0001"}}' );
+		down( '{"said":{"id":"m1"}}' );
+		expect( said ).toEqual( [ { said: { id: 'm1' } } ] );
+		expect( room.many ).toBe( 2 );
 	} );
 
 	it( 'is not gone back into once left, nor by coming to the page anew', () => {

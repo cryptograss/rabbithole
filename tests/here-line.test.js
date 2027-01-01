@@ -82,6 +82,20 @@ describe( 'the line about who is listening', () => {
 	} );
 
 	// Justin, #connectome, 30 Dec 2026, 16:19Z: "I closed the tab like 10 minutes ago and it's still showing."
+	it( 'hands on what comes down the stream, but a word to look, which it looks at', async () => {
+		const said = [];
+		mine = song( 'QmA' );
+		hereLine( '/together/here', { by: 'listener1', saying: () => mine, onHeard: () => {}, onSaid: ( data ) => said.push( data ) },
+			{ win, clock, ask: async () => ( sent.push( 1 ), { ok: true, json: async () => ( {} ) } ), hold: ( url, on ) => ( lines.push( { on } ), lines[ 0 ] ) } );
+		await settle();
+		lines[ 0 ].on.onSaying( '{"said":{"id":"m1"}}' );
+		await settle();
+		expect( [ said.length, sent.length ] ).toEqual( [ 1, 1 ] );
+		lines[ 0 ].on.onSaying( '{"look":true}' );
+		await settle();
+		expect( [ said.length, sent.length ] ).toEqual( [ 1, 2 ] );
+	} );
+
 	it( 'holds a stream open from the first song said, to fall with the page, and lets go of it when there is nothing more to say', async () => {
 		const line = open();
 		await settle();

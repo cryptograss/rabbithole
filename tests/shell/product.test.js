@@ -136,6 +136,7 @@ describe( 'no timers coordinate the shell', () => {
 	// label, and a shared rabbithole's line to its relay waits to open again
 	// after a 502, since nothing else says the relay is back (together-link.js).
 	// Who is listening is asked again on a clock, since a listener is counted only while they go on saying so (here-line.js).
+	// Words said in a dig stand over the graph for a while and go: nothing else says they have been read (in-sight.js).
 	// A listener's ratings are written once the taps have stopped (wiki/ratings.js):
 	// that is an edit to the wiki, and nothing in the shell waits on it.
 	const files = [ 'src/App.vue', ...filesUnder( 'src/components' ), ...filesUnder( 'src/stores' ) ];

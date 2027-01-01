@@ -9,8 +9,9 @@
  * chase, and what is ahead; and it moves as they do (stores/look.js). It says
  * whose it is where yours says "you".
  *
- * It opens over the page from the list of digs (WhosListening.vue), and has
- * one thing to do: dig along. A song pressed in it plays here, asking first
+ * It opens over the page from the list of digs (WhosListening.vue), or by a
+ * name pressed on a graph, and there is dig along to do in it, and "Say hey"
+ * where they are on the song this listener is on (DigTalk.vue). A song pressed in it plays here, asking first
  * over one of yours, as from any graph.
 -->
 <script setup>
@@ -20,6 +21,7 @@ import { useLayoutStore } from '../stores/layout.js';
 import { useLookStore } from '../stores/look.js';
 import { usePaneStore } from '../stores/pane.js';
 import { usePickerStore } from '../stores/picker.js';
+import { useTalkStore } from '../stores/talk.js';
 import { useTogetherStore } from '../stores/together.js';
 import { drawerDoes } from '../stores/walk.js';
 import { walkMessage } from '../wiki/graph-frame.js';
@@ -32,6 +34,7 @@ const layout = useLayoutStore();
 const look = useLookStore();
 const pane = usePaneStore();
 const picker = usePickerStore();
+const talk = useTalkStore();
 const together = useTogetherStore();
 
 /** The graph's own page, in its walk view, told that it is Rabbithole's and that the walk is somebody else's. */
@@ -87,6 +90,12 @@ function along() {
 	look.close();
 }
 
+/** On the same song as this listener, or in their own dig: they hear what is said (stores/talk.js). */
+function hey() {
+	look.close();
+	talk.open();
+}
+
 const onKey = ( e ) => {
 	if ( e.key === 'Escape' ) {
 		look.close();
@@ -108,6 +117,7 @@ onBeforeUnmount( () => {
 	<div class="dig-view" role="dialog" :aria-label="says.title">
 		<div class="dig-bar">
 			<span class="dig-who" role="status">{{ line }}</span>
+			<button v-if="look.at && ! look.over && talk.reaches( look.at.id )" type="button" class="rh-search-act along" title="They hear you: say something" @click="hey">Say hey</button>
 			<button v-if="look.row && look.row.along && ! look.over" type="button" class="rh-search-act along" title="Hear it with them, song after song, until you play something else" @click="along">Dig along</button>
 			<button type="button" class="rh-search-act" aria-label="Close" @click="look.close()">✕</button>
 		</div>

@@ -118,6 +118,12 @@ export const useHereStore = defineStore( 'here', () => {
 		return { by, ...on, ...( mine.value ? {} : { paused: true } ), ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : together.room ? { in: together.room } : {} ), ...at };
 	}
 
+	/** Whoever wants what comes down the line (stores/talk.js). */
+	const ears = [];
+	const hearing = ( ear ) => ears.push( ear );
+	/** Something to say to whoever hears this listener (server/together.py, hear_said): the relay's answer to it. */
+	const speak = ( text ) => fetch( relayBase() + '/here/say', { method: 'POST', body: JSON.stringify( { by, text } ) } );
+
 	let line = null;
 	/** Begin: App.vue's, once. */
 	function start() {
@@ -131,6 +137,7 @@ export const useHereStore = defineStore( 'here', () => {
 			onLost: () => {
 				said.value = null;
 			},
+			onSaid: ( data ) => ears.forEach( ( ear ) => ear( data ) ),
 		} );
 	}
 	/** Ask now: what is on has changed, or somebody is looking. */
@@ -188,5 +195,5 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 	} );
 
-	return { said, listed, listening, along, counted, shows, mine, start, look, count, showName };
+	return { said, listed, listening, along, counted, shows, mine, start, look, count, showName, hearing, speak };
 } );

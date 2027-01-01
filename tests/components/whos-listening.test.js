@@ -15,7 +15,7 @@ const layout = { stopTraversing: vi.fn(), openDock: vi.fn() };
 const look = { open: vi.fn() };
 const songs = { charted: [], chartedList: vi.fn() };
 vi.mock( '../../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
-const together = reactive( { along: null, alongIs: 'with', parted: null, heard: null, jumps: 0, follow: vi.fn(), part: vi.fn(),
+const together = reactive( { along: null, alongIs: 'with', parted: null, heard: null, jumps: 0, follow: vi.fn(), part: vi.fn(), hearing: vi.fn(),
 	room: null, many: 1, link: 'https://pickipedia.xyz/rabbithole/?together=abcdefghij', leave: vi.fn(), share: vi.fn( async () => {
 		together.room = 'abcdefghij';
 		return true;

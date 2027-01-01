@@ -24,7 +24,7 @@ them, and one listening alone. Two who happen on the same song by themselves are
 still a dig, and is told as paused (02:56Z the same night: "Why paused digs not listed? Why don't we just list them as
 paused?"). It is asked and answered, not a stream. A listener is a random name the answer never gives out.
 
-Beside it whoever is counted holds a line open, /together/here/<name>/events, which says nothing: it is there to fall when
+Beside it whoever is counted holds a line open, /together/here/<name>/events. It is there to fall when
 their page is shut, however it is shut. The goodbye a page says as it goes is lost now and then, and one paused then stood
 listed for ten minutes (Justin, 30 Dec, 16:19Z: "I closed the tab like 10 minutes ago and it's still showing").
 
@@ -37,16 +37,32 @@ What is heard is the whole rabbithole: the songs it came by, who was followed fr
 that is lined up (30 Dec, 02:56Z: "Why only see what's next? Isn't the whole point to share the rabbithole, including
 the experience of digging it?"). One who only looks at it hears the same, and is not counted as along (?look=1).
 
+And what they say to each other (Justin, #connectome, 31 Dec 2026, 22:29Z: "I think "dig together" needs a chat function
+[...] And maybe if more than one rabbithole happens to be on the same song (ie, they are crossing paths), everyone sees
+messages from both? I just saw @auntrhonda cross paths with me for the first time. It'd be cool if there was a way to say
+hey."). Somebody signed in to the wiki says it to /together/here/say, and everybody in their dig, and in any dig on the
+same song, hears it down the line they hold (class Here, speak). Two on one song are on it for a few minutes, and the
+answer is often later than that: so whoever has spoken with somebody is heard by them for ten minutes more, wherever the
+music has taken either. It is always under the name the wiki has, whether or not they show it in the list. Then it is said
+to magenta, which keeps it in a thread of #connectome (class Keeper): after, and apart, so that a slow magenta holds up
+nobody's hello.
+
 Python's standard library only. python3 together.py [port] [host] [the wiki's host:port on this box]
+In the environment: MAGENTA, where what is said is kept, and $CREDENTIALS_DIRECTORY/magenta-key, the key to it. Without
+either, it is heard and not kept.
 """
 import hashlib
 import http.client
 import json
+import os
+import queue
 import re
 import select
 import sys
 import threading
 import time
+import urllib.parse
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOM = re.compile(r'^/together/([a-z0-9]{6,40})(/events)?/?$')
@@ -76,6 +92,18 @@ STARTING = 60                  # a relay just started doesn't know yet who is on
 MOST_AHEAD = 40                # songs said to be coming, as many as a player says to a room (src/together.js)
 MOST_BEHIND = 100              # and songs it came by
 NEXT = 3                       # those named in the list of digs, which everybody is sent
+
+SAY = re.compile(r'^/together/here/say/?$')
+MOST_TEXT = 1000               # one message, as magenta keeps them (conversations/services/digs.py, MOST and PER_MINUTE)
+PER_MINUTE = 20                # from one person
+TALKS = 600                    # who has been spoken with hears the answer this long, whatever song each is on by then
+RECENT = 20                    # said in a dig lately: whoever comes into it is told that much of it
+LATELY = 3600
+MOST_MET = 20000
+BARRED = 600                   # somebody magenta won't have is not heard here either, this long at a time
+WAITING = 500                  # messages waiting to be kept; past that they are heard and not kept
+AGAIN = (2, 10, 30, 60)        # and magenta asked again after so many seconds, while it is being deployed
+REFUSED = (400, 403, 409, 429) # its word that a message is not to be said; anything else is its own trouble
 
 WIKI = '127.0.0.1:8080'        # the wiki, on the box this runs on (maybelle-config: pickipedia-vps, docker-wiki)
 VOUCHED = 600                  # the wiki's word on who somebody is, good for this long
@@ -150,6 +178,15 @@ class Rooms:
 def words(value, most):
     """A string fit to pass on: printable, and no longer than most; None for anything else."""
     return value if isinstance(value, str) and 0 < len(value) <= most and value.isprintable() else None
+
+
+def spoken(value):
+    """What somebody said, as it is passed on: one line, with nothing in it that can't be seen but what joins an emoji
+    together. None where it is nothing, or too long."""
+    if not isinstance(value, str) or len(value) > 4 * MOST_TEXT:
+        return None
+    text = ' '.join(''.join(c if c.isprintable() or c == '\u200d' else ' ' for c in value).split())
+    return text if 0 < len(text) <= MOST_TEXT else None
 
 
 def key_of(who):
@@ -228,22 +265,32 @@ class Here:
         self.lock = threading.Lock()
         self.on = {}               # who -> {'cid', 'song', 'plays', 'from': address, 'since', 'seen': times, 'name', 'with', 'dig'}
         self.along = {}            # key -> {'from': address, 'last': stands, 'heard': time, 'until': time, 'ears': [Ear]}
-        self.lines = {}            # who -> how many lines they hold open: one, or two for a moment as one takes over
+        self.lines = {}            # who -> the lines they hold open [Ear]: one, or two for a moment as one takes over
         self.fell = {}             # who -> when the last of theirs fell, for those still down as here
+        self.met = {}              # (who spoke, who heard) -> when, for two in different digs
+        self.talk = {}             # dig -> [(when, said)], lately said in it, or heard
+        self.was = {}              # a room's dig -> the dig its first listener had alone: the same talk goes on
+        self.spoke = {}            # a name -> when they last spoke, each time in the last minute
+        self.barred = {}           # a name -> until when they are not heard
         self.began = time.time() if now is None else now
 
     def opens(self, who):
-        """A listener's line is open: here for as long as it is, if they say so."""
+        """A listener's line is open: here for as long as it is, if they say so. The Ear of it, which has what was said
+        lately in their dig."""
         with self.lock:
-            self.lines[who] = self.lines.get(who, 0) + 1
+            ear = Ear()
+            self.lines.setdefault(who, []).append(ear)
             self.fell.pop(who, None)
+            if who in self.on:
+                self.catch_up(self.on[who]['at'], [ear], time.time())
+            return ear
 
-    def falls(self, who, now=None, was_held=True):
+    def falls(self, who, ear=None, now=None, was_held=True):
         """It has fallen. Their last: gone in a moment (FALLEN), unless they open another or say something first. One
         there was no room to hold tells nothing."""
         now = time.time() if now is None else now
         with self.lock:
-            self.lines[who] -= 1
+            self.lines[who] = [e for e in self.lines[who][:-1 if ear is None else None] if e is not ear]
             if not self.lines[who]:
                 del self.lines[who]
                 if was_held and (who in self.on or key_of(who) in self.along):
@@ -272,10 +319,107 @@ class Here:
                                 or sum(1 for x in self.on.values() if x['from'] == address) >= MOST_FROM_ONE):
                 return False
             since = was['since'] if was and was['cid'] == cid and was['plays'] != paused else now
+            if room and not any(x['room'] == room for x in self.on.values()):
+                if len(self.was) >= MOST_HERE:
+                    self.was.clear()
+                if self.was.setdefault(dig_of(room), key_of(who)) == key_of(who) and key_of(who) in self.talk:
+                    self.talk.setdefault(dig_of(room), self.talk[key_of(who)][:])     # "come dig with me", and whoever comes reads it
             self.on[who] = {'cid': cid, 'song': song, 'plays': not paused, 'from': address, 'since': since, 'seen': now,
-                            'name': name, 'with': along, 'dig': dig_of(room) if room else None}
+                            'name': name, 'with': along, 'dig': dig_of(room) if room else None, 'room': room, 'at': None,
+                            'as': was and was['as']}
             self.stand(key_of(who), stands if stands and stands['now']['cid'] == cid else None, now, RESTS if paused else STAYS, address)
+            self.come(who, was or {'cid': None, 'at': None, 'plays': False}, now)
             return True
+
+    def come(self, who, was, now):
+        """Somebody is in another dig than they were, or on another song: whoever is there is told to look, and sees them
+        now and not at their own next word, up to half a minute on (two on one song may have only that long to say hello).
+        And they are told what was said lately in the dig they have come into."""
+        at, x = self.whose(self.on.items()), self.on[who]
+        for w, d in at.items():
+            self.on[w]['at'] = d
+        if x['at'] != was['at']:
+            self.ring([w for w, d in at.items() if d == x['at'] and w != who], {'look': True})
+            self.catch_up(x['at'], self.lines.get(who, []), now)
+        if x['plays'] and (x['cid'], True) != (was['cid'], was['plays']):
+            self.ring([w for w, d in at.items() if d != x['at'] and self.on[w]['cid'] == x['cid']], {'look': True})
+
+    def ring(self, whos, what):
+        """Down the lines of these listeners, the lock held. How many of them have one."""
+        n = 0
+        for w in whos:
+            for ear in self.lines.get(w, []):
+                ear.append(what)
+                ear.event.set()
+            n += w in self.lines
+        return n
+
+    def catch_up(self, dig, ears, now):
+        said = [s for t, s in self.talk.get(dig, []) if now - t < LATELY]
+        for ear in ears if said else []:
+            ear.append({'before': said})
+            ear.event.set()
+
+    def speak(self, who, name, text, now=None):
+        """Somebody says something, by the name the wiki has: down the line of everybody who hears them (reach). What it
+        was, with who it went to, for keeping it and for taking it back; or a word for why not: 'gone', they are on no
+        song here; 'fast'; 'barred'."""
+        now = time.time() if now is None else now
+        with self.lock:
+            self.forget(now)
+            if who not in self.on:
+                return 'gone'
+            if self.barred.get(name, 0) > now:
+                return 'barred'
+            self.spoke = {k: ts for k, ts in ((k, [t for t in ts if now - t < 60]) for k, ts in self.spoke.items()) if ts}
+            if len(self.spoke.get(name, [])) >= PER_MINUTE:
+                return 'fast'
+            self.spoke.setdefault(name, []).append(now)
+            self.met = {k: t for k, t in self.met.items() if now - t < TALKS} if len(self.met) < MOST_MET else {}
+            self.talk = {d: said for d, said in self.talk.items() if now - said[-1][0] < LATELY}
+            at = self.whose(self.on.items())
+            mine, reach = at[who], self.reach(who, at, now)
+            said = {'id': str(uuid.uuid4()), 'dig': mine, 'name': name, 'text': text}
+            whos = [w for w, d in at.items() if d in reach]
+            for w in whos:
+                if at[w] != mine and reach[at[w]]:
+                    self.met[(who, w)] = now
+            for d in reach:
+                self.talk[d] = (self.talk.get(d, []) + [(now, said)])[-RECENT:]
+            self.on[who]['as'] = name
+            self.ring([who], {'said': said})
+            heard = self.ring([w for w in whos if w != who], {'said': said}) + uncounted(self.on[who]['room'], self.on.values())
+            before = [d for d in [self.was.get(mine)] if d]
+            return {**said, 'song': self.on[who]['song'], 'crossing': [d for d in reach if d != mine] + before, 'heard': heard, 'by': who,
+                    'to': whos, 'rooms': {self.on[w]['room'] for w in whos} - {None}}
+
+    def reach(self, who, at, now):
+        """The digs that hear what a listener says: their own, any on the same song, and any that has spoken with theirs in
+        the last ten minutes. Each with whether hearing this is speaking with them anew: not where they have moved on and
+        said nothing back, or one who goes on and on would be heard for ever."""
+        mine, cid = at[who], self.on[who]['cid']
+        ours = {w for w, d in at.items() if d == mine}
+        here = {at[w] for w, x in self.on.items() if x['cid'] == cid}
+        met = [(a, b) for (a, b), t in self.met.items() if a in at and b in at and now - t < TALKS]
+        spoke, told = {at[a] for a, b in met if b in ours}, {at[b] for a, b in met if a in ours}
+        return {d: d in here or d in spoke for d in {mine} | here | spoke | told}
+
+    def unsay(self, said, name_barred=False, now=None):
+        """Magenta won't have it: it is taken back from whoever comes later, and where it is them it won't have, they are
+        not heard here for a while."""
+        now = time.time() if now is None else now
+        with self.lock:
+            for d in list(self.talk):
+                self.talk[d] = [(t, s) for t, s in self.talk[d] if s['id'] != said['id']]
+                if not self.talk[d]:
+                    del self.talk[d]
+            if name_barred:
+                self.barred = {k: t for k, t in self.barred.items() if t > now}
+                self.barred[said['name']] = now + BARRED
+
+    def tell_them(self, whos, what):
+        with self.lock:
+            self.ring(whos, what)
 
     def stand(self, key, stands, now, stays, address=''):
         """Where a rabbithole stands, told to whoever listens along; None: it is there no longer, and they are told that.
@@ -357,13 +501,16 @@ class Here:
         with self.lock:
             self.forget(now)
             on = sorted(self.on.items(), key=lambda kv: kv[1]['since'])
-            digs, plays = self.digs(on, who), [(w, x) for w, x in on if x['plays']]
+            at = self.whose(on)
+            digs, plays = self.digs(on, who, at), [(w, x) for w, x in on if x['plays']]
             going = sum(1 for d in digs if d['n'])
             told = {'listening': len(plays), 'going': going, 'resting': len(digs) - going, 'digs': some(digs),
                     'now': some(self.songs(plays, who))}
             if who is not None:
                 told['dig'] = next((d['id'] for d in digs if who in d['in']), None)
                 told['along'] = sum(1 for e in self.along.get(key_of(who), {'ears': []})['ears'] if not e.looks)
+                if who in self.on:
+                    told['hears'] = self.hears(who, on, at, now)
             for d in told['digs']:
                 del d['in']
             return told
@@ -371,19 +518,39 @@ class Here:
     def dig(self, room):
         """The dig a room is, as the list has it, or None where nobody in it says they are here."""
         with self.lock:
-            return next((d for d in self.digs(list(self.on.items()), None) if d['id'] == dig_of(room)), None)
+            on = list(self.on.items())
+            return next((d for d in self.digs(on, None, self.whose(on)) if d['id'] == dig_of(room)), None)
 
-    def digs(self, on, who):
+    def hears(self, who, on, at, now):
+        """Who hears this listener, if they say something now: how many, those who show their name, the digs they are in;
+        and the digs whose path theirs crosses just now, on the same song and playing. One who shows no name in the list and
+        has said something to them is no stranger any more: named here, and to nobody else."""
+        mine, cid, reach = at[who], self.on[who]['cid'], self.reach(who, at, now)
+        told = {a for a, b in self.met if at.get(b) == mine}
+        them, meets = [(w, {**x, 'name': x['as']} if x['as'] and (w in told or at[w] == mine) else x) for w, x in on if w != who and at[w] in reach], {}
+        for w, x in them:
+            if at[w] != mine and x['cid'] == cid and x['plays']:
+                meets.setdefault(at[w], []).append((w, x))
+        return {'n': len(them) + uncounted(self.on[who]['room'], self.on.values()), 'who': names(them, who), 'digs': [d for d in reach if d != mine][:MOST_SAID],
+                'meets': [{'id': d, 'who': names(m, who)} for d, m in meets.items()][:MOST_NAMED]}
+
+    def leads(self, x):
+        """Is this one their own, following nobody who is here to follow?"""
+        return x['with'] not in self.along
+
+    def whose(self, on):
+        """Which dig each listener is in: a room's, that of whoever they are along with, or their own."""
+        on = list(on)
+        theirs = {key_of(w): x['dig'] or key_of(w) for w, x in on if self.leads(x)}
+        return {w: theirs[key_of(w)] if self.leads(x) else theirs.get(x['with'], x['with']) for w, x in on}
+
+    def digs(self, on, who, at):
         """Each dig: how many in it are listening (n), and how many have it paused (rest); who shows their name, but the
         asker; by whoever picks (the last to have picked, in a room), the song on, the one it came by and how (came), how
         many songs in it is, and those lined up next; the key to listen along by, and whose it is."""
-        def leads(x):
-            return x['with'] not in self.along
-        theirs = {key_of(w): x['dig'] or key_of(w) for w, x in on if leads(x)}
-        digs = {}
+        leads, digs = self.leads, {}
         for w, x in on:
-            name = theirs[key_of(w)] if leads(x) else theirs.get(x['with'], x['with'])
-            digs.setdefault(name, []).append((w, x))
+            digs.setdefault(at[w], []).append((w, x))
         out = []
         for name, them in digs.items():
             w, x = max(them, key=lambda m: (leads(m[1]), key_of(m[0]) in self.along, m[1]['plays'], m[1]['since']))
@@ -407,6 +574,12 @@ class Here:
             songs.setdefault(x['cid'], []).append((w, x))
         return [{'cid': cid, 'song': them[0][1]['song'], 'n': len(them), 'since': them[-1][1]['since'],
                  'who': names(them, who), 'from': [x['from'] for _, x in them]} for cid, them in songs.items()]
+
+
+def uncounted(room, on):
+    """How many are in a room and not to be counted as listening: they hear what is said there by the room's own line."""
+    r = ROOMS.rooms.get(room) if room else None
+    return max(0, len(r['ears']) - sum(1 for x in on if x['room'] == room)) if r else 0
 
 
 def names(them, who):
@@ -480,6 +653,101 @@ class Wiki:
         return words(info.get('name'), 255)
 
 
+class Keeper:
+    """What is said in the digs, said on to magenta, which keeps each dig's talk in a thread of #connectome (magenta:
+    conversations/services/digs.py has the contract). One at a time and in the order it was said, on a thread of its own:
+    nobody listening waits for it. Asked again for a while where magenta doesn't answer, by the same id, which it keeps
+    once; then given up."""
+
+    def __init__(self, at=None, key=None, again=AGAIN):
+        self.at, self.key, self.again = urllib.parse.urlsplit(at or ''), key, again
+        self.waiting = queue.Queue(WAITING)
+        self.well = True           # did it answer the last time?
+        if at and key:
+            threading.Thread(target=self.run, daemon=True).start()
+
+    def keep(self, said):
+        """In line to be kept; False where nothing is kept, or the line is full."""
+        if not self.key or not self.at.netloc:
+            return False
+        try:
+            self.waiting.put_nowait(said)
+            return True
+        except queue.Full:
+            return False
+
+    def run(self):
+        while True:
+            said = self.waiting.get()
+            try:
+                self.one(said)
+            except Exception as e:                      # one that can't be kept is no reason to keep none
+                print('not kept:', type(e).__name__, file=sys.stderr, flush=True)
+
+    def one(self, said):
+        code, answer = self.ask(said)
+        for wait in self.again if self.well else ():
+            if code == 201 or code in REFUSED:
+                break
+            time.sleep(wait)
+            code, answer = self.ask(said)
+        self.well = code == 201 or code in REFUSED
+        if code == 201:
+            url = words(answer.get('url'), 500)
+            return pass_on(said, {'kept': said['id'], 'url': url if url and url.startswith('https://') else None})
+        if code in REFUSED:
+            LISTENERS.unsay(said, name_barred=code == 403)
+            pass_on(said, {'unsaid': said['id']})
+            return LISTENERS.tell_them([said['by']], {'refused': said['id'], 'why': words(answer.get('error'), 200) or 'magenta would not take it'})
+        print('magenta did not keep a message:', code, file=sys.stderr, flush=True)
+        LISTENERS.tell_them([said['by']], {'unkept': said['id']})
+
+    def ask(self, said):
+        """(its status, its answer as a dict); (0, {}) where there was none. Never sent on to another address, the key
+        with it."""
+        kind = http.client.HTTPSConnection if self.at.scheme == 'https' else http.client.HTTPConnection
+        c = kind(self.at.netloc, timeout=15)
+        try:
+            c.request('POST', self.at.path.rstrip('/') + '/api/digs/say/',
+                      body=json.dumps({'id': said['id'], 'dig': said['dig'], 'name': said['name'], 'text': said['text'],
+                                       'song': said['song'] or '', 'crossing': said['crossing'][:100]}),
+                      headers={'Authorization': 'Bearer ' + self.key, 'Content-Type': 'application/json', 'User-Agent': 'together/1'})
+            r = c.getresponse()
+            body = r.read(64 * 1024)
+            try:
+                answer = json.loads(body)
+            except ValueError:
+                answer = {}
+            return r.status, answer if isinstance(answer, dict) else {}
+        except (OSError, http.client.HTTPException):
+            return 0, {}
+        finally:
+            c.close()
+
+
+def pass_on(said, what):
+    """To everybody a message went to: down their lines, and in the rooms among them, where one who isn't counted has no
+    line."""
+    LISTENERS.tell_them(said['to'], what)
+    in_rooms(said, what)
+
+
+def in_rooms(said, what):
+    with ROOMS.lock:
+        for room in said['rooms']:
+            if room in ROOMS.rooms:
+                ROOMS.tell(ROOMS.rooms[room], what)
+
+
+def magenta_key():
+    """The key the service was handed (systemd's LoadCredential); None where it was handed none."""
+    try:
+        with open(os.path.join(os.environ['CREDENTIALS_DIRECTORY'], 'magenta-key')) as f:
+            return f.read().strip() or None
+    except (KeyError, OSError):
+        return None
+
+
 class Ear(list):
     def __init__(self):
         super().__init__()
@@ -490,6 +758,7 @@ class Ear(list):
 ROOMS = Rooms()
 LISTENERS = Here()
 THE_WIKI = Wiki()
+KEEPER = Keeper()
 STREAMS = {}                   # (address, kind) -> streams it holds open
 STREAMS_LOCK = threading.Lock()
 
@@ -554,6 +823,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.plain(503, 'too many listeners')
         self.say_here(who)
 
+    def hear_said(self):
+        """Something said to whoever else is there (Here.speak). Only by somebody signed in to the wiki, from a page of the
+        wiki's own, and only as them."""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n <= 0 or n > MOST_SAYING:
+            return self.plain(413, 'too big')
+        try:
+            body = json.loads(self.rfile.read(n))
+        except ValueError:
+            return self.plain(400, 'not JSON')
+        who = body.get('by') if isinstance(body, dict) else None
+        text = spoken(body.get('text')) if isinstance(body, dict) else None
+        if not isinstance(who, str) or not WHO.match(who) or text is None:
+            return self.plain(400, 'say something, in %d characters or fewer' % MOST_TEXT)
+        name = self.signed_in()
+        if name is None:
+            return self.plain(401, 'sign in to PickiPedia to say something')
+        said = LISTENERS.speak(who, name, text)
+        if isinstance(said, str):
+            return self.plain(*{'gone': (409, 'put a song on first'), 'fast': (429, 'slow down a little'),
+                                'barred': (403, 'you can’t talk here just now')}[said])
+        in_rooms(said, {'said': {k: said[k] for k in ('id', 'dig', 'name', 'text')}})
+        kept = KEEPER.keep(said)
+        self.say({'said': {k: said[k] for k in ('id', 'dig', 'name', 'text')}, 'heard': said['heard'], 'keeping': kept})
+
     def signed_in(self):
         """The name the asker is signed in to the wiki by, or None. Only for a page of the wiki's own: another site's
         page can have a browser post here with its cookies, and would read in the answer who had come to it."""
@@ -570,6 +864,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if HERE.match(self.path):
             return self.hear_here()
+        if SAY.match(self.path):
+            return self.hear_said()
         m = ROOM.match(self.path)
         if not m or m.group(2):
             return self.plain(404, 'no such room')
@@ -580,7 +876,9 @@ class Handler(BaseHTTPRequestHandler):
             post = json.loads(self.rfile.read(n))
         except ValueError:
             return self.plain(400, 'not JSON')
-        if not isinstance(post, dict) or not isinstance(post.get('seq'), int) or not isinstance(post.get('by'), str):
+        # (true is an int to Python and no number to a browser, which takes what has no seq for the relay's own word: anybody
+        # with a room's link could have said something there under anybody's name)
+        if not isinstance(post, dict) or type(post.get('seq')) is not int or not isinstance(post.get('by'), str):
             return self.plain(400, 'a post has a seq and a by')
         if not ROOMS.post(m.group(1), post):
             return self.plain(503, 'too many rooms')
@@ -636,14 +934,21 @@ class Handler(BaseHTTPRequestHandler):
             LISTENERS.unfollow(key, ear)
 
     def hold(self, who):
-        """A listener's own line, with nothing on it, held for as long as their page is there."""
+        """A listener's own line, held for as long as their page is there. On it is what is said to them (Here.speak), and
+        a word to look when somebody has come."""
         here = LISTENERS
-        here.opens(who)
+        ear = here.opens(who)
         held = True
+
+        def news():
+            with here.lock:
+                said, ear[:] = list(ear), []
+                ear.event.clear()
+                return said
         try:
-            held = self.stream(Ear(), lambda: [], kind='line')
+            held = self.stream(ear, news, kind='line')
         finally:
-            here.falls(who, was_held=held)
+            here.falls(who, ear, was_held=held)
         if held:
             time.sleep(FALLEN + 0.1)
             here.sweep()
@@ -708,7 +1013,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(port=8765, host='127.0.0.1', wiki=WIKI):
+    global KEEPER
     THE_WIKI.at = wiki
+    KEEPER = Keeper(os.environ.get('MAGENTA'), magenta_key())
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
     httpd.serve_forever()

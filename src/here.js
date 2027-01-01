@@ -33,12 +33,14 @@ const songOf = ( r ) => ( { cid: r.cid, song: typeof r.song === 'string' ? r.son
 const isSong = ( r ) => !! r && typeof r.cid === 'string' && !! r.cid;
 
 /**
- * The relay's answer, or null where it isn't one: {listening, going, resting, digs, now, dig, along}.
+ * The relay's answer, or null where it isn't one: {listening, going, resting, digs, now, dig, along, hears}.
  * `digs`: [{id, cid, song, n, rest, who, along, by, together, songs, came, next}], the song it is on, how many in it are
  * listening and how many have it paused, those who show their name but this listener ([{name, on: devices}]), the key to
  * dig along with it by and whose name that is, whether it is a shared rabbithole, how many songs in it is, the one it
  * came by ({cid, song, mark}: who was followed from there, and why), and those lined up in it; `going` and `resting`:
  * how many digs there are, listed or not, that somebody is listening in, and that are paused; `dig`: this listener's own. `now`: the songs on, [{cid, song, n, who}]. `along`: how many are along with this listener.
+ * `hears`: whoever would hear this listener say something now (talk.js): {n, who, digs: the other digs they are in, meets: those
+ * of them whose path this one crosses just now, on the same song: [{id, who}]}; null where they are not counted themselves.
  */
 export function hereSaid( answer ) {
 	const count = ( n ) => Number.isInteger( n ) && n >= 0;
@@ -51,7 +53,9 @@ export function hereSaid( answer ) {
 		by: typeof d.by === 'string' && d.by ? d.by : null, together: d.together === true, songs: count( d.songs ) ? d.songs : 0,
 		came: isSong( d.came ) ? { ...songOf( d.came ), mark: d.came.mark || null } : null, next: ( Array.isArray( d.next ) ? d.next : [] ).filter( isSong ).map( songOf ) } ) );
 	const listed = ( are ) => digs.filter( are ).length, told = ( n ) => ( count( n ) ? n : 0 );
-	return { listening: answer.listening, going: Math.max( listed( ( d ) => d.n > 0 ), told( answer.going ) ), resting: Math.max( listed( ( d ) => ! d.n ), told( answer.resting ) ), digs,
+	const hears = answer.hears && count( answer.hears.n ) ? answer.hears : null, some = ( rows ) => ( Array.isArray( rows ) ? rows : [] );
+	return { hears: hears && { n: hears.n, who: names( hears.who ), digs: some( hears.digs ).filter( key ), meets: some( hears.meets ).filter( ( m ) => m && key( m.id ) ).map( ( m ) => ( { id: m.id, who: names( m.who ) } ) ) },
+		listening: answer.listening, going: Math.max( listed( ( d ) => d.n > 0 ), told( answer.going ) ), resting: Math.max( listed( ( d ) => ! d.n ), told( answer.resting ) ), digs,
 		now: fit( answer.now ).map( ( r ) => ( { ...songOf( r ), n: r.n, who: names( r.who ) } ) ), dig: key( answer.dig ), along: count( answer.along ) ? answer.along : 0 };
 }
 
