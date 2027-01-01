@@ -12,7 +12,7 @@
  * picker-queue.test.js: this is about who the rabbit is on and what it
  * lines up, not about Webamp.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { ref, nextTick } from 'vue';
 import { setActivePinia, createPinia } from 'pinia';
 
@@ -46,6 +46,7 @@ vi.mock( '../../src/stores/walk.js', () => ( { useWalkStore: () => globalThis.__
 
 import { usePickerStore, rabbitMovesTo } from '../../src/stores/picker.js';
 import { useListenStore } from '../../src/stores/listen.js';
+import { drawBy } from '../../src/reach.js';
 
 const AUGUST = 'QmAugust';
 const PAINT = 'QmPaint';
@@ -102,10 +103,10 @@ function world( { ready = [ AUGUST, PAINT, JIG, REUBEN ], plays } = {} ) {
 	};
 	return {
 		queue,
-		/** A recording starts, with this band on its cards; what was queued behind the last one is spent, and the walk has heard it. */
-		async plays( cid, on ) {
+		/** A recording starts, with this band on its cards; what was queued behind the last one is spent, and the walk has heard it, come to by `via`. */
+		async plays( cid, on, via = null ) {
 			queue.length = 0;
-			hops.value = hops.value.concat( [ { cid } ] );
+			hops.value = hops.value.concat( [ { cid, via: via && { name: via } } ] );
 			cards.value = on.map( ( name ) => ( { name } ) );
 			song.value = { _trackCid: cid, title: cid };
 			await settle();
@@ -639,5 +640,98 @@ describe( 'a chase from a song its picker is not on', () => {
 		expect( globalThis.__songs.queueCid ).not.toHaveBeenCalled();
 		expect( [ picker.mode, picker.following, picker.next ] ).toEqual( [ 'chase', 'Harry Clark', null ] );
 		expect( picker.moved ).toEqual( { waits: 2, to: 'Harry Clark' } );
+	} );
+} );
+
+/**
+ * A quest moves on, song after song.
+ *
+ * Justin, #connectome, 31 Dec 2026, 21:41Z: "I just listened to like 10 SGP songs in a row, with Sam as the
+ * questy-rabbit the whole time ... plenty of his shows had other pickers we hadn't quested yet."
+ */
+describe( 'a quest among tapes', () => {
+	const tape = ( n ) => 'archive.org/sgp' + n + '/t01';
+	const SAM = 'Samson Grisman', RIC = 'Ric Robinson', AARON = 'Aaron Lipp', CORY = 'Cory Walker';
+	const band = [ SAM, RIC, AARON ];
+	beforeEach( () => {
+		setActivePinia( createPinia() );
+		globalThis.__titles = {};
+		drawBy( () => 0.99 );                                        // the lot draws shows
+	} );
+	afterEach( () => {
+		drawBy( null );
+		globalThis.__live = {};
+	} );
+
+	it( 'goes to somebody it has not followed yet, though the picker it is on has a tape left', async () => {
+		const w = world( { plays: {} } ), picker = usePickerStore(), rabbits = [];
+		let via = null;
+		for ( let n = 1; n <= 7; n++ ) {
+			globalThis.__live = Object.fromEntries( band.map( ( name, i ) => [ name, { song: 'Song ' + n, cid: tape( n * 10 + i ) } ] ) );
+			await w.plays( tape( n ), band, via );
+			via = picker.following;
+			rabbits.push( via );
+			expect( w.queue ).toEqual( [ tape( n * 10 + band.indexOf( via ) ) ] );
+		}
+		expect( new Set( rabbits.slice( 0, 3 ) ).size ).toBe( 3 );   // each of the three before any of them again
+		rabbits.forEach( ( name, i ) => i > 2 && expect( name ).toBe( rabbits[ i - 3 ] ) );   // and then round by who was longest ago
+	} );
+
+	it( 'stays on its picker where nobody else on the song leads anywhere', async () => {
+		globalThis.__live = { [ SAM ]: { song: 'Opus 38', cid: tape( 9 ) } };
+		const w = world( { plays: {} } ), picker = usePickerStore();
+		await w.plays( tape( 1 ), band );
+		await w.plays( tape( 2 ), band, SAM );
+		expect( picker.following ).toBe( SAM );
+		expect( w.queue ).toEqual( [ tape( 9 ) ] );
+	} );
+
+	it( 'favours a picker with studio work to hear only where a record is what comes next', async () => {
+		for ( const [ lot, who, queued ] of [ [ 0.99, RIC, tape( 9 ) ], [ 0, CORY, JIG ] ] ) {
+			setActivePinia( createPinia() );
+			drawBy( () => lot );
+			globalThis.__live = { [ RIC ]: { song: 'Opus 38', cid: tape( 9 ) }, [ CORY ]: { song: 'Big Mon', cid: tape( 8 ) } };
+			const w = world( { plays: { [ CORY ]: [ "Song:Barlow's Jig" ] } } ), picker = usePickerStore();
+			await w.plays( tape( 1 ), [ SAM ] );
+			await w.plays( tape( 2 ), [ CORY, RIC ], CORY );           // followed already; Ric is not
+			expect( picker.following ).toBe( who );
+			expect( w.queue ).toEqual( [ queued ] );
+		}
+	} );
+
+	it( 'knows somebody by their page where the chart calls them something else', async () => {
+		globalThis.__titles = { 'Justin Holmes': 'Justin Myles Holmes' };
+		drawBy( () => 0 );
+		const w = world( { plays: { 'Justin Myles Holmes': [ 'Song:Paint Exchange' ] } } ), picker = usePickerStore();
+		await w.plays( tape( 1 ), [ 'Justin Holmes' ] );
+		expect( picker.following ).toBe( 'Justin Myles Holmes' );
+		expect( picker.rabbitCard ).toBe( 'Justin Holmes' );
+		expect( w.queue ).toEqual( [ PAINT ] );
+	} );
+
+	it( 'goes on from a song whose chart names nobody, by whoever its page credits on it', async () => {
+		globalThis.__live = { [ SAM ]: { song: 'Opus 38', cid: tape( 9 ) } };
+		const w = world( { plays: { [ SAM ]: [ 'Song:QmJig' ] } } ), picker = usePickerStore();
+		globalThis.__graph.band = { 'Song:QmJig': { [ SAM ]: [ 'bass' ] } };   // (a recording's title is its cid in this world)
+		await w.plays( JIG, [] );
+		expect( picker.following ).toBe( SAM );
+		expect( w.queue ).toEqual( [ tape( 9 ) ] );
+		expect( picker.moved ).toBe( null );
+	} );
+
+	it( 'does not go round one night by everybody who was only ever taped there: whoever leads off it is asked first', async () => {
+		const here = ( name, n, item ) => [ name, { song: 'Song ' + n, cid: 'archive.org/' + item + '/t0' + n, item } ];
+		globalThis.__live = Object.fromEntries( [ here( RIC, 5, 'sgp1' ), here( AARON, 6, 'sgp1' ), here( SAM, 7, 'sgp9' ) ] );
+		const w = world( { plays: {} } ), picker = usePickerStore();
+		await w.plays( tape( 1 ), band, SAM );                       // Sam was followed here, and he alone has another tape
+		expect( picker.following ).toBe( SAM );
+		expect( w.queue ).toEqual( [ 'archive.org/sgp9/t07' ] );
+		// with nobody leading off it, a song of the same night after all
+		setActivePinia( createPinia() );
+		globalThis.__live = Object.fromEntries( [ here( RIC, 5, 'sgp1' ) ] );
+		const v = world( { plays: {} } );
+		usePickerStore();
+		await v.plays( tape( 1 ), band );
+		expect( v.queue ).toEqual( [ 'archive.org/sgp1/t05' ] );
 	} );
 } );

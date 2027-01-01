@@ -14,6 +14,13 @@
  * bar has a button (RabbitholeHeader.vue): the song on is the listener's to stop.
  */
 export const ASKED_AT = '/rabbithole/index.html?newest';
+/**
+ * The bacon graphs come from the wiki, and ship by themselves, oftener than the player does. An open page went on drawing by
+ * the ones it had come with: the way ahead was put right in the site at 21:45Z on 31 Dec 2026, and Justin, at 21:47Z, saw it
+ * as it was before ("the ending animation is still very buggy", #connectome). They are asked after too: the script's
+ * size, by its ETag (its date is new with every build of the wiki, changed or not). The first answer is what this page has.
+ */
+export const GRAPHS = '/assets/connectome/connectome.js';
 export const SCOPE = '/rabbithole/';
 /** Asked as the page opens, whenever it is come back to, and this often while it is looked at; never twice in LEAST. */
 const EVERY = 10 * 60 * 1000;
@@ -26,6 +33,11 @@ const TRIED = 'rabbithole-loaded-again-for';
 export function buildOf( html ) {
 	const names = String( html ).match( /assets\/index-[\w-]+\.(?:js|css)/g ) || [];
 	return [ ...new Set( names ) ].sort().join( ' ' );
+}
+
+/** A file's size, from the ETag Apache gives it ("d25eb-663f54a0dddf9": size, then date); '' where it says none. Pure. */
+export function sizeOf( etag ) {
+	return ( /^(?:W\/)?"?([0-9a-f]+)-/.exec( etag || '' ) || [ '', '' ] )[ 1 ];
 }
 
 /** The build of the page that is open. */
@@ -55,7 +67,7 @@ async function letGo( worker ) {
 export function freshLine( { busy, onStale },
 	{ win = globalThis.window, clock = globalThis, now = () => Date.now(), ask: fetches = ( ...a ) => globalThis.fetch( ...a ) } = {} ) {
 	const doc = win.document, here = buildHere( doc ), opened = now();
-	let alarm = null, last = -Infinity, stale = false, going = false;
+	let alarm = null, last = -Infinity, stale = false, going = false, graphs = '';
 
 	/** Loaded again for this build already? Said as it is asked; a browser that keeps nothing is not sent round. */
 	function tried( build ) {
@@ -82,6 +94,20 @@ export function freshLine( { busy, onStale },
 		}
 	}
 
+	/** Are the graphs other ones than this page came with? The first time of asking says which those are. */
+	async function newGraphs() {
+		let size = '';
+		try {
+			const r = await fetches( GRAPHS, { method: 'HEAD', cache: 'no-store' } );
+			size = r.ok ? sizeOf( r.headers.get( 'etag' ) ) : '';
+		} catch ( e ) {
+			// no answer is no news
+		}
+		const was = graphs;
+		graphs = graphs || size;
+		return !! was && !! size && size !== was;
+	}
+
 	async function ask() {
 		clock.clearTimeout( alarm );
 		if ( stale || ! here ) {
@@ -99,7 +125,8 @@ export function freshLine( { busy, onStale },
 		} catch ( e ) {
 			// no answer is no news
 		}
-		if ( ! newest || newest === here ) {
+		const drawn = await newGraphs();
+		if ( ! drawn && ( ! newest || newest === here ) ) {
 			return;
 		}
 		stale = true;

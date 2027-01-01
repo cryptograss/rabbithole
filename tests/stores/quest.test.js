@@ -4,45 +4,41 @@
  * Justin's items 27 and 28, #rabbithole, 15 Nov 2026.
  */
 import { describe, it, expect } from 'vitest';
-import { questPick, anotherTrack, anyOf } from '../../src/stores/picker.js';
+import { questOrder, followedIn, anotherTrack, anyOf } from '../../src/stores/picker.js';
 
 const first = ( list ) => list[ 0 ];
 const band = [ 'Maddie Denton', 'Kyle Tuttle', 'Harry Clark' ];
 
-describe( 'questPick', () => {
-	it( 'hands you somebody other than the picker the last song handed you', () => {
-		expect( questPick( band, { last: 'Maddie Denton', choose: first } ) ).toBe( 'Kyle Tuttle' );
+describe( 'questOrder', () => {
+	const asIs = ( list ) => list.slice();
+
+	it( 'turns first to whoever this rabbithole has not followed yet (Justin, 31 Dec 2026, 21:41Z)', () => {
+		expect( questOrder( band, [ 'Maddie Denton', 'Harry Clark' ], asIs )[ 0 ] ).toBe( 'Kyle Tuttle' );
 	} );
 
-	it( 'passes over a picker whose every song this rabbithole has played', () => {
-		const played = new Set( [ 'Kyle Tuttle' ] );
-		const name = questPick( band, {
-			last: 'Maddie Denton', unplayed: ( who ) => ! played.has( who ), choose: first,
-		} );
-		expect( name ).toBe( 'Harry Clark' );
+	it( 'with everybody followed, to whoever was longest ago, by the last time each was', () => {
+		expect( questOrder( band, [ 'Maddie Denton', 'Harry Clark', 'Kyle Tuttle', 'Maddie Denton' ], asIs ) )
+			.toEqual( [ 'Harry Clark', 'Kyle Tuttle', 'Maddie Denton' ] );
 	} );
 
-	it( 'takes anybody when that is true of the whole band', () => {
-		// "unless that's true of the entire ensemble for the current track".
-		const name = questPick( band, { last: null, unplayed: () => false, choose: first } );
-		expect( name ).toBe( 'Maddie Denton' );
+	it( 'knows a name however it is cased, and leaves nobody out', () => {
+		expect( questOrder( band, [ 'maddie denton' ], asIs ) ).toEqual( [ 'Kyle Tuttle', 'Harry Clark', 'Maddie Denton' ] );
+		expect( questOrder( [], [ 'Maddie Denton' ] ) ).toEqual( [] );
 	} );
 
-	it( 'hands you the same picker again when the band is one person', () => {
-		expect( questPick( [ 'Justin Holmes' ], { last: 'Justin Holmes', choose: first } ) )
-			.toBe( 'Justin Holmes' );
-	} );
-
-	it( 'is null when the song has no band the graph knows', () => {
-		expect( questPick( [], { last: null, choose: first } ) ).toBe( null );
-	} );
-
-	it( 'chooses at random by default, so the rabbithole is not a running order', () => {
+	it( 'takes the ones never followed in any order, so the rabbithole is not a running order', () => {
 		const seen = new Set();
 		for ( let i = 0; i < 80; i++ ) {
-			seen.add( questPick( band, { last: null } ) );
+			seen.add( questOrder( band )[ 0 ] );
 		}
 		expect( seen.size ).toBeGreaterThan( 1 );
+	} );
+} );
+
+describe( 'followedIn', () => {
+	it( 'is who the hops were come to by, oldest first; a hop come to by nobody is left out', () => {
+		expect( followedIn( [ { cid: 'a', via: null }, { cid: 'b', via: { name: 'Sam Grisman' } }, { cid: 'c' }, { cid: 'd', via: { name: 'Kyle Tuttle' } } ] ) )
+			.toEqual( [ 'Sam Grisman', 'Kyle Tuttle' ] );
 	} );
 } );
 

@@ -11,10 +11,10 @@
  *   is made where you meet a picker, on their page, and it names the song
  *   before you take it.
  * - A *quest* is the rest of the time, which is most of it: every song
- *   hands you one of its own band, and that picker's next song is what
- *   plays when this one ends. A picker whose every song this rabbithole
- *   has already played is passed over, unless that is true of the whole
- *   band, when there is nowhere new to go and any of them will do.
+ *   hands you one of its own band, somebody this rabbithole has not
+ *   followed yet where there is one (questOrder), and that picker's next
+ *   song is what plays when this one ends. A picker with nothing left to
+ *   play is passed over.
  *
  * Either way one song is lined up behind what is playing, never more, so a
  * song that ends goes to the next song, no matter what (item 28). When
@@ -34,9 +34,10 @@
  * who's only copyleft studio work has already been played in this
  * rabbithole, then move on to green lines (copyleft live recordings)"):
  * their studio recordings in production; then a song of a tape they are on
- * that is a Permanent Release (wiki/live.js). And an automatic rabbit goes
- * where the priority is: when a live song comes on with somebody on it who
- * has studio work this rabbithole has not played, the rabbit is theirs.
+ * that is a Permanent Release (wiki/live.js). Which of the two a quest goes
+ * to is drawn by lot (reach.js), and an automatic rabbit goes by what was
+ * drawn: for a record, to somebody on the song who has studio work this
+ * rabbithole has not played; for a show, to anybody on it with a tape.
  *
  * The studio songs come from the wiki's performer graph (Has performer), the same
  * one the rabbithole trail walks; the tapes from the bacon graph's file. What has played comes from the walk
@@ -51,6 +52,7 @@ import { recordsOn } from '../trail.js';
 import { recordsOf, parsePage } from '../wiki/api.js';
 import { cardOf } from '../wiki/infobox.js';
 import { mixOf, reachOrder, reachesRecords, reachesShows, reachesTalks, readReach, sameMix, writeReach } from '../reach.js';
+import { archiveParts, isArchiveTrack } from '../wiki/archive.js';
 import { hasGreen, liveAny, liveFor } from '../wiki/live.js';
 import { hasTalk, talkAny, talkFor } from '../wiki/talks.js';
 import { interrupts, linedUp, performerGraph, songCid, towards } from '../wiki/queue.js';
@@ -177,28 +179,32 @@ export function sentVia( graph, name, found, here ) {
 }
 
 /**
- * Who this song hands you: one of its own band, not the one the song
- * before handed you, and not a picker whose every song this rabbithole
- * has already played -- unless that is true of the whole band, when the
- * rabbithole has nowhere new to go and any of them will do (Justin's item
- * 27, 15 Nov 2026).
+ * Who of a band a quest turns to first: the ones this rabbithole has not
+ * followed anywhere yet, in any order, then the rest, whoever was followed
+ * longest ago first.
  *
- * Pure: the band's names in, one name out.
+ * Justin, #connectome, 31 Dec 2026, 21:41Z: "I'm on quest mode and it
+ * doesn't seem to be switching pickers. I just listened to like 10 SGP
+ * songs in a row, with Sam as the questy-rabbit the whole time ... plenty
+ * of his shows had other pickers we hadn't quested yet." A show was asked
+ * first of whoever the rabbit was on already, and Sam has 160 tapes.
  *
- * @param {string[]} names The band, as the chart names them.
- * @param {Object} [options]
- * @param {?string} [options.last] Who the song before handed you.
- * @param {Function} [options.unplayed] Has this picker a song still to play?
- * @param {Function} [options.choose] Which of the candidates; random by default.
- * @return {?string} The picker, or null when there is no band to ask.
+ * Pure.
+ *
+ * @param {string[]} names The band.
+ * @param {string[]} followed Who has been followed, oldest first (followedIn).
+ * @param {Function} [shuffle] The order of the ones never followed; random by default.
+ * @return {string[]}
  */
-export function questPick( names, { last = null, unplayed = () => true, choose = anyOf } = {} ) {
-	const others = names.filter( ( name ) => name !== last );
-	// A band of one hands you the same picker again rather than nobody.
-	const band = others.length ? others : names;
-	const fresh = band.filter( unplayed );
-	const from = fresh.length ? fresh : band;
-	return from.length ? choose( from ) : null;
+export function questOrder( names, followed = [], shuffle = inAnyOrder ) {
+	const when = followed.map( ( name ) => name.toLowerCase() );
+	const last = ( name ) => when.lastIndexOf( name.toLowerCase() );
+	return shuffle( names ).sort( ( a, b ) => last( a ) - last( b ) );
+}
+
+/** Who a walk's hops were come to by following, oldest first. Pure. */
+export function followedIn( hops ) {
+	return hops.filter( ( hop ) => hop.via && hop.via.name ).map( ( hop ) => hop.via.name );
 }
 
 /**
@@ -212,8 +218,8 @@ export function questPick( names, { last = null, unplayed = () => true, choose =
  * the rabbit needs to change to another picker for whom a next song is
  * available."
  *
- * Which of them, when several have one: any, as a quest chooses (a quest is
- * not a running order, and nor is this). Nobody but one with a song: where
+ * Which of them, when several have one: any, or as `choose` says (moveOn
+ * goes by questOrder). Nobody but one with a song: where
  * none of the band has one the rabbit stays where it is, and the floor
  * (lineUpSomething) names the next song. Pure.
  *
@@ -514,6 +520,23 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 * @return {Promise<boolean>} Whether the rabbit moved.
 	 */
 	/**
+	 * Who is on the song on now: its cards. Or, where its chart names nobody, whoever its Song page credits on this
+	 * recording: Moon Factory and Cork Board came on with no cards, so a quest had nobody to follow from either and the
+	 * floor picked for it (31 Dec 2026).
+	 */
+	async function onNow( graph ) {
+		const page = songs.current && songs.current.title ? 'Song:' + songs.current.title : null;
+		if ( player.cards.length || ! page || isArchiveTrack( currentCid() ) || ! ( graph.band && graph.band[ page ] ) ) {
+			return player.cards.map( ( card ) => card.name );
+		}
+		const names = await recordsOf( currentCid() );
+		return Object.keys( graph.band[ page ] ).filter( ( name ) => {
+			const theirs = recordsOn( graph, page, name );
+			return ! names.length || ! theirs.length || names.some( ( n ) => theirs.includes( n ) );
+		} );
+	}
+
+	/**
 	 * The band of the song on now as the graph knows them, each with the
 	 * card that is theirs: a card's name where the graph has it, else the
 	 * name of the page that name comes to (the wiki follows the redirect;
@@ -529,17 +552,17 @@ export const usePickerStore = defineStore( 'picker', () => {
 		const known = async ( name ) => !! name && ( ( graph.plays[ name ] || [] ).length > 0 || await hasGreen( name ) ||
 			( reachesTalks( reach.value ) && await hasTalk( name ) ) );
 		const band = new Map();
-		for ( const card of player.cards ) {
-			let page = card.name;
+		for ( const name of await onNow( graph ) ) {
+			let page = name;
 			if ( ! await known( page ) ) {
 				try {
-					page = ( await cardOf( card.name, parsePage ) ).title;
+					page = ( await cardOf( name, parsePage ) ).title;
 				} catch ( err ) {
 					page = null;
 				}
 			}
 			if ( await known( page ) && ! band.has( page ) ) {
-				band.set( page, card.name );
+				band.set( page, name );
 			}
 		}
 		return band;
@@ -549,7 +572,7 @@ export const usePickerStore = defineStore( 'picker', () => {
 		const from = following.value;
 		const graph = await performerGraph();
 		const cardFor = await bandByPage( graph );
-		const band = [ ...cardFor.keys() ];
+		const band = questOrder( [ ...cardFor.keys() ], followed() );
 		const nexts = new Map();
 		for ( const name of band ) {
 			if ( name !== from ) {
@@ -564,13 +587,13 @@ export const usePickerStore = defineStore( 'picker', () => {
 		}
 		// The kinds in the order drawn for this move (reach.js): the first of them anybody else on the song has. A
 		// record is whoever has studio work left; a show or a talk, whoever of them has one.
-		const studio = rabbitMovesTo( band, { from, hasNext: ( name ) => !! nexts.get( name ) } );
+		const studio = rabbitMovesTo( band, { from, hasNext: ( name ) => !! nexts.get( name ), choose: ( able ) => able[ 0 ] } );
 		let to = null;
 		for ( const kind of reachOrder( reach.value ) ) {
 			if ( kind === 'records' ) {
 				to = studio;
 			} else {
-				for ( const name of inAnyOrder( band.filter( ( n ) => n !== from ) ) ) {
+				for ( const name of band.filter( ( n ) => n !== from ) ) {
 					const found = await ( kind === 'shows' ? liveNext( name ) : talkNext( name ) );
 					if ( found ) {
 						nexts.set( name, found );
@@ -642,6 +665,9 @@ export const usePickerStore = defineStore( 'picker', () => {
 		}
 	}
 
+	/** Who this rabbithole has followed anywhere, oldest first; what was cut from the walk was followed all the same. */
+	const followed = () => followedIn( [ ...walk.cut, ...walk.hops ] );
+
 	let questing = 0;
 	/**
 	 * This song's turn to choose: one of its band, and their next song
@@ -650,32 +676,12 @@ export const usePickerStore = defineStore( 'picker', () => {
 	 */
 	async function quest() {
 		const mine = ++questing;
-		const band = player.cards.map( ( card ) => card.name );
-		const graph = await performerGraph();
-		// Only a picker the graph knows has anywhere to lead.
-		const known = band.filter( ( name ) => ( graph.plays[ name ] || [] ).length );
-		const nexts = new Map();
-		for ( const name of known ) {
-			nexts.set( name, await studioFor( name ) );
-		}
-		if ( mine !== questing || mode.value !== 'quest' ) {
-			return;
-		}
-		// Studio work first: whoever of the band has some this rabbithole has not played. So a live song that
-		// comes on with such a picker on it hands the rabbit to them (Justin, #connectome, 7 Dec 2026, 22:01Z).
-		const picked = questPick( known, {
-			last: following.value,
-			unplayed: ( who ) => !! nexts.get( who ),
-		} );
-		// The kinds in the order drawn for this song (reach.js), and the first of them this band has: a record is
-		// that studio work; a show or a talk, the picker the rabbit is on first.
-		const studio = !! ( picked && nexts.get( picked ) );
-		let live = null;
-		for ( const kind of reachOrder( reach.value ) ) {
-			if ( kind === 'records' ? studio : ( live = await questOther( graph, kind === 'shows' ? liveNext : talkNext ) ) ) {
-				break;
-			}
-		}
+		const from = following.value;
+		const cardFor = await bandByPage( await performerGraph() );
+		const isOn = ( page ) => page === from || cardFor.get( page ) === from;
+		const others = questOrder( [ ...cardFor.keys() ].filter( ( page ) => ! isOn( page ) ), followed() );
+		const on = [ ...cardFor.keys() ].filter( isOn );
+		const found = await questNext( others.concat( on ) );
 		if ( mine !== questing || mode.value !== 'quest' ) {
 			return;
 		}
@@ -683,46 +689,51 @@ export const usePickerStore = defineStore( 'picker', () => {
 		// all the same, so pressing next moved the rabbit and played nothing (Justin, #connectome, 21 Nov 2026,
 		// 19:35Z: "I played Victory, and then when I pressed "next", the player did not advance to the next
 		// track. The only apparent change is that the rabbit moved to a different picker.").
-		const stays = picked && ! nexts.get( picked ) && following.value && known.includes( following.value );
-		const name = live ? live.name : ( stays ? following.value : picked );
+		const name = found ? found.name : ( on.length ? from : others[ 0 ] || null );
 		following.value = name;
 		next.value = null;
-		if ( live ) {
-			onCard.value = { page: live.name, card: live.card };
+		if ( cardFor.has( name ) && cardFor.get( name ) !== name ) {
+			onCard.value = { page: name, card: cardFor.get( name ) };
 		}
-		const theirs = live ? live.next : ( name ? nexts.get( name ) : null );
 		// One song behind this one, never more: a record playing through, or
 		// a trail queued to here, is already the answer to what comes next.
 		// And behind the end of the walk the answer is the walk's own next
 		// song, whatever this one's band could offer (re, 16 Nov 2026).
-		if ( theirs && ! songs.queuedCids.length && ! standingBack() ) {
-			walk.mark( theirs.cid, viaPicker( graph, theirs.song, name, 'quest' ) );
-			if ( await queueOurs( theirs.cid, () => ! standingBack() ) ) {
-				next.value = theirs;
+		if ( found && ! songs.queuedCids.length && ! standingBack() ) {
+			walk.mark( found.next.cid, viaPicker( await performerGraph(), found.next.song, name, 'quest' ) );
+			if ( await queueOurs( found.next.cid, () => ! standingBack() ) ) {
+				next.value = found.next;
 			}
 		}
 	}
 
 	/**
-	 * A live recording for a quest, or a talk: a song of a tape one of this
-	 * band is on (liveNext) or an episode about one of them (talkNext), the
-	 * picker the rabbit is on first and then any of the others.
+	 * Where a quest goes: the kinds in the order drawn for this song (reach.js), and for each the first of these
+	 * who has one. Drawing a record is what favours whoever has studio work this rabbithole has not played, and
+	 * drawing a show favours nobody for it (Justin, #connectome, 31 Dec 2026, 21:41Z: "I think it does make sense
+	 * to favor artists who have copyleft studio tracks that we haven't heard yet, but only if the quest is about to
+	 * lead us to such a track").
 	 *
-	 * @param {Object} graph The performer graph.
-	 * @param {Function} nextOf liveNext or talkNext.
-	 * @return {Promise<?{name: string, card: string, next: Object}>}
+	 * A song of a tape this rabbithole has been to comes after anything else any of them has. A band nobody else ever
+	 * taped, each of them turned to in turn, was six songs of one night (31 Dec 2026).
+	 *
+	 * @param {string[]} pages Who to ask, in order.
+	 * @return {Promise<?{name: string, next: Object}>}
 	 */
-	async function questOther( graph, nextOf ) {
-		const cardFor = await bandByPage( graph );
-		const pages = [ ...cardFor.keys() ];
-		const on = pages.filter( ( page ) => page === following.value || cardFor.get( page ) === following.value );
-		for ( const name of on.concat( inAnyOrder( pages.filter( ( page ) => ! on.includes( page ) ) ) ) ) {
-			const found = await nextOf( name );
-			if ( found ) {
-				return { name, card: cardFor.get( name ), next: found };
+	async function questNext( pages ) {
+		const nextOf = { records: studioFor, shows: liveNext, talks: talkNext };
+		const been = new Set( [ ...heardOrLinedUp() ].filter( isArchiveTrack ).map( ( cid ) => archiveParts( cid ).item ) );
+		let back = null;
+		for ( const kind of reachOrder( reach.value ) ) {
+			for ( const name of pages ) {
+				const found = await nextOf[ kind ]( name );
+				if ( found && ! ( found.item && been.has( found.item ) ) ) {
+					return { name, next: found };
+				}
+				back = back || ( found && { name, next: found } );
 			}
 		}
-		return null;
+		return back;
 	}
 
 	/**
