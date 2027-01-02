@@ -33,12 +33,11 @@ describe( 'which file is the product', () => {
 		expect( pages ).toEqual( [ 'index.html' ] );
 	} );
 
-	it( 'loads Webamp as a classic script before the app, from public/', () => {
+	it( 'loads Webamp as a classic script beside the app, from public/', () => {
 		const html = read( 'index.html' );
 		// A root-relative path to public/: Vite prefixes the base in dev and
 		// in the build alike. (%BASE_URL% is prefixed twice in dev.)
-		expect( html ).toMatch( /<script src="\/vendor\/webamp\.bundle\.js"><\/script>/ );
-		expect( html.indexOf( 'webamp.bundle.js' ) ).toBeLessThan( html.indexOf( 'src/main.js' ) );
+		expect( html ).toMatch( /<script async src="\/vendor\/webamp\.bundle\.js" / );
 		expect( existsSync( resolve( root, 'public/vendor/webamp.bundle.js' ) ) ).toBe( true );
 	} );
 

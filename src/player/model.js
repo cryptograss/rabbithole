@@ -191,7 +191,7 @@ export class WebampPlayer {
 		// the alternative is "Loading player..." forever, which is how the
 		// jsDelivr failure of October 2026 went unseen.
 		try {
-			const Webamp = webampClass();
+			const Webamp = await webampClass();
 			this.webamp = markRaw( new Webamp( {
 				zindex: 9999,
 				windowLayout: {

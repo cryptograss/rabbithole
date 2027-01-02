@@ -25,12 +25,27 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
 
+    <!-- The bacon graph is a page of its own, in a frame this app opens once it
+         is up, and its files were asked for only then. They are asked for here,
+         as the page begins, so the frame finds them come or coming (Justin,
+         #connectome, 2 Jan 2027: "load times are getting long"). The
+         deliveries' page and a wiki's page open on no graph, and ask nothing. -->
+    <script>
+    if ( /^\/bacon/.test( location.pathname ) || ( ! /^\/delivery-kid/.test( location.pathname ) && ! /[?&](feed|page)\b/.test( location.search ) ) ) {
+        [ 'connectome.js', 'connectome-core.js', 'connectome.css', 'graph-packed.json' ].forEach( function ( f ) {
+            fetch( '/assets/connectome/' + f ).then( function ( r ) { return r.ok && r.blob(); } ).catch( function () {} );
+        } );
+    }
+    </script>
+
     <!-- Webamp, vendored and loaded as a classic script so its UMD wrapper
-         sets window.Webamp before the app's module runs. webamp 1.5.0 ships
+         sets window.Webamp. It is the heaviest file here, and the app runs
+         without waiting for it: the player waits, when there is a song to
+         play (src/player/webamp-global.js). webamp 1.5.0 ships
          only this UMD bundle, and the jsDelivr +esm transform of it served
          JavaScript that did not parse (October 2026), which is why it is
          vendored rather than installed. See src/player/webamp-global.js. -->
-    <script src="/vendor/webamp.bundle.js"></script>
+    <script async src="/vendor/webamp.bundle.js" onload="this.dataset.came = 'yes'" onerror="this.dataset.came = 'no'"></script>
 </head>
 <body>
     <div id="app"></div>

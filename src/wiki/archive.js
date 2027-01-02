@@ -303,10 +303,16 @@ export function songIndex() {
 
 let graphAsked = null;
 
-/** The bacon graph's file, asked once: the same one the graph's own page reads, so a browser has it already. */
+/**
+ * The bacon graph's file, asked once: the same one the graph's own page reads, so a browser has it already. It is
+ * graph.json in fewer words (pickipedia's tools/connectome_pack.py): all that is read of it here, its music, cast and
+ * people, stands in both the same, and its ties, which nothing here reads, are written another way. Where the wiki has
+ * no such file, graph.json.
+ */
 export function baconGraph() {
 	if ( ! graphAsked ) {
-		graphAsked = fetch( '/assets/connectome/graph.json' )
+		graphAsked = fetch( '/assets/connectome/graph-packed.json' )
+			.then( ( r ) => ( r.ok ? r : fetch( '/assets/connectome/graph.json' ) ) )
 			.then( ( r ) => ( r.ok ? r.json() : null ) )
 			.catch( () => null );
 		graphAsked.then( ( graph ) => {
