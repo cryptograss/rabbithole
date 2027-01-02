@@ -41,7 +41,8 @@ const together = useTogetherStore();
 const SRC = '/bacon?walk=full&host=rabbithole&whose=1';
 const frame = ref( null );
 const way = computed( () => look.heard && look.heard.rabbithole );
-const says = computed( () => lookSays( look.row, look.at && look.at.name, way.value && way.value.chasing, look.heard ? ! look.heard.now.playing : undefined ) );
+const says = computed( () => lookSays( look.row, look.at && look.at.name, way.value && way.value.chasing, look.heard ? ! look.heard.now.playing : undefined,
+	( way.value && way.value.name ) || ( look.row && look.row.name ) ) );
 const line = computed( () => ( look.over ? 'over: they have shut it' : says.value.line ) );
 
 function say() {

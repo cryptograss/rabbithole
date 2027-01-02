@@ -112,7 +112,7 @@ watch( () => [ walk.hops, ahead.value, leadTick.value, player.song && player.son
 		<!-- ⭐ keep (Skyler, #general, 18 Dec 2026): onto your shelf on PickiPedia, and into the Trophy case -->
 		<KeepRabbithole v-if="layout.isBar" />
 		<div class="walk-label" v-else>
-			<span>🐇 Your rabbithole</span>
+			<span title="Your rabbithole">🐇 {{ walk.name || 'Your rabbithole' }}</span>
 			<!-- "Share this rabbithole" (Justin, #connectome, 17 Dec 2026, 01:23Z), called Dig together since 30 Dec: a link that puts whoever opens it in this one, the same songs for all -->
 			<KeepRabbithole />
 			<button class="walk-share" :class="{ on: !! together.room }" @click="shareIt" @mouseleave="copied = null" @blur="copied = null" :aria-label="together.room ? 'Digging together, ' + together.many + ': copy the link again' : together.along ? 'Start a dig of your own, to dig together' : 'Dig together'" :title="shareDoes">{{ shareSays }}</button>

@@ -12,7 +12,7 @@
  * is only a pause: played again, it catches up. The rules here are pure.
  */
 import { named } from './here.js';
-import { BEHIND } from './together.js';
+import { BEHIND, nameOk } from './together.js';
 
 /** How many of the songs to come whoever listens along lines up; all of them are drawn (heardAlong's `ahead`). */
 export const AHEAD = 3;
@@ -48,7 +48,7 @@ function hopFrom( h, files ) {
  * on, who is chased, and all that is ahead. Nothing in it is as they wrote it (hopFrom). Pure.
  *
  * @param {Object} said { now, queue, walk }, the relay's or a room's.
- * @return {?{hops: Array, at: number, chasing: ?string, mode: ?string, ahead: Array}} null where they say none, or none
+ * @return {?{hops: Array, at: number, chasing: ?string, mode: ?string, name: ?string, ahead: Array}} null where they say none, or none
  *   that stands on the song they are on (it is on its way still).
  */
 export function walkFrom( said, files ) {
@@ -59,7 +59,7 @@ export function walkFrom( said, files ) {
 		return null;
 	}
 	const graph = files && files.graph;
-	return { hops: hops.map( ( h ) => hopFrom( h, files ) ), at: walk.at, mode: [ 'quest', 'chase', 'wander' ].includes( walk.mode ) ? walk.mode : null,
+	return { hops: hops.map( ( h ) => hopFrom( h, files ) ), at: walk.at, name: nameOk( walk.name ) ? walk.name : null, mode: [ 'quest', 'chase', 'wander' ].includes( walk.mode ) ? walk.mode : null,
 		chasing: ( markFrom( { name: walk.chasing }, graph ) || {} ).name || null, ahead: songs( said.queue, 40 ).map( ( h ) => hopFrom( h, files ) ) };
 }
 

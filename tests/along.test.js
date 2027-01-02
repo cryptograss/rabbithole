@@ -16,7 +16,7 @@ const files = { graph: { people: [ [ 'Harry Clark' ] ], music: [ [ 'discogs:1', 
 const put = ( cid, play ) => Object.assign( player, { song: { _trackCid: cid }, status: play ? 'PLAYING' : 'PAUSED', playing: play, time: 0, duration: 200 } );
 const songs = { charted: [], chartedList: async () => [], playCid: vi.fn( async ( cid, { play } ) => put( cid, play ) ),
 	queueCid: vi.fn( async ( cid ) => player.upNext.push( { _trackCid: cid } ) ) };
-const walk = reactive( { mark: vi.fn(), markOf: () => null, hops: [], at: -1, takeUp: vi.fn( ( hops, at ) => Object.assign( walk, { hops, at } ) ) } );
+const walk = reactive( { name: null, call: vi.fn(), mark: vi.fn(), markOf: () => null, hops: [], at: -1, takeUp: vi.fn( ( hops, at ) => Object.assign( walk, { hops, at } ) ) } );
 vi.mock( '../src/stores/player.js', () => ( { usePlayerStore: () => player } ) );
 vi.mock( '../src/stores/song.js', () => ( { useSongStore: () => songs } ) );
 vi.mock( '../src/stores/walk.js', () => ( { useWalkStore: () => walk } ) );

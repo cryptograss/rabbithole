@@ -24,6 +24,14 @@
  * the hop carries `via` (who you followed) and `why` (chase, quest, trail,
  * next, record, road) — Justin, 15 Nov 2026: "show _why_ it connected from
  * one song to the next, every single line".
+ *
+ * And each has a name of its own, "Barely Crooked Badger" (Justin, 1 Jan 2027,
+ * 21:38Z: "I'd rather have them be completely unique"): the relay gives them
+ * out, since it alone can say that nobody has had one (server/together.py,
+ * Names; stores/here.js asks). Cut, stepped back in, or looked at again, it is
+ * the same rabbithole; begun again, or gone on with after digging along with
+ * somebody, it is another, and is given another. One that is not counted as
+ * listening asks nobody for a name, and has none.
  */
 
 import { defineStore } from 'pinia';
@@ -32,6 +40,7 @@ import { ref, reactive, computed, watch } from 'vue';
 import { useLayoutStore } from './layout.js';
 import { usePlayerStore } from './player.js';
 import { useSongStore } from './song.js';
+import { nameOk } from '../together.js';
 
 const KEY = 'rabbithole-walk';
 /** A refresh keeps the whole rabbithole; a cap keeps it from growing forever. */
@@ -63,6 +72,9 @@ export function pushed( walk, entry ) {
 	return walk.concat( [ entry ] );
 }
 
+/** A walk's name, to be carried from one state of it to the next: nothing, where it has none. */
+const nameIn = ( walk ) => ( walk && nameOk( walk.name ) ? { name: walk.name } : {} );
+
 /**
  * Whether a hop says how it was reached: the word, or who you followed.
  *
@@ -90,7 +102,7 @@ export function connected( entry ) {
  * 15 Nov 2026). The walk of now is `current`; the ones before it are
  * `past`, oldest first, capped at PAST_CAP.
  *
- * @param {Object} state The walk: {current, past}.
+ * @param {Object} state The walk: {current, past}, and its name, if it has one.
  * @param {Object} entry The hop being added: {cid, song, via, why, at}.
  * @return {Object} The walk after the hop: {current, past}. The same
  *   object where nothing changed.
@@ -107,10 +119,10 @@ export function advanced( state, entry ) {
 	if ( current.length && ! connected( entry ) ) {
 		return {
 			current: [ entry ],
-			past: state.past.concat( [ { hops: current, closedAt: entry.at || null } ] ).slice( -PAST_CAP ),
+			past: state.past.concat( [ { hops: current, closedAt: entry.at || null, ...nameIn( state ) } ] ).slice( -PAST_CAP ),
 		};
 	}
-	return { current: pushed( current, entry ), past: state.past };
+	return { current: pushed( current, entry ), past: state.past, ...nameIn( state ) };
 }
 
 /**
@@ -134,6 +146,7 @@ export function trimmed( state, at, now = 0 ) {
 		return state;
 	}
 	return {
+		...nameIn( state ),
 		current: current.slice( 0, at + 1 ),
 		past: state.past.concat( [ { hops: current.slice( at + 1 ), closedAt: now || null, cut: true } ] ).slice( -PAST_CAP ),
 	};
@@ -159,7 +172,7 @@ export function without( state, at, away, now = 0 ) {
 	const hop = state.current[ at ];
 	const on = !! hop && hop.cid === away.cid;
 	const hops = on ? state.current.slice( at ) : [ { cid: away.cid, song: away.song || null, via: null, why: null, at: now || null } ];
-	return { current: on ? state.current.slice( 0, at ) : state.current, past: setAside( state.past, hops, now ) };
+	return { ...nameIn( state ), current: on ? state.current.slice( 0, at ) : state.current, past: setAside( state.past, hops, now ) };
 }
 
 /** `past`, these hops of the walk of now cut: with the cut before them where there is one, so that song after song sent
@@ -239,12 +252,12 @@ export function opened( state, tab, now = 0 ) {
 	const current = state.current;
 	const past = state.past;
 	if ( tab && state.tab === tab ) {
-		return { current, past };
+		return { current, past, ...nameIn( state ) };
 	}
 	if ( ! current.length ) {
 		return { current, past };
 	}
-	return { current: [], past: past.concat( [ { hops: current, closedAt: now || null } ] ).slice( -PAST_CAP ) };
+	return { current: [], past: past.concat( [ { hops: current, closedAt: now || null, ...nameIn( state ) } ] ).slice( -PAST_CAP ) };
 }
 
 /** This tab's name, made the first time it is asked for; null where the browser keeps nothing. */
@@ -490,6 +503,7 @@ export function revive( raw ) {
 	}
 	return {
 		...( typeof value.tab === 'string' && value.tab ? { tab: value.tab } : {} ),
+		...nameIn( value ),
 		current: hopsOf( value.current ),
 		past: ( Array.isArray( value.past ) ? value.past : [] )
 			.slice( -PAST_CAP )
@@ -497,6 +511,7 @@ export function revive( raw ) {
 				hops: hopsOf( walk && walk.hops ),
 				closedAt: walk && typeof walk.closedAt === 'number' ? walk.closedAt : null,
 				...( walk && walk.cut === true ? { cut: true } : {} ),
+				...nameIn( walk ),
 			} ) )
 			.filter( ( walk ) => walk.hops.length ),
 	};
@@ -520,11 +535,13 @@ export function stored( walk, tab = null ) {
 	}
 	return JSON.stringify( {
 		...( tab ? { tab } : {} ),
+		...nameIn( state ),
 		current: state.current.slice( -CAP ),
 		past: ( Array.isArray( state.past ) ? state.past : [] ).slice( -PAST_CAP ).map( ( closed ) => ( {
 			hops: ( closed && Array.isArray( closed.hops ) ? closed.hops : [] ).slice( -CAP ),
 			closedAt: closed ? closed.closedAt : null,
 			...( closed && closed.cut === true ? { cut: true } : {} ),
+			...nameIn( closed ),
 		} ) ),
 	} );
 }
@@ -539,6 +556,8 @@ export const useWalkStore = defineStore( 'walk', () => {
 	const state = ref( opened( revive( window.localStorage.getItem( KEY ) ), tab, Date.now() ) );
 	/** The walk of now: every recording of it that has been on, oldest first. */
 	const hops = computed( () => state.value.current );
+	/** What it is called; null where it has not been given a name. */
+	const name = computed( () => state.value.name || null );
 	/**
 	 * Where in the walk the rabbithole is standing: an index into `hops`,
 	 * -1 before anything has played.
@@ -595,6 +614,15 @@ export const useWalkStore = defineStore( 'walk', () => {
 		pending.delete( cid );
 	}
 
+	/** It is called this from now; null, and it is to be given a name of its own. */
+	function call( as ) {
+		if ( as !== name.value ) {
+			const { name: was, ...rest } = state.value;
+			state.value = { ...rest, ...nameIn( { name: as } ) };
+			persist();
+		}
+	}
+
 	/**
 	 * Another's rabbithole, taken up as it stands: whoever digs with somebody is in the one they are in, the songs before
 	 * they came and all (Justin, #connectome, 30 Dec 2026, 02:56Z: "Isn't the whole point to share the rabbithole,
@@ -603,8 +631,9 @@ export const useWalkStore = defineStore( 'walk', () => {
 	 * own that is no part of this one is kept, as one closed by a song played cold is.
 	 *
 	 * @param {Array} theirs The hops (along.js walkFrom). @param {number} stand Which of them it stands on.
+	 * @param {?string} [theirsIs] What it is called, where they say.
 	 */
-	function takeUp( theirs, stand ) {
+	function takeUp( theirs, stand, theirsIs = null ) {
 		const was = state.value.current, list = hopsOf( theirs );
 		if ( ! list[ stand ] ) {
 			return;
@@ -612,16 +641,19 @@ export const useWalkStore = defineStore( 'walk', () => {
 		const same = ( a, b ) => !! a && a.cid === b.cid && a.why === b.why && ( a.via && a.via.name ) === ( b.via && b.via.name );
 		// (the last of theirs, or the one before it: the other may have put a song in the place of the last, `drop`)
 		const another = was.length > 0 && ! was.slice( -2 ).some( ( w ) => list.some( ( h ) => h.cid === w.cid ) );
+		const as = theirsIs || ( another ? null : name.value );
 		// a song of it they sent away is kept from being handed out here too
 		const gone = another ? [] : was.filter( ( w ) => ! list.some( ( h ) => h.cid === w.cid ) );
 		if ( was.length !== list.length || ! list.every( ( h, i ) => same( was[ i ], h ) ) ) {
 			state.value = {
 				current: list.map( ( h, i ) => ( same( was[ i ], h ) ? was[ i ] : h ) ),
-				past: another ? state.value.past.concat( [ { hops: was, closedAt: Date.now() } ] ).slice( -PAST_CAP ) :
+				past: another ? state.value.past.concat( [ { hops: was, closedAt: Date.now(), ...nameIn( state.value ) } ] ).slice( -PAST_CAP ) :
 					gone.length ? setAside( state.value.past, gone, Date.now() ) : state.value.past,
+				...nameIn( { name: as } ),
 			};
 			persist();
 		}
+		call( as );
 		at.value = stand;
 		if ( another || ! was.length ) {
 			useLayoutStore().startTraversing();
@@ -666,7 +698,7 @@ export const useWalkStore = defineStore( 'walk', () => {
 		}
 		state.value = {
 			current: [],
-			past: state.value.past.concat( [ { hops: current, closedAt: Date.now() } ] ).slice( -PAST_CAP ),
+			past: state.value.past.concat( [ { hops: current, closedAt: Date.now(), ...nameIn( state.value ) } ] ).slice( -PAST_CAP ),
 		};
 		at.value = -1;
 		persist();
@@ -728,5 +760,5 @@ export const useWalkStore = defineStore( 'walk', () => {
 		at.value = state.value.current.length - 1;
 	}, { immediate: true } );
 
-	return { hops, past, cut, at, mark, forget, markOf, takeUp, before, drop, close, clear };
+	return { hops, name, call, past, cut, at, mark, forget, markOf, takeUp, before, drop, close, clear };
 } );

@@ -137,10 +137,10 @@ export const useTogetherStore = defineStore( 'together', () => {
 			return null;
 		}
 		const picker = usePickerStore(), mine = ! room.value || host.value;
-		return walkOut( { hops: walk.hops, at: walk.at, chasing: mine ? picker.following : null, mode: mine ? picker.mode : null } );
+		return walkOut( { hops: walk.hops, at: walk.at, name: walk.name, chasing: mine ? picker.following : null, mode: mine ? picker.mode : null } );
 	}
 	/** Where in it this listener is, in a word: another word, and there is more to say (stores/here.js too). */
-	const where = computed( () => JSON.stringify( [ walk.at, walk.hops.length, usePickerStore().following ] ) );
+	const where = computed( () => JSON.stringify( [ walk.at, walk.hops.length, walk.name, usePickerStore().following ] ) );
 	/** All that is ahead of whoever this listener is along with, while both are on one song; null where they are not. */
 	const ahead = computed( () => {
 		const s = along.value && heard.value;
@@ -178,7 +178,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		if ( room.value && mine && mine.cid === cid && r.hops.length < walk.hops.length && r.hops.every( ( h ) => walk.hops.some( ( m ) => m.cid === h.cid ) ) ) {
 			return;
 		}
-		walk.takeUp( r.hops, r.at );
+		walk.takeUp( r.hops, r.at, r.name );
 		if ( ! player.playing || ( player.model && player.model.state && player.model.state.sounding === false ) ) {
 			walk.mark( cid, { step: r.at } );                                  // not heard yet: it is that step when it is, not one more
 		}
@@ -434,7 +434,8 @@ export const useTogetherStore = defineStore( 'together', () => {
 		} );
 	}
 
-	/** No longer along with anybody; the music goes on, this listener's own. */
+	/** No longer along with anybody; the music goes on, this listener's own: another rabbithole from here, to have a name
+	 *  of its own (stores/walk.js). */
 	function part( how = null ) {
 		if ( along.value ) {
 			parted.value = how && { name: along.value.name, how };
@@ -569,6 +570,10 @@ export const useTogetherStore = defineStore( 'together', () => {
 		stream = null;
 		linked.value = false;
 		quietly = false;
+		// the one it was goes on by its name, with whoever is still in it
+		if ( along.value || ( room.value && many.value > 1 ) ) {
+			walk.call( null );
+		}
 		along.value = null;
 		next = null;
 		if ( ! room.value ) {
@@ -636,6 +641,12 @@ export const useTogetherStore = defineStore( 'together', () => {
 		join( asked, { hosting: kept( 'host' ) === asked } );
 	} else if ( was ) {
 		follow( was, { held: was.held } );
+	} else if ( keptAlong() || kept( 'room' ) ) {
+		// Come to anew, out of what this tab was in: the walk it keeps is theirs, and its name stays with them. Nor is it
+		// back in with them the next time it is loaded again.
+		keepRoom( '', '' );
+		keep( 'along', '' );
+		walk.call( null );
 	}
 
 	return { room, host, link, linked, many, heard, where, ahead, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part, hearing, resume };

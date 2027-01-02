@@ -22,6 +22,7 @@ import { computed, ref, watch } from 'vue';
 import { usePlayerStore } from './player.js';
 import { useAccountStore } from './account.js';
 import { useSignInStore } from './signin.js';
+import { useWalkStore } from './walk.js';
 import { again, relayBase, useTogetherStore } from './together.js';
 import { nameOf, standsAt } from '../together.js';
 import { hereSaid } from '../here.js';
@@ -78,6 +79,7 @@ export const useHereStore = defineStore( 'here', () => {
 	const account = useAccountStore();
 	const signin = useSignInStore();
 	const together = useTogetherStore();
+	const walk = useWalkStore();
 	const was = wasHere();
 	let by = was ? was.by : nameOf( 16 );
 	let seq = was ? was.seq : 0;
@@ -133,6 +135,9 @@ export const useHereStore = defineStore( 'here', () => {
 		return word ? { stands: word } : {};
 	}
 
+	/** Is this listener's rabbithole their own to name, and without a name? The relay gives it one (stores/walk.js). */
+	const unnamed = computed( () => walk.hops.length > 0 && ! walk.name && ! together.along && ( ! together.room || together.host ) );
+
 	/** What the relay is told: the song on, or while the next is on its way, the one their word still stands in. */
 	function saying() {
 		const song = mine.value || rested.value;
@@ -141,14 +146,17 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 		const at = stands();
 		const on = at.stands ? { cid: at.stands.now.cid, song: at.stands.now.song } : song;
-		return { by, ...on, ...( mine.value ? {} : { paused: true } ), ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : together.room ? { in: together.room } : {} ), ...at };
+		return { by, ...on, ...( mine.value ? {} : { paused: true } ), ...( shows.value ? { named: true } : {} ), ...( together.along ? { with: together.along.key } : together.room ? { in: together.room } : {} ),
+			...( unnamed.value ? { unnamed: true } : {} ), ...at };
 	}
 
 	/** Whoever wants what comes down the line (stores/talk.js). */
 	const ears = [];
 	const hearing = ( ear ) => ears.push( ear );
 	/** Something to say to whoever hears this listener (server/together.py, hear_said): the relay's answer to it. */
-	const speak = ( text ) => fetch( relayBase() + '/here/say', { method: 'POST', body: JSON.stringify( { by, text } ) } );
+	const speak = ( text, more = {} ) => fetch( relayBase() + '/here/say', { method: 'POST', body: JSON.stringify( { by, text, ...more } ) } );
+	/** Yes to whoever asked to dig together: this listener's room, to them alone (server/together.py, hear_yes). */
+	const letIn = ( ask, room ) => fetch( relayBase() + '/here/yes', { method: 'POST', body: JSON.stringify( { by, ask, room } ) } );
 
 	/** The page is going, and may be only being loaded again: what wasHere() is to find. */
 	function going() {
@@ -175,6 +183,9 @@ export const useHereStore = defineStore( 'here', () => {
 			rest: () => ( { by, cid: null, ...stands() } ),
 			onHeard: ( answer ) => {
 				said.value = hereSaid( answer );
+				if ( said.value && said.value.call && unnamed.value ) {
+					walk.call( said.value.call );
+				}
 			},
 			onLost: () => {
 				said.value = null;
@@ -200,7 +211,7 @@ export const useHereStore = defineStore( 'here', () => {
 	// Whatever is said of this listener, said again when it changes: the song, their boxes, and while it plays whatever
 	// one digging along would have to do the same: a seek, a song that took a while to sound, what comes next.
 	watch( () => ( mine.value || rested.value ? [ ( mine.value || rested.value ).cid, !! mine.value, shows.value, together.along && together.along.key, together.room,
-		! together.along ? [ together.jumps, !! player.coming, ( player.upNext || [] ).map( ( s ) => s._trackCid ), together.where ] : null ] : null ),
+		! together.along ? [ together.jumps, unnamed.value, !! player.coming, ( player.upNext || [] ).map( ( s ) => s._trackCid ), together.where ] : null ] : null ),
 	( now, was ) => {
 		if ( JSON.stringify( now ) !== JSON.stringify( was ) ) {
 			look();
@@ -246,5 +257,5 @@ export const useHereStore = defineStore( 'here', () => {
 		}
 	} );
 
-	return { said, listed, listening, along, counted, shows, mine, start, look, count, showName, hearing, speak };
+	return { said, listed, listening, along, counted, shows, mine, start, look, count, showName, hearing, speak, letIn };
 } );

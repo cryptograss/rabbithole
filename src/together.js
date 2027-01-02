@@ -24,6 +24,9 @@ export function nameOf( n = 10, rand = Math.random ) {
 /** Is a room's name one the relay takes? */
 export const roomOk = ( room ) => typeof room === 'string' && /^[a-z0-9]{6,40}$/.test( room );
 
+/** Is this what a rabbithole may be called? Three words, as the relay gives them (server/together.py, Names). */
+export const nameOk = ( name ) => typeof name === 'string' && name.length < 60 && /^[A-Z][a-z]+( [A-Z][a-z]+){2}$/.test( name );
+
 /** Is saying a newer than saying b (null: anything is)? As the relay decides it. */
 export function newer( a, b ) {
 	if ( ! b ) {
@@ -40,17 +43,17 @@ export const BEHIND = 100;
 
 /**
  * The way a rabbithole came, as it travels: the songs of the walk, oldest first, each with who was followed to it and
- * why; which of them it stands on; and who is chased. Null for a walk not begun. (Justin, #connectome, 30 Dec 2026,
+ * why; which of them it stands on; who is chased; and what it is called. Null for a walk not begun. (Justin, #connectome, 30 Dec 2026,
  * 02:56Z: "Isn't the whole point to share the rabbithole, including the experience of digging it?") Pure.
  */
-export function walkOut( { hops = [], at = -1, chasing = null, mode = null } = {} ) {
+export function walkOut( { hops = [], at = -1, chasing = null, mode = null, name = null } = {} ) {
 	if ( ! hops.length ) {
 		return null;
 	}
 	const stand = at >= 0 && at < hops.length ? at : hops.length - 1;
 	const from = Math.max( 0, Math.min( hops.length - BEHIND, stand ) );
 	return { hops: hops.slice( from, from + BEHIND ).map( ( h ) => ( { cid: h.cid, song: h.song || null, mark: markOut( { ...h.via, why: h.why } ) } ) ),
-		at: stand - from, chasing: chasing || null, mode: mode || null };
+		at: stand - from, chasing: chasing || null, mode: mode || null, ...( name ? { name } : {} ) };
 }
 
 /** A mark as it travels: who was followed and why, nothing else (a step of one listener's walk is theirs alone). */
