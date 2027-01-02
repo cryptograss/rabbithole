@@ -126,10 +126,11 @@ export function hereLine( url, { saying, by, rest: resting = () => ( { by, cid: 
 		}
 	}
 
-	/** The page is going: said by a beacon, which is sent though the page is gone. */
-	function gone() {
+	/** The page is going: said by a beacon, which is sent though the page is gone. left: they are not to be counted any
+	 *  more, and it isn't a page that may be back in a moment, loaded again (server/together.py, Here.leaves). */
+	function gone( left ) {
 		if ( counted && win.navigator && win.navigator.sendBeacon ) {
-			win.navigator.sendBeacon( url, JSON.stringify( { by, cid: null } ) );
+			win.navigator.sendBeacon( url, JSON.stringify( { by, cid: null, ...( left === true ? { left } : {} ) } ) );
 			counted = false;
 		}
 		away = true;
@@ -160,7 +161,7 @@ export function hereLine( url, { saying, by, rest: resting = () => ( { by, cid: 
 	return {
 		tell,
 		close() {
-			gone();
+			gone( true );
 			shut = true;
 			rest( null );
 			doc.removeEventListener( 'visibilitychange', seen );

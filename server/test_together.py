@@ -194,7 +194,7 @@ class TestTogether(unittest.TestCase):
     # Justin, #connectome, 30 Dec 2026, 16:19Z: "I closed the tab like 10 minutes ago and it's still showing."
     def test_a_page_shut_with_no_goodbye_is_gone_when_its_line_falls(self):
         together.LISTENERS = h = together.Here(now=0)
-        fallen, together.FALLEN = together.FALLEN, 0.4
+        fallen, together.FALLEN, back, together.BACK = together.FALLEN, 0.4, together.BACK, 0.8
         try:
             self.here({'by': 'stays0001', 'cid': 'QmB'})
             key = self.here({'by': 'leader001', 'cid': 'QmA', 'paused': True, 'stands': self.stands(playing=False)})['dig']
@@ -214,7 +214,37 @@ class TestTogether(unittest.TestCase):
             told = self.here()
             self.assertEqual([told['listening'], told['resting'], [d['cid'] for d in told['digs']]], [1, 0, ['QmB']])
         finally:
-            together.FALLEN = fallen
+            together.FALLEN, together.BACK = fallen, back
+
+    def test_whoever_loads_their_page_again_is_not_gone_for_those_along(self):
+        h, key = together.Here(now=0), together.key_of('leader001')
+        for goodbye in (True, False):                                     # the browser says so as the page goes, or only its line falls
+            h.hear('leader001', 'QmA', None, 'x', now=100, stands=self.stands())
+            line = h.opens('leader001')
+            ear, looks = h.follow(key, now=100), h.follow(key, now=100, look=True)
+            h.hear('follower1', 'QmA', None, 'y', now=100, along=key)
+            h.heard(key, ear, now=101)
+            if goodbye:
+                h.hear('leader001', None, None, 'x', now=102)
+            h.falls('leader001', line, now=102)
+            told = h.tell(now=108)
+            self.assertEqual([[d['id'], d['n'], d['by']] for d in told['digs']], [[key, 1, None]])      # not there themselves, and the dig is
+            self.assertIsNone(h.heard(key, ear, now=102 + together.BACK - 1))
+            h.hear('leader001', 'QmA', None, 'x', now=102 + together.BACK - 1, stands=self.stands(seq=2))
+            self.assertEqual(h.heard(key, ear, now=140)['seq'], 2)
+            self.assertEqual(h.tell(now=140, who='leader001')['along'], 1)
+            h.hear('leader001', None, None, 'x', now=141)
+            self.assertEqual(h.heard(key, ear, now=142 + together.BACK), {'gone': True})
+            self.assertEqual(h.heard(key, looks, now=142 + together.BACK), {'gone': True})
+            h.hear('follower1', None, None, 'y', now=200)
+        h.hear('leader001', 'QmA', None, 'x', now=250, stands=self.stands())
+        ear = h.follow(key, now=250)
+        h.hear('leader001', None, None, 'x', now=251, left=True)          # no more to be counted: nothing of them stays
+        self.assertEqual([h.along, h.heard(key, ear, now=251)], [{}, {'gone': True}])
+        h.hear('leader001', 'QmA', None, 'x', now=300, stands=self.stands())
+        h.follow(key, now=300, look=True)
+        h.hear('leader001', None, None, 'x', now=301)
+        self.assertEqual(h.along, {})                                     # only looked at: gone at once
 
     def test_a_fallen_line_is_forgiven_whoever_says_something_or_opens_another(self):
         h = together.Here(now=0)
@@ -344,10 +374,14 @@ class TestTogether(unittest.TestCase):
         self.assertEqual(self.here({'by': 'leader001', 'cid': None, 'stands': self.stands(seq=3, playing=False)})['listening'], 1)
         self.assertFalse(ear.wait(3)[2]['now']['playing'])
         self.assertEqual([(d['id'], d['n']) for d in self.here()['digs']], [(key, 1)])      # theirs still, while it is there
-        self.here({'by': 'leader001', 'cid': None})
-        self.assertEqual([d['id'] for d in self.here()['digs']], [together.key_of('follower1')])
-        self.assertEqual(ear.wait(4)[3], {'gone': True})
-        self.assertEqual(Stream(self.base, 'along/' + key).wait(1), [{'gone': True}])
+        back, together.BACK = together.BACK, 0
+        try:
+            self.here({'by': 'leader001', 'cid': None})
+            self.assertEqual([d['id'] for d in self.here()['digs']], [together.key_of('follower1')])
+            self.assertEqual(ear.wait(4)[3], {'gone': True})
+            self.assertEqual(Stream(self.base, 'along/' + key).wait(1), [{'gone': True}])
+        finally:
+            together.BACK = back
 
     # Justin, #connectome, 30 Dec 2026, 02:39Z: "a playlist is a rabbithole, and a dig is the activity of one or more
     # people / devices playing that rabbithole".

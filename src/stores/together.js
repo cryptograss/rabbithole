@@ -46,11 +46,37 @@ function me() {
 	}
 }
 
-/** The room this tab was in, where the page is loaded again or come back to, and not where it is come to anew. */
-function again() {
+/** Is this page loaded again, or come back to, and not come to anew? (stores/here.js asks too.) */
+export function again() {
 	try {
 		const [ how ] = window.performance.getEntriesByType( 'navigation' );
-		return how && [ 'reload', 'back_forward' ].includes( how.type ) ? window.sessionStorage.getItem( 'rabbithole-together-room' ) : null;
+		return !! how && [ 'reload', 'back_forward' ].includes( how.type );
+	} catch ( e ) {
+		return false;
+	}
+}
+
+/** What this tab keeps for when it is loaded again. A browser that keeps nothing: then it is for this page alone. */
+function kept( what ) {
+	try {
+		return window.sessionStorage.getItem( 'rabbithole-together-' + what );
+	} catch ( e ) {
+		return null;
+	}
+}
+function keep( what, value ) {
+	try {
+		window.sessionStorage.setItem( 'rabbithole-together-' + what, value );
+	} catch ( e ) {
+		/* no matter */
+	}
+}
+
+/** Whoever this tab was digging along with: { key, name, held: paused here by their own hand }, or null. */
+function keptAlong() {
+	try {
+		const who = JSON.parse( kept( 'along' ) || 'null' );
+		return who && roomOk( who.key ) ? { key: who.key, name: typeof who.name === 'string' ? who.name : null, held: who.held === true } : null;
 	} catch ( e ) {
 		return null;
 	}
@@ -72,6 +98,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 	const jumps = ref( 0 );              // how often the clock has jumped: a seek (stores/here.js says it on)
 	let seq = 0, stream = null, lastT = null, busy = false;  // stream: the line to the relay (together-link.js)
 	let paused = null;                  // the song this listener paused while listening along
+	let quietly = false;                // back with whoever they were along with, having paused it before the page was loaded again
 	let over = null;                    // the song that was at its end when it stopped or gave way: { cid, length }
 	let coming = false;                 // come to somebody's rabbithole, and not in it yet: nothing led there from this listener's own
 	let reading = null;                 // the saying whose way is being read (read)
@@ -215,7 +242,8 @@ export const useTogetherStore = defineStore( 'together', () => {
 				stop();
 			}
 			const at = standsAt( heard.value && heard.value.now && heard.value.now.cid === cid ? heard.value : s );
-			if ( on === cid && ( ! late || at - player.time > SLACK ) ) {
+			// (Over and done with there, and nothing said since: nobody is in it to be in step with, and it is begun again.)
+			if ( on === cid && at < length + SLACK && ( ! late || at - player.time > SLACK ) ) {
 				lastT = null;                                      // no seek of this listener's own
 				player.model.seekToTime( Math.min( at, Math.max( 0, length - 1 ) ) );
 			}
@@ -279,6 +307,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 		await doing( async ( still ) => {
 			const plan = toStand( here(), s ), at = s.rabbithole ? s.rabbithole.at : -1;
+			const begun = player.status !== 'STOPPED';                 // stopped, as on a page just loaded, there is no going anywhere in it yet
 			let on = here().cid;
 			read( s );
 			if ( plan.play ) {
@@ -292,7 +321,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 				}
 				on = here().cid;
 				seekWhenReady( plan.play, s, plan.seek === null );
-			} else if ( plan.seek !== null && player.model ) {
+			} else if ( plan.seek !== null && player.model && begun ) {
 				player.model.seekToTime( plan.seek );
 			}
 			coming = false;
@@ -303,6 +332,9 @@ export const useTogetherStore = defineStore( 'together', () => {
 				} else {
 					player.model.pause();
 				}
+			}
+			if ( plan.seek !== null && ! plan.play && ! begun ) {
+				seekWhenReady( s.now.cid, s );
 			}
 			if ( plan.queue && player.model ) {
 				await lineUp( plan.queue, () => still( on ) );
@@ -374,18 +406,18 @@ export const useTogetherStore = defineStore( 'together', () => {
 		if ( ! newer( s, heard.value ) || ( s.seq === 0 && here().cid ) ) {           // (0: nobody's pick, for where nothing is on)
 			return;
 		}
+		// (Their own, and newer than any this page has said: said before it was loaded again. The music is where that has it.)
 		heard.value = s;
-		if ( s.by !== by ) {
-			stand( s ).catch( ( err ) => console.warn( 'Could not follow the shared rabbithole:', err ) );
-		}
+		stand( s ).catch( ( err ) => console.warn( 'Could not follow the shared rabbithole:', err ) );
 	}
 
 	/**
 	 * Listen along with somebody: { key, name }, as the list of who is listening has them (here.js). Out of any shared
-	 * rabbithole first.
+	 * rabbithole first. held: they had it paused, and have it paused still.
 	 */
-	function follow( who ) {
+	function follow( who, { held = false } = {} ) {
 		leave();
+		quietly = held;
 		parted.value = null;
 		heard.value = null;
 		alongIs.value = 'coming';
@@ -435,11 +467,16 @@ export const useTogetherStore = defineStore( 'together', () => {
 			heard.value = s;
 			if ( alongIs.value !== 'held' ) {
 				alongIs.value = 'with';
-				await stand( s ).catch( ( err ) => {
+				await stand( quietly ? { ...s, now: { ...s.now, playing: false } } : s ).catch( ( err ) => {
 					alongIs.value = 'lost';                                  // asked for again at their next word
 					heard.value = null;
 					throw err;
 				} );
+				if ( quietly && along.value && here().cid === s.now.cid ) {
+					quietly = false;
+					alongIs.value = 'held';
+					paused = s.now.cid;
+				}
 			}
 		}
 	}
@@ -467,13 +504,31 @@ export const useTogetherStore = defineStore( 'together', () => {
 	}
 
 	/** The room this tab is in, and hosts, kept for when it is loaded again. */
-	function kept( hosts, is ) {
-		try {
-			window.sessionStorage.setItem( 'rabbithole-together-host', hosts );
-			window.sessionStorage.setItem( 'rabbithole-together-room', is );
-		} catch ( e ) {
-			/* no matter */
-		}
+	function keepRoom( hosts, is ) {
+		keep( 'host', hosts );
+		keep( 'room', is );
+	}
+	// And whoever they are along with. Only the room was kept, and one who refreshed while digging along was on their own
+	// way from that song (Justin, #connectome, 1 Jan 2027, 18:03Z: "I tried to refresh and I was no longer digging
+	// together, but instead on my own rabbithole picking up from that song").
+	watch( () => [ along.value, alongIs.value ], ( [ who, is ] ) => {
+		keep( 'along', who ? JSON.stringify( { ...who, held: is === 'held' || quietly } ) : '' );
+	}, { flush: 'sync' } );
+
+	/**
+	 * This listener's own rabbithole, gone on with from where it stood when the page was loaded again, with somebody along
+	 * with them (stores/here.js). Loaded again it stands stopped at the top of its song with nothing lined up, and they
+	 * would have been taken back there too.
+	 */
+	function resume( s ) {
+		return new Promise( ( done ) => {
+			const stop = watch( () => ! songs.loading && ( ! songs.initial || ( player.ready && !! player.song ) ), ( stands ) => {
+				if ( stands ) {
+					Promise.resolve().then( () => stop() );
+					stand( s ).catch( ( err ) => console.warn( 'Could not go on from there:', err ) ).finally( done );
+				}
+			}, { immediate: true } );
+		} );
 	}
 
 	/** Into a room: this listener's changes said there from now, and everyone else's done here. */
@@ -485,7 +540,7 @@ export const useTogetherStore = defineStore( 'together', () => {
 		room.value = name;
 		host.value = hosting;
 		coming = ! hosting;
-		kept( hosting ? name : '', name );
+		keepRoom( hosting ? name : '', name );
 		listen();
 		return true;
 	}
@@ -513,13 +568,14 @@ export const useTogetherStore = defineStore( 'together', () => {
 		}
 		stream = null;
 		linked.value = false;
+		quietly = false;
 		along.value = null;
 		next = null;
 		if ( ! room.value ) {
 			return;
 		}
 		room.value = null;
-		kept( '', '' );
+		keepRoom( '', '' );
 		host.value = false;
 		many.value = 1;
 		heard.value = null;
@@ -564,18 +620,23 @@ export const useTogetherStore = defineStore( 'together', () => {
 		lastT = { t, at: now, length: player.duration };
 	} );
 
-	// Come by a shared rabbithole's link: into its room. Or loaded again in one: the address is the graph's own once that
-	// has moved, with no room in it, and whoever reloaded was out of theirs, and listed as a dig apart from it.
-	const asked = new URLSearchParams( window.location.search ).get( 'together' ) || again();
-	if ( asked ) {
-		let hosting = false;
-		try {
-			hosting = window.sessionStorage.getItem( 'rabbithole-together-host' ) === asked;
-		} catch ( e ) {
-			/* no matter */
+	// Kept quiet by the browser until the page was pressed, as one just loaded may be: the others have gone on meanwhile.
+	watch( () => player.held, ( now, was ) => {
+		if ( was && ! now && player.playing && heard.value && ( room.value || along.value ) ) {
+			stand( heard.value ).catch( ( err ) => console.warn( 'Could not catch up:', err ) );
 		}
-		join( asked, { hosting } );
+	} );
+
+	// Come by a shared rabbithole's link: into its room. Or loaded again in one: the address is the graph's own once that
+	// has moved, with no room in it, and whoever reloaded was out of theirs, and listed as a dig apart from it. Or loaded
+	// again while along with somebody: with them still.
+	const asked = new URLSearchParams( window.location.search ).get( 'together' ) || ( again() && kept( 'room' ) );
+	const was = again() && keptAlong();
+	if ( asked ) {
+		join( asked, { hosting: kept( 'host' ) === asked } );
+	} else if ( was ) {
+		follow( was, { held: was.held } );
 	}
 
-	return { room, host, link, linked, many, heard, where, ahead, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part, hearing };
+	return { room, host, link, linked, many, heard, where, ahead, share, join, leave, say, along, alongIs, parted, jumps, standing, follow, part, hearing, resume };
 } );
