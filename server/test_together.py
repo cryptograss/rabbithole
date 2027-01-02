@@ -3,8 +3,12 @@ import hashlib
 import http.server
 import json
 import math
+import os
 import re
 import socket
+import subprocess
+import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -487,30 +491,64 @@ class TestTogether(unittest.TestCase):
             self.assertNotIn('walk', together.stands_of(self.stands(walk=bad)), bad)
 
     # What a rabbithole is called (Justin, #connectome, 1 Jan 2027, 21:38Z: "I'd rather have them be completely unique.  Can
-    # we do a much larger dictionary, and three words in the form <adverb> <adjective> <noun> ?").
-    def test_no_two_seconds_have_one_name_and_the_words_are_as_they_were_when_the_first_was_given(self):
-        words = [together.ADVERBS, together.ADJECTIVES, together.NOUNS]
+    # we do a much larger dictionary"; 23:57Z: "Four words? What do we get with three").
+    def test_no_two_numbers_have_one_name_and_the_words_are_as_they_were_when_the_first_was_given(self):
+        words = [together.ADJECTIVES, together.NOUNS]
         self.assertEqual(together.NAMES, math.prod(len(set(ws)) for ws in words))          # no word twice, so no name by two ways
-        self.assertEqual(math.gcd(together.STEP, together.NAMES), 1)                       # and every second a name to itself
+        self.assertFalse(set(words[0]) & set(words[1]))
+        self.assertEqual(math.gcd(together.STEP, together.NAMES), 1)                       # and every number a name to itself
         self.assertTrue(all(re.fullmatch('[a-z]{2,10}', w) for ws in words for w in ws))
-        self.assertEqual(len({together.name_of(s) for s in range(300000)}), 300000)
+        self.assertEqual(len({together.name_of(n) for n in range(300000)}), 300000)
         # A word more, or fewer, or moved, and names given already are given again. One put in another's place is all
-        # right, if it is in none of the lists: then this is to be made again.
-        self.assertEqual(hashlib.sha256(repr((words, together.STEP, together.SINCE)).encode()).hexdigest()[:16], '68ecf4b40ecb8eb3')
+        # right, if it is in neither list: then this is to be made again.
+        self.assertEqual(hashlib.sha256(repr((words, together.STEP, together.SINCE, together.EVERY)).encode()).hexdigest()[:16], 'e97ba3fe874dd6fb')
 
     def test_a_name_is_given_once_and_a_relay_begun_again_gives_none_the_last_one_did(self):
-        began = together.SINCE + 100
-        first = together.Names(began)
-        self.assertIsNone(first.one(began + .9))
-        given = [first.one(began + 5.5) for _ in range(7)]                # five seconds have gone by
-        self.assertEqual([n is None for n in given], [False] * 5 + [True] * 2)
-        again = together.Names(began + 5.6)                               # begun again in the same second
-        given += [again.one(began + 9) for _ in range(4)]
-        names = [n for n in given if n]
-        self.assertEqual([len(names), len(set(names))], [9, 9])
+        now = together.SINCE + 100
+        with tempfile.TemporaryDirectory() as folder:
+            first = together.Names(folder)
+            names = [first.one(now) for _ in range(7)]                    # all in one second
+            names += [together.Names(folder).one(now) for _ in range(3)]  # and by relays begun again in it
+            self.assertEqual(names, [together.name_of(n) for n in range(10)])
+            self.assertEqual(together.Names(folder).one(now + 86400), together.name_of(288))         # never behind the clock
+            self.assertEqual(together.Names(folder).one(now), together.name_of(289))                 # nor back with it
+            with open(os.path.join(folder, 'next-name'), 'w') as f:
+                f.write(str(together.NAMES - 1))
+            last = together.Names(folder)
+            self.assertEqual([last.one(now), last.one(now)], [together.name_of(together.NAMES - 1), None])                # no second round
+        self.assertEqual(together.Names(folder).one(now + 86400), None)                              # nowhere to keep count: none
         self.assertTrue(all(together.named(n) == n for n in names))
-        for bad in (names[0].lower(), names[0] + ' ', names[0] + ' Badger', 'Buy My Thing', 'Barely Crooked', 7, None, 'x' * 99):
+        for bad in (names[0].lower(), names[0] + ' ', names[0] + ' Badger', 'Buy Things', 'Barely Crooked Badger', 'Badger', 7, None, 'x' * 99):
             self.assertIsNone(together.named(bad), bad)
+
+    def test_nobody_can_run_through_all_the_names(self):
+        names, now = together.Names(), together.SINCE
+        given = [names.one(now) for _ in range(together.NAMED_A_DAY + 1)]
+        self.assertEqual([len(set(given[:-1])), given[-1]], [together.NAMED_A_DAY, None])
+        self.assertIsNotNone(names.one(now + 86400))
+
+    def test_the_relay_as_it_is_run_keeps_its_count_in_the_folder_systemd_makes_it(self):
+        called = []
+        with tempfile.TemporaryDirectory() as folder:
+            for who in ('leader001', 'other0001'):
+                port = free_port()
+                relay = subprocess.Popen([sys.executable, '-I', '-B', together.__file__, str(port)], env={**os.environ, 'STATE_DIRECTORY': folder})
+                try:
+                    said = json.dumps({'by': who, 'cid': 'QmA', 'unnamed': True}).encode()
+                    for _ in range(100):
+                        try:
+                            with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:%d/together/here' % port, data=said,
+                                                                               headers={'Content-Type': 'application/json'}), timeout=5) as r:
+                                called.append(json.load(r)['call'])
+                            break
+                        except urllib.error.URLError:
+                            time.sleep(.1)
+                finally:
+                    relay.kill()
+                    relay.wait()
+            with open(os.path.join(folder, 'next-name')) as f:
+                after = int(f.read())
+        self.assertEqual(called, [together.name_of(after - 2), together.name_of(after - 1)])
 
     def test_a_rabbithole_with_no_name_is_given_one_which_goes_with_it_to_whoever_hears_of_it(self):
         h = together.LISTENERS = together.Here(now=time.time() - 60)

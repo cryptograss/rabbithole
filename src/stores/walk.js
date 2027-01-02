@@ -25,7 +25,7 @@
  * next, record, road) — Justin, 15 Nov 2026: "show _why_ it connected from
  * one song to the next, every single line".
  *
- * And each has a name of its own, "Barely Crooked Badger" (Justin, 1 Jan 2027,
+ * And each has a name of its own, "Dutiful Umbrella" (Justin, 1 Jan 2027,
  * 21:38Z: "I'd rather have them be completely unique"): the relay gives them
  * out, since it alone can say that nobody has had one (server/together.py,
  * Names; stores/here.js asks). Cut, stepped back in, or looked at again, it is

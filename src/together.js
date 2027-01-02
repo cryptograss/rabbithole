@@ -24,8 +24,8 @@ export function nameOf( n = 10, rand = Math.random ) {
 /** Is a room's name one the relay takes? */
 export const roomOk = ( room ) => typeof room === 'string' && /^[a-z0-9]{6,40}$/.test( room );
 
-/** Is this what a rabbithole may be called? Three words, as the relay gives them (server/together.py, Names). */
-export const nameOk = ( name ) => typeof name === 'string' && name.length < 60 && /^[A-Z][a-z]+( [A-Z][a-z]+){2}$/.test( name );
+/** Is this what a rabbithole may be called? Two words, as the relay gives them (server/together.py, Names). */
+export const nameOk = ( name ) => typeof name === 'string' && name.length < 60 && /^[A-Z][a-z]+ [A-Z][a-z]+$/.test( name );
 
 /** Is saying a newer than saying b (null: anything is)? As the relay decides it. */
 export function newer( a, b ) {

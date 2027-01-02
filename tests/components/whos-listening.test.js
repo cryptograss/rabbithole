@@ -21,7 +21,7 @@ const together = reactive( { along: null, alongIs: 'with', parted: null, heard: 
 		return true;
 	} ),
 	standing: () => ( { now: { cid: player.song && player.song._trackCid, song: player.song && player.song.title, t: 5, playing: player.playing, mark: null }, queue: [ 1, 2, 3, 4 ].map( ( n ) => ( { cid: 'Qm' + n } ) ), walk: { hops: [ { cid: 'QmA' } ], at: 0 } } ) } );
-const walk = reactive( { hops: [ { cid: 'QmA' } ], name: 'Barely Crooked Badger', call: vi.fn( ( name ) => {
+const walk = reactive( { hops: [ { cid: 'QmA' } ], name: 'Crooked Badger', call: vi.fn( ( name ) => {
 	walk.name = name;
 } ) } );
 const account = reactive( { name: null, refresh: vi.fn() } );
@@ -58,7 +58,7 @@ beforeEach( () => {
 	Object.assign( player, { song: null, playing: false, coming: false, held: false } );
 	Object.assign( together, { along: null, alongIs: 'with', parted: null, heard: null, room: null, many: 1 } );
 	account.name = signin.asking = null;
-	walk.name = 'Barely Crooked Badger';
+	walk.name = 'Crooked Badger';
 	vi.clearAllMocks();
 	sent = [];
 	answer = { listening: 0, now: [] };
@@ -184,16 +184,16 @@ describe( 'who is listening', () => {
 	// Justin, #connectome, 1 Jan 2027, 21:38Z: "I'd rather have them be completely unique."
 	it( 'has the relay name a rabbithole of this listener\'s own that has no name, once, and somebody else\'s is theirs to have named', async () => {
 		walk.name = null;
-		answer = { listening: 1, now: [], call: 'Mostly Humming Kettle' };
+		answer = { listening: 1, now: [], call: 'Humming Kettle' };
 		Object.assign( player, { song: { title: 'August', _trackCid: 'QmA' }, playing: true } );
 		useHereStore().start();
 		await settled();
-		expect( [ sent[ 0 ].unnamed, walk.name ] ).toEqual( [ true, 'Mostly Humming Kettle' ] );
+		expect( [ sent[ 0 ].unnamed, walk.name ] ).toEqual( [ true, 'Humming Kettle' ] );
 		expect( sent.at( -1 ).unnamed ).toBeUndefined();
-		answer.call = 'Quite Another Name';                                     // an answer to what was asked before it came
+		answer.call = 'Another Name';                                     // an answer to what was asked before it came
 		useHereStore().look();
 		await settled();
-		expect( walk.name ).toBe( 'Mostly Humming Kettle' );
+		expect( walk.name ).toBe( 'Humming Kettle' );
 		for ( const theirs of [ { along: { key: 'askyler0', name: 'Sky' } }, { along: null, room: 'abcdefghij', host: false } ] ) {
 			walk.name = null;
 			Object.assign( together, theirs );
@@ -202,7 +202,7 @@ describe( 'who is listening', () => {
 		}
 		together.host = true;
 		await settled();
-		expect( [ sent.at( -2 ).unnamed, walk.name ] ).toEqual( [ true, 'Quite Another Name' ] );
+		expect( [ sent.at( -2 ).unnamed, walk.name ] ).toEqual( [ true, 'Another Name' ] );
 	} );
 
 	// Justin, #connectome, 1 Jan 2027, 18:03Z: "I tried to refresh and I was no longer digging together". Whoever is dug
