@@ -421,7 +421,7 @@ describe( 'opened', () => {
 
 // Justin, #connectome, 1 Jan 2027, 21:33Z: "how are rabbitholes named?"
 describe( 'what a walk is called', () => {
-	const NAME = 'Barely Crooked Badger';
+	const NAME = 'Crooked Badger';
 	const walk = { current: [ { cid: 'Qa' }, { cid: 'Qb', why: 'next' } ], past: [], name: NAME };
 	it( 'goes with it as it grows, is cut, has a song put in another\'s place, and is loaded again', () => {
 		for ( const same of [ advanced( walk, { cid: 'Qc', why: 'chase' } ), trimmed( walk, 0 ), without( walk, 1, { cid: 'Qb' } ), opened( { ...walk, tab: 'one' }, 'one' ), revive( stored( walk, 'one' ) ) ] ) {
@@ -443,8 +443,8 @@ describe( 'what a walk is called', () => {
 		own.takeUp( [ { cid: 'Qa' } ], 0, NAME );
 		own.takeUp( [ { cid: 'Qa' }, { cid: 'Qb', why: 'next' } ], 1 );
 		expect( own.name ).toBe( NAME );
-		own.takeUp( [ { cid: 'Qx' }, { cid: 'Qy', why: 'next' } ], 1, 'Mostly Humming Kettle' );
-		expect( [ own.name, own.past.at( -1 ).name ] ).toEqual( [ 'Mostly Humming Kettle', NAME ] );
+		own.takeUp( [ { cid: 'Qx' }, { cid: 'Qy', why: 'next' } ], 1, 'Humming Kettle' );
+		expect( [ own.name, own.past.at( -1 ).name ] ).toEqual( [ 'Humming Kettle', NAME ] );
 		own.takeUp( [ { cid: 'Qm' } ], 0 );
 		expect( own.name ).toBeNull();
 		own.call( NAME );

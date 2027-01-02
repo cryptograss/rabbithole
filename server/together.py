@@ -11,7 +11,7 @@ and hears every post to the room on /together/<room>/events (Server-Sent Events)
 newest is the one with the higher `seq`, a tie going to the higher `by`: every listener decides the same way, so
 they come to the same rabbithole whatever order the posts arrive in. How many are in the room is told to all of them
 each time it changes ({"here": 2}, which has no seq and so is no post): whoever sent the link sees that somebody came.
-Nothing is kept on disk; a room nobody has posted to or listened in for a day is forgotten.
+Nothing is kept on disk but how many names have been given; a room nobody has posted to or listened in for a day is forgotten.
 
 And who is listening at all, shared rabbithole or not (Justin, #connectome, 29 Dec 2026, 01:12Z: "I'd like for
 rabbithole to be a little more multiplayer-by-default. For example, if others are listening, I'd like to see what
@@ -55,7 +55,8 @@ the way into it, and what is said in a dig is public.
 
 Python's standard library only. python3 together.py [port] [host] [the wiki's host:port on this box]
 In the environment: MAGENTA, where what is said is kept, and $CREDENTIALS_DIRECTORY/magenta-key, the key to it. Without
-either, it is heard and not kept.
+either, it is heard and not kept. And $STATE_DIRECTORY, a folder for the count of the names given (class Names): systemd
+makes both, by the unit that maybelle-config writes.
 """
 import hashlib
 import hmac
@@ -121,56 +122,12 @@ VOUCHED = 600                  # the wiki's word on who somebody is, good for th
 UNANSWERED = 60                # and its silence, for this
 
 
-# What a rabbithole is called: an adverb, an adjective and a noun, "Barely Crooked Badger" (Justin, #connectome, 1 Jan 2027,
-# 21:38Z: "I'd rather have them be completely unique.  Can we do a much larger dictionary, and three words in the form
-# <adverb> <adjective> <noun> ?"). Drawn at random, two would have met by the fifty thousandth or so; so none is drawn.
-# Every second since the year began has a name of its own (1,759,588,740 of them, 56 years), and each rabbithole is given
-# that of a second nobody has had (Names).
-# The names given already are kept by nobody, so these lists are not to change: a word more, or fewer, or moved, and every
-# second has another name, which may have been given. One that turns out to be unkind may give its place to a word that is
-# in none of them.
-ADVERBS = """
-absurdly abundantly actually admirably admittedly adorably agreeably allegedly almost already always amazingly amiably
-amply amusingly anciently annually anxiously apparently arguably artfully audibly awfully awkwardly barely bashfully
-basically blatantly blessedly blissfully blithely boldly bravely breezily briefly brightly briskly broadly calmly
-candidly carefully carelessly casually cautiously certainly charmingly cheerfully chiefly cleanly clearly cleverly
-closely coarsely coldly comically commonly completely constantly coolly cordially correctly cosmically coyly crisply
-crucially curiously currently daintily daringly dearly decently decidedly deeply defiantly definitely delicately
-demurely densely deservedly devoutly dimly directly discreetly distantly distinctly doubly doubtfully dreamily
-drowsily dryly duly dutifully eagerly earnestly easily eerily elegantly eminently endlessly enormously entirely
-equally especially eternally evenly eventually evidently exactly exotically expertly explicitly extra extremely
-faintly fairly faithfully famously fancifully favorably fearlessly fervently festively fiercely finely firmly
-fittingly flatly fleetingly fluently fondly foolishly forever formally formerly frankly freely frequently freshly
-frugally fully generally generously gently genuinely giddily gladly gleefully globally gloriously gracefully
-graciously gradually grandly gratefully gravely greatly habitually handily handsomely happily hardly harmlessly
-hastily heartily heavily helpfully heroically highly honestly honorably hopefully hopelessly hugely humbly humorously
-hungrily ideally idly imaginably immensely impeccably impishly improbably incredibly infamously infinitely informally
-inherently innocently instantly inwardly ironically jauntily jointly jokingly jovially joyfully joyously jubilantly
-justly keenly kindly knowingly largely lastingly lately latently laughably lavishly lawfully lazily lightly likely
-literally locally loftily logically loosely loudly lovingly loyally lucidly luckily luminously lyrically madly
-magically marginally markedly massively meekly mellowly memorably merely merrily mightily mildly mindfully minimally
-modestly monthly morally mostly mournfully musically mutually mystically narrowly nationally natively naturally nearly
-neatly nervously newly nicely nightly nimbly nobly noisily nominally normally notably noticeably oddly officially
-often openly optionally ordinarily originally ornately ostensibly outwardly overly painlessly partially partly
-passably patiently peacefully peculiarly perfectly perhaps perilously personally placidly plainly playfully pleasantly
-poetically politely poorly popularly positively possibly precisely preferably presently presumably prettily previously
-primarily primly privately probably profoundly profusely promptly properly proudly prudently publicly punctually
-purely puzzlingly quaintly quarterly quickly quietly quite radiantly randomly rapidly rarely rather readily really
-reasonably recently recklessly regally regionally regularly relatively reliably remarkably remotely reportedly
-resolutely restfully restlessly reverently richly rightfully rigorously robustly roughly roundly rustically sadly
-safely sagely scarcely scenically seasonally secretly seemingly seldom sensibly separately serenely seriously sharply
-sheepishly shockingly shortly shrewdly shyly silently similarly simply sincerely singularly skillfully sleepily
-slightly slowly smartly smoothly smugly snugly soberly sociably softly solemnly solidly somberly sometimes somewhat
-soon soothingly soulfully soundly sparingly sparsely specially speedily spiritedly splendidly spotlessly squarely
-starkly steadily sternly still stoically stoutly strangely strikingly strongly stubbornly studiously stunningly
-sturdily stylishly subtly suddenly suitably sunnily superbly supposedly supremely surely sweetly swiftly tactfully
-tastefully tenderly thankfully thickly thinly thoroughly thriftily tidily timelessly timidly tirelessly tolerably
-totally touchingly tranquilly truly trustingly truthfully tunefully twice typically ultimately unbearably uncannily
-uncommonly undeniably unduly uneasily unerringly unevenly uniformly uniquely unusually usefully usually utterly
-vaguely valiantly variously vastly verifiably vibrantly vigilantly vigorously virtually virtuously visibly vitally
-vividly vocally warily warmly weekly weirdly wholly widely wildly willfully willingly wisely wishfully wistfully
-wittily wondrously wordlessly worryingly worthily yearly zealously zestfully
-""".split()
+# What a rabbithole is called: an adjective and a noun, "Dutiful Umbrella", so that its thread on magenta is "Digging
+# Dutiful Umbrella" (Justin, #connectome, 1 Jan 2027, 21:38Z: "I'd rather have them be completely unique.  Can we do a much
+# larger dictionary"; and 23:57Z, of an adverb before them: "Four words? What do we get with three"). Drawn at random, two
+# would have met by the three thousandth or so; so none is drawn: they are numbered, and given in turn (Names).
+# Neither list is to grow, shrink or be put in another order, or names already given are given again. One word may be put
+# in another's place, if it is in neither list: a pair that reads badly is mended so.
 ADJECTIVES = """
 abrupt absent abstract acoustic acrobatic active actual adaptable adept adhesive adjacent admirable adorable advanced
 aerial affable affluent ageless agile agreeable airborne airtight airy ajar alert alkaline alpine ambient ambitious
@@ -184,7 +141,7 @@ brambly brash brassy brave brawny brazen breezy brief bright brilliant brimming 
 brooding bubbly bucolic budding bumpy buoyant burly burnished busy buttered buttoned buzzing calico calm candid
 candied canny capacious carefree careful careless caring carved casual catchy cautious cavernous celestial centered
 central certain chalky chaotic charcoal charming chatty checkered cheerful cherished chewy chilly chipped chipper
-chirpy chiseled choosy chopped choral chrome chunky churning circling circular civic civil clammy classic classy clean
+chirpy chiseled choosy chordal choral chrome chunky churning circling circular civic civil clammy classic classy clean
 clear clever clicking clockwise close cloth clouded cloudy clumsy coarse coastal coiled cold collected colorful
 colossal columned comely comfy comic comical common compact complete complex composed concrete confident confused
 congenial constant content contrary convivial cool copacetic copious copper copyleft corked cosmic courteous covered
@@ -203,7 +160,7 @@ errant erratic essential etched eternal ethereal evasive even eventful evident e
 expansive expectant expert exploring exquisite extinct fabled fabulous faded faint fair faithful fallow familiar
 famous fanciful fancy faraway fast favorable favored favorite fearless feathered feisty feral fermented fervent
 festive fetching feverish fickle fiddly fidgety fiery figured filtered final fine finicky finished firm fitting fizzy
-flaky flashy flat flattened flavorful flecked fledgling fleet fleeting flexible flighty flimsy flinty floating floppy
+flaky flashy flat flatfooted flavorful flecked fledgling fleet fleeting flexible flighty flimsy flinty floating floppy
 floral flowery flowing fluent fluffy fluid fluted flying foamy focused foggy folded folksy fond foolish footloose
 footsore foraging forested forgetful forgiving forgotten forked formal former fortified fortunate found founding
 fragile fragrant frail framed frank frantic fraternal freckled free freehand frequent fresh friendly frilly frisky
@@ -215,7 +172,7 @@ grand graphic grassy grateful gravelly grazing great greedy green grinning gritt
 grumbling grumpy guarded guileless gullible gurgling gusty habitual haggard hallowed halting hammered handmade
 handsome handwoven handy haphazard hapless happy hardy harmless harmonic hasty hatted haunted hazel hazy heady healthy
 hearty heated heathered heavy hefty helpful heroic hesitant hewn hexagonal hidden high hilarious hilly historic hoarse
-holistic homegrown homeless homely homemade homespun homeward honest honeyed honorary hooded hoofed hooked hopeful
+holistic homegrown homey homely homemade homespun homeward honest honeyed honorary hooded hoofed hooked hopeful
 hopping hot huge huggable humble humid humming humongous hungry hurried hushed husky hybrid hydraulic hypnotic icy
 ideal idle idyllic illegible imaginary immense immortal impartial impatient imperfect impish important imported
 impromptu improved impulsive inaudible incoming indebted indelible indirect indoor inert infinite informal ingenious
@@ -398,7 +355,7 @@ song songbird songbook sonnet soot soprano sorbet sorghum sorrel souffle soup sp
 spearmint spectacle sphere spice spider spiderweb spigot spinach spindle spire splinter sponge spool spoon spoonbill
 sprig spring sprinkler sprocket sprout spruce spur squall square squash squid squirrel stable stadium staircase
 stairwell stamp stanza star starfish stargazer starling starship station statue steamboat steamer steamship steeple
-stencil steppe stereo stew stile stilt stingray stirrup stitch stone stonefly stonework stool stopwatch stork storm
+stencil steppe stereo stew stile stilt stingray stirrup stitch stone stonefly stonework stringband stopwatch stork storm
 story stove stovepipe stowaway strand straw stream streamer street streetcar string studio stump sturgeon suburb
 subway sugar suitcase sumac summer summit sun sunbeam sundae sundew sundial sunfish sunflower sunrise sunset sunshine
 supper surf surfboard surveyor suspender swallow swamp swan swatch sweater sweetgum sweetpea swift swing swordfish
@@ -423,39 +380,64 @@ woodshed woodstove woodwind woodwork wool workbench workshop world wreath wren w
 yarrow yearbook yeast yodel yogurt yoke yolk yonder yurt zebra zephyr zeppelin zest zigzag zinnia zipper zither zodiac
 zucchini
 """.split()
-NAMES = len(ADVERBS) * len(ADJECTIVES) * len(NOUNS)
-STEP = 1087884101              # shares no factor with NAMES, so no two seconds come to one name; and far enough that two together are nothing alike
+NAMES = len(ADJECTIVES) * len(NOUNS)    # 3,540,420
+STEP = 2166757                # shares no factor with NAMES, so no two numbers come to one name; and far enough that two together are nothing alike
 SINCE = 1798761600             # 1 Jan 2027, 00:00Z
-CALLED = (set(ADVERBS), set(ADJECTIVES), set(NOUNS))
+EVERY = 300                    # seconds: the numbers keep up with the clock by one in so many (Names)
+NAMED_A_DAY = 5000             # and no more in a day, so nobody can run through them all: that would take two years
+CALLED = (set(ADJECTIVES), set(NOUNS))
 
 
-def name_of(second):
-    """The name that second since SINCE has."""
-    rest, noun = divmod(second * STEP % NAMES, len(NOUNS))
-    adverb, adjective = divmod(rest, len(ADJECTIVES))
-    return ' '.join(w.capitalize() for w in (ADVERBS[adverb], ADJECTIVES[adjective], NOUNS[noun]))
+def name_of(number):
+    """The name that number has."""
+    adjective, noun = divmod(number * STEP % NAMES, len(NOUNS))
+    return f'{ADJECTIVES[adjective].capitalize()} {NOUNS[noun].capitalize()}'
 
 
 def named(value):
     """A rabbithole's name as its listener says it, where it is one that could have been given; else None: no words of
     anybody's own go about under it."""
     parts = value.split(' ') if isinstance(value, str) and len(value) < 60 else []
-    return value if len(parts) == 3 and all(p.lower() in ws and p == p.capitalize() for p, ws in zip(parts, CALLED)) else None
+    return value if len(parts) == 2 and all(p.lower() in ws and p == p.capitalize() for p, ws in zip(parts, CALLED)) else None
 
 
 class Names:
-    """Names for rabbitholes, each given once, with nothing kept of which have been: this relay gives those of the seconds
-    since it began, in order, and none ahead of the clock, and the one before it gave none later than that. So many may
-    ask at once, and have the seconds nobody asked in; past one a second for good, they wait."""
+    """Names for rabbitholes, each given once. The number of the next is kept in a file, written before a name is given, so
+    a relay begun again goes on from there; where it can't be written, none is given. It is never behind the clock, a
+    number each five minutes since SINCE: so if the file is lost with its box, the numbers go on past those given, where
+    those were fewer than 288 a day. Without a folder (a relay tried at home) it is only remembered."""
 
-    def __init__(self, began):
-        self.next = int(began) + 1
+    def __init__(self, folder=None):
+        self.file = folder and os.path.join(folder, 'next-name')
+        self.next, self.day, self.today = 0, None, 0
+        try:
+            if self.file:
+                with open(self.file) as f:
+                    self.next = int(f.read())
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            print('names: the count was not read, and goes on from the clock:', e, file=sys.stderr, flush=True)
 
     def one(self, now):
-        if self.next > now:
+        """A name nobody has had, or None: there are no more today, or at all, or the count can't be kept."""
+        if self.day != now // 86400:
+            self.day, self.today = now // 86400, 0
+        number = max(self.next, int(now - SINCE) // EVERY)
+        if number >= NAMES or self.today >= NAMED_A_DAY:
             return None
-        self.next += 1
-        return name_of(self.next - 1 - SINCE)
+        try:
+            if self.file:
+                with open(self.file + '.new', 'w') as f:
+                    f.write(str(number + 1))
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(self.file + '.new', self.file)
+        except OSError as e:
+            print('names: the count was not kept, so no name is given:', e, file=sys.stderr, flush=True)
+            return None
+        self.next, self.today = number + 1, self.today + 1
+        return name_of(number)
 
 
 def newer(a, b):
@@ -625,7 +607,7 @@ class Here:
         self.barred = {}           # a name -> until when they are not heard
         self.asks = {}             # what was said in asking to dig together, by its id -> {'who' asked, 'to': who heard it, 'when'}
         self.began = time.time() if now is None else now
-        self.names = Names(self.began)
+        self.names = Names()
 
     def opens(self, who):
         """A listener's line is open: here for as long as it is, if they say so. The Ear of it, which has what was said
@@ -1462,6 +1444,7 @@ def serve(port=8765, host='127.0.0.1', wiki=WIKI):
     global KEEPER
     THE_WIKI.at = wiki
     KEEPER = Keeper(os.environ.get('MAGENTA'), magenta_key())
+    LISTENERS.names = Names(os.environ.get('STATE_DIRECTORY'))
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
     httpd.serve_forever()
